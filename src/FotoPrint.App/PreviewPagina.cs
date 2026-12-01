@@ -46,6 +46,8 @@ sealed class PreviewPagina : Control
     public VisaoPoster? Poster { get; set; }
     /// <summary>Texto no lugar da folha (ex.: pôster sem fotos).</summary>
     public string? MensagemVazia { get; set; }
+    /// <summary>Texto no lugar de "não cabe" quando falta escolher a medida (null = o aviso normal, em vermelho).</summary>
+    public string? TextoNaoCabe { get; set; }
 
     /// <summary>Largura × altura (mm) do que está na tela: folha de fotos, folha do pôster ou pôster inteiro.</summary>
     private (double L, double A)? TamanhoExibido => Poster switch
@@ -658,8 +660,8 @@ sealed class PreviewPagina : Control
 
         if (LayoutFolha.PorFolha == 0 && AvisoNaoCabe)
         {
-            TextRenderer.DrawText(g, "Este tamanho não cabe na folha.", Font,
-                new Rectangle((int)ox, (int)oy, (int)lp, (int)ap), Color.FromArgb(185, 28, 28),
+            TextRenderer.DrawText(g, TextoNaoCabe ?? "Este tamanho não cabe na folha.", Font,
+                new Rectangle((int)ox, (int)oy, (int)lp, (int)ap), TextoNaoCabe != null ? Color.FromArgb(71, 85, 105) : Color.FromArgb(185, 28, 28),
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
         }
     }

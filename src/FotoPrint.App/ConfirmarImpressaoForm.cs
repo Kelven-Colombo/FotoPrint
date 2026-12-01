@@ -1,16 +1,21 @@
 namespace FotoPrint.App;
 
-sealed record ResumoImpressao(List<(string Rotulo, string Valor)> Linhas, List<string> Avisos);
+sealed record ResumoImpressao(List<(string Rotulo, string Valor)> Linhas, List<string> Avisos, bool PodeImprimir = true);
 
-/// <summary>"Confirmar impressão": resumo do trabalho + atalho para as preferências da impressora.</summary>
+/// <summary>"Confirmar impressão": resumo do trabalho, troca de impressora e atalho para as preferências dela.</summary>
 sealed class ConfirmarImpressaoForm : Form
 {
     private readonly Func<ResumoImpressao> _obterResumo;
     private readonly TableLayoutPanel _tabela;
     private readonly FlowLayoutPanel _avisos;
+    private readonly ComboBox _cmbImpressora;
+    private readonly Botao _btnImprimir;
+    private readonly Func<string?> _impressoraAtual;
 
-    public ConfirmarImpressaoForm(Func<ResumoImpressao> obterResumo, Action<IWin32Window?> abrirPreferencias)
+    public ConfirmarImpressaoForm(Func<ResumoImpressao> obterResumo, Action<IWin32Window?> abrirPreferencias,
+        string[] impressoras, Func<string?> impressoraAtual, Action<string> trocarImpressora)
     {
+        _impressoraAtual = impressoraAtual;
         _obterResumo = obterResumo;
         Text = "Confirmar impressão — FotoPrint";
         Font = Tema.Fonte(10);
@@ -32,8 +37,8 @@ sealed class ConfirmarImpressaoForm : Form
         raiz.Controls.Add(new Label { Text = "Confirmar impressão", AutoSize = true, Font = Tema.Fonte(14, FontStyle.Bold), Margin = new Padding(0, 0, 0, 12) });
 
         _tabela = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Tag = "superficie", Padding = new Padding(14, 10, 14, 10), Margin = new Padding(0, 0, 0, 10) };
-        _tabela.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
-        _tabela.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 382));
+        _tabela.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 166));
+        _tabela.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 366));
         raiz.Controls.Add(_tabela);
 
         _avisos = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0, 0, 0, 8) };
@@ -45,7 +50,7 @@ sealed class ConfirmarImpressaoForm : Form
         botoes.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 174));
         var btnPreferencias = new Botao { Text = "Preferências da impressora", Width = 236, Height = 48 };
         var btnCancelar = new Botao { Text = "Cancelar", Width = 116, Height = 48, DialogResult = DialogResult.Cancel };
-        var btnImprimir = new Botao
+        var btnImprimir = _btnImprimir = new Botao
         {
             Text = "🖨  Imprimir",
             Width = 166,
@@ -70,7 +75,32 @@ sealed class ConfirmarImpressaoForm : Form
         Shown += (_, _) => btnImprimir.Focus();
 
         Tema.Escalar(this);
+
+        // A impressora é a 1ª linha (altura fixa: a lista suspensa informa ao painel a altura antiga dela).
+        _cmbImpressora = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = Tema.E(360), Margin = Tema.E(new Padding(0, 4, 0, 4)) };
+        _cmbImpressora.Items.AddRange(impressoras);
+        _cmbImpressora.SelectedItem = impressoraAtual();
+        _cmbImpressora.SelectionChangeCommitted += (_, _) =>
+        {
+            if (_cmbImpressora.SelectedItem is not string nome || nome == _impressoraAtual()) return;
+            Cursor = Cursors.WaitCursor; // ler as margens no driver pode levar 1 s
+            try { trocarImpressora(nome); }
+            finally { Cursor = Cursors.Default; }
+            Atualizar();
+        };
+        // Escolheu: Enter imprime e a rodinha do mouse não troca a impressora sem querer.
+        _cmbImpressora.DropDownClosed += (_, _) => BeginInvoke(() => { if (btnImprimir.Enabled) btnImprimir.Focus(); });
+        _tabela.RowStyles.Add(new RowStyle(SizeType.Absolute, Tema.E(44)));
+        _tabela.RowCount = 1;
+        _tabela.Controls.Add(new Label { Text = "Impressora", AutoSize = true, Tag = "secundario", Margin = Tema.E(new Padding(0, 11, 8, 6)) }, 0, 0);
+        _tabela.Controls.Add(_cmbImpressora, 1, 0);
         Preencher();
+    }
+
+    /// <summary>Lê o resumo de novo (trocou a impressora ou as margens dela mudaram).</summary>
+    public void Atualizar()
+    {
+        if (!IsDisposed) Preencher();
     }
 
     private void Preencher()
@@ -78,17 +108,19 @@ sealed class ConfirmarImpressaoForm : Form
         var resumo = _obterResumo();
         SuspendLayout();
 
-        _tabela.Controls.Clear();
-        _tabela.RowCount = 0;
+        _cmbImpressora.SelectedItem = _impressoraAtual();
+        foreach (var c in _tabela.Controls.Cast<Control>().Where(c => _tabela.GetRow(c) > 0).ToList()) c.Dispose();
+        _tabela.RowCount = 1;
         foreach (var (rotulo, valor) in resumo.Linhas)
         {
             int linha = _tabela.RowCount++;
+            if (_tabela.RowStyles.Count <= linha) _tabela.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             _tabela.Controls.Add(new Label { Text = rotulo, AutoSize = true, Tag = "secundario", Margin = Tema.E(new Padding(0, 6, 8, 6)) }, 0, linha);
             _tabela.Controls.Add(new Label
             {
                 Text = valor,
                 AutoSize = true,
-                MaximumSize = new Size(Tema.E(376), 0),
+                MaximumSize = new Size(Tema.E(360), 0),
                 Font = Tema.Fonte(10, FontStyle.Bold),
                 Margin = Tema.E(new Padding(0, 6, 0, 6)),
             }, 1, linha);
@@ -106,6 +138,7 @@ sealed class ConfirmarImpressaoForm : Form
                 Margin = Tema.E(new Padding(0, 0, 0, 6)),
             });
 
+        _btnImprimir.Enabled = resumo.PodeImprimir;
         ResumeLayout();
         Tema.Aplicar(this);
     }

@@ -143,6 +143,9 @@ Recalcula ao trocar de tamanho e ao ligar/desligar "Cortar".
 - **Confirmar impressão** (`ConfirmarImpressaoForm`): resumo (impressora, tamanho, papel, folhas, peças, opções) + avisos
   (margem desligada, resolução baixa, folhas ajustadas à mão, última folha incompleta) + botão "Preferências da impressora"
   (o resumo é recalculado depois). Enter = Imprimir, Esc = Cancelar.
+  **Ctrl+P** abre (01/12/2026). A **impressora pode ser trocada ali** (lista suspensa; é a mesma escolha do rodapé e continua
+  valendo se cancelar). Se a margem da outra impressora mudar a grade, os ajustes à mão somem com aviso e voltam ao escolher
+  de novo uma com a mesma grade (`MainForm.ConfirmarImpressao`); se não couber, o Imprimir fica apagado.
 - **Zoom na prévia** (convenção do Canva): **Ctrl + rodinha** = zoom no cursor (até 8×); rodinha = rolar
   (Shift = para o lado); sem zoom, a rodinha troca de folha; botão do meio arrasta a visão.
   Ctrl + / Ctrl − / Ctrl 0 e botões − / + / Ajustar. Sem zoom no duplo clique.

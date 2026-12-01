@@ -437,7 +437,8 @@ sealed class MainForm : Form
         _conteudoPoster.Visible = _modoPoster;
         _blocoFrenteVerso.Visible = _frenteVerso;
         // Frente e verso precisa de molde (as frentes e os versos se casam pela grade).
-        if (_frenteVerso && _modoTamanho == ModoElementos)
+        // "Medida" ainda vazia também não é molde: vale o último tamanho pronto.
+        if (_frenteVerso && (_modoTamanho == ModoElementos || (_modoTamanho == 1 && !MedidaDefinida)))
         {
             _modoTamanho = 0;
             _presetAtual = _presetPronto;
@@ -631,6 +632,8 @@ sealed class MainForm : Form
     private Label _dicaMedida = null!;
 
     private bool MedidaDefinida => _medidaL > 0 || _medidaA > 0;
+    /// <summary>No frente e verso, "Medida" escolhida e nada digitado: ainda não há molde (não é "não cabe").</summary>
+    private bool FaltaMedida => _frenteVerso && _modoTamanho == 1 && !MedidaDefinida;
 
     private static decimal? LerCm(string texto)
     {
@@ -782,6 +785,8 @@ sealed class MainForm : Form
     }
 
     /// <summary>Monta o preset do tamanho livre com o que está na tela (a quantidade depende da área útil e da 1ª foto).</summary>
+    private const string TextoFaltaMedida = "Digite a largura ou a altura.";
+
     private Preset MontarPresetLivre(Papel papel, Margens fisicas)
     {
         bool redondo = _segFormatoLivre.Selecionado == 1;
@@ -1187,7 +1192,7 @@ sealed class MainForm : Form
         var paginas = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, WrapContents = false, Padding = new Padding(0, 1, 4, 0) };
         _btnAnterior = new Botao { Text = "◀", Width = 40, Height = 40, Margin = Padding.Empty };
         _btnProxima = new Botao { Text = "▶", Width = 40, Height = 40, Margin = Padding.Empty };
-        _rotuloPagina = new Label { Width = 148, Height = 40, TextAlign = ContentAlignment.MiddleCenter, Font = Tema.Fonte(10), Margin = Padding.Empty, AutoEllipsis = true };
+        _rotuloPagina = new Label { Width = 176, Height = 40, TextAlign = ContentAlignment.MiddleCenter, Font = Tema.Fonte(10), Margin = Padding.Empty, AutoEllipsis = true };
         dicas.SetToolTip(_btnAnterior, "Folha anterior");
         dicas.SetToolTip(_btnProxima, "Próxima folha");
         _btnAnterior.Click += (_, _) => IrParaPagina(_paginaAtual - 1);
@@ -1210,13 +1215,13 @@ sealed class MainForm : Form
         void ConferirEspaco()
         {
             int usado = barraEdicao.Padding.Left + barraEdicao.Controls.Cast<Control>().Where(x => x.Visible).Sum(x => x.Width + x.Margin.Horizontal);
-            bool curto = usado + Med(148) + _btnAnterior.Width * 2 + paginas.Padding.Horizontal + _btnLista.Width * 2 > barra.Width;
+            bool curto = usado + Med(176) + _btnAnterior.Width * 2 + paginas.Padding.Horizontal + _btnLista.Width * 2 > barra.Width;
             if (curto == _paginaCurta || !_escalada || !IsHandleCreated) return;
             _paginaCurta = curto;
             // Depois do layout em andamento, senão o grupo de páginas fica com a largura antiga.
             BeginInvoke(() =>
             {
-                _rotuloPagina.Width = Med(_paginaCurta ? 60 : 148);
+                _rotuloPagina.Width = Med(_paginaCurta ? 60 : 176);
                 AtualizarRotuloPagina();
                 paginas.PerformLayout();
                 barra.PerformLayout();
@@ -1280,7 +1285,7 @@ sealed class MainForm : Form
         opcoesRodape.Controls.AddRange([rotuloImpressora, _cmbImpressora, _btnPreferencias, _btnDriverPadrao, _rotuloPapel, rotuloMult, _multiplicador]);
         var areaBotao = new Panel { Dock = DockStyle.Right, Width = 226, Padding = new Padding(0, 8, 16, 8) };
         _btnImprimir = new Botao { Text = "🖨  Imprimir", Dock = DockStyle.Fill, Estilo = EstiloBotao.Primario, Font = Tema.Fonte(12.5f, FontStyle.Bold) };
-        dicas.SetToolTip(_btnImprimir, "Imprimir (mostra um resumo antes)");
+        dicas.SetToolTip(_btnImprimir, "Imprimir (Ctrl+P): mostra um resumo antes");
         areaBotao.Controls.Add(_btnImprimir);
         rodape.Controls.Add(opcoesRodape);
         rodape.Controls.Add(areaBotao);
@@ -1617,6 +1622,11 @@ sealed class MainForm : Form
             case Keys.Control | Keys.S: SalvarProjeto(comoNovo: false); return true;
             case Keys.Control | Keys.Shift | Keys.S: SalvarProjeto(comoNovo: true); return true;
             case Keys.Control | Keys.E: ExportarPdfDialogo(); return true;
+            case Keys.Control | Keys.P:
+                // Número digitado e ainda não confirmado (sem Enter/Tab) vale na impressão.
+                for (var c = foco; c != null; c = c.Parent) if (c is NumericUpDown n) _ = n.Value;
+                if (_btnImprimir.Enabled) Imprimir();
+                return true;
             case Keys.Control | Keys.Shift | Keys.E: ExportarPngDialogo(); return true;
         }
 
@@ -2261,7 +2271,9 @@ sealed class MainForm : Form
                 _config.MargensSalvas[chaveSalva] = lidas;
                 _cacheMargens[(impressora, papel.LarguraMm, papel.AlturaMm, devmodeTexto)] = lidas;
                 SalvarConfig();
-                if (impressora == (ImpressoraSelecionada ?? "")) Recalcular();
+                if (impressora != (ImpressoraSelecionada ?? "")) return;
+                Recalcular();
+                _confirmacao?.Atualizar();
             });
         });
     }
@@ -2747,6 +2759,7 @@ sealed class MainForm : Form
             _moldurasLivres = [];
         }
         _preview.AvisoNaoCabe = !ModoLivreElementos;
+        _preview.TextoNaoCabe = FaltaMedida ? TextoFaltaMedida : null;
         AtualizarInfoLivre();
         AtualizarResumoOpcoes();
 
@@ -2915,6 +2928,46 @@ sealed class MainForm : Form
 
     // ---------------- Impressão ----------------
 
+    private ConfirmarImpressaoForm? _confirmacao;
+
+    /// <summary>Confirmação: resumo, preferências e troca de impressora (a mesma escolha do rodapé).</summary>
+    private bool ConfirmarImpressao()
+    {
+        // Outra impressora pode ter outra margem, e mudar a grade apaga os ajustes feitos à mão.
+        // Guardados aqui, voltam se a pessoa escolher de novo uma impressora com a mesma grade.
+        string chave = _chaveLayout;
+        var ajustes = _ajustes.ToList();
+        var giros = _girosPeca.ToList();
+        bool tinhaAjustes = ajustes.Count + giros.Count > 0;
+
+        void Trocar(string impressora)
+        {
+            _cmbImpressora.SelectedItem = impressora;
+            if (!tinhaAjustes || _chaveLayout != chave || _ajustes.Count + _girosPeca.Count > 0) return;
+            foreach (var (k, v) in ajustes) _ajustes[k] = v;
+            foreach (var (k, v) in giros) _girosPeca[k] = v;
+            AtualizarCelulasPreview();
+            RegistrarEstado();
+        }
+
+        ResumoImpressao Resumo()
+        {
+            var r = ResumoImpressao();
+            if (DevmodeAtual() != null) r.Linhas.Insert(0, ("Preferências", "Alteradas (diferentes do padrão da impressora)"));
+            if (tinhaAjustes && _chaveLayout != chave)
+                r.Avisos.Insert(0, "A margem mudou: as peças movidas à mão voltaram para a grade.");
+            bool cabe = _modoPoster ? _folhasPoster.Count > 0 : _layout.PorFolha > 0;
+            if (!cabe) r.Avisos.Insert(0, "Este tamanho não cabe na folha com a margem desta impressora.");
+            return r with { PodeImprimir = cabe };
+        }
+
+        using var confirmar = new ConfirmarImpressaoForm(Resumo, AbrirPreferenciasDriver,
+            [.. _cmbImpressora.Items.Cast<string>()], () => ImpressoraSelecionada, Trocar);
+        _confirmacao = confirmar;
+        try { return confirmar.ShowDialog(this) == DialogResult.OK; }
+        finally { _confirmacao = null; }
+    }
+
     private void Imprimir()
     {
         if (_itens.Count == 0)
@@ -2924,7 +2977,8 @@ sealed class MainForm : Form
         }
         if (_modoPoster ? _folhasPoster.Count == 0 : _layout.PorFolha == 0)
         {
-            MessageBox.Show(this, _modoPoster ? "Não foi possível montar o pôster com essas opções." : "Este tamanho não cabe na folha.",
+            MessageBox.Show(this, _modoPoster ? "Não foi possível montar o pôster com essas opções."
+                : FaltaMedida ? TextoFaltaMedida : "Este tamanho não cabe na folha.",
                 "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
@@ -2936,10 +2990,7 @@ sealed class MainForm : Form
         }
 
         // Confirmação: mostra o resumo e deixa abrir as preferências da impressora antes.
-        using (var confirmar = new ConfirmarImpressaoForm(ResumoImpressao, AbrirPreferenciasDriver))
-        {
-            if (confirmar.ShowDialog(this) != DialogResult.OK) return;
-        }
+        if (!ConfirmarImpressao()) return;
         impressora = ImpressoraSelecionada!;
 
         _btnImprimir.Enabled = false;
@@ -2974,7 +3025,6 @@ sealed class MainForm : Form
         var ajuste = AjusteVersoAtual;
         var linhas = new List<(string, string)>
         {
-            ("Impressora", (ImpressoraSelecionada ?? "-") + (DevmodeAtual() != null ? "  (preferências alteradas)" : "")),
             ("Modo", $"Frente e verso manual  ·  união de {uniao}"),
             ("Tamanho", $"{_presetAtual.Nome}  ·  {_presetAtual.DescricaoTamanho}"),
             ("Cartões", $"{PecasFrente()}  ({_itens.Count / 2} modelo(s))"),
@@ -3009,7 +3059,6 @@ sealed class MainForm : Form
             : "Varia conforme a foto";
         var linhas = new List<(string, string)>
         {
-            ("Impressora", (ImpressoraSelecionada ?? "-") + (DevmodeAtual() != null ? "  (preferências alteradas)" : "")),
             ("Modo", $"Pôster  ·  {planos.Count} pôster(es)"),
             ("Tamanho final", tamanho),
             ("Grade", grade),
@@ -3034,7 +3083,6 @@ sealed class MainForm : Form
         var papel = _layout.Papel;
         var linhas = new List<(string, string)>
         {
-            ("Impressora", (ImpressoraSelecionada ?? "-") + (DevmodeAtual() != null ? "  (preferências alteradas)" : "")),
             ("Tamanho", ModoLivreElementos ? "Livre  ·  cada foto com a sua medida" : $"{_presetAtual.Nome}  ·  {_presetAtual.DescricaoTamanho}"),
             ("Papel", papel.Descricao),
             ("Folhas", _paginas.Count.ToString()),
