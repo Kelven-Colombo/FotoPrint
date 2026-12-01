@@ -1,0 +1,11 @@
+bin/
+obj/
+dist/
+.vs/
+.idea/
+*.user
+*.suo
+TestResults/
+.claude/settings.local.json
+*.log
+Thumbs.db

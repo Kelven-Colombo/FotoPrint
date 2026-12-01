@@ -1,0 +1,475 @@
+# FotoPrint — Gerenciador de impressão de imagens (MC Serviços)
+
+> **Esta pasta (`Projetos\FotoPrint2`) é a versão nova, que se chama só FotoPrint** (decidido em 30/11/2026; antes "FotoPrint 2").
+> Nasceu em 15/11/2026 como cópia do FotoPrint antigo (`Projetos\FotoPrint`, ainda separado). Só esta vai para o GitHub.
+> Nome visível e exe: "FotoPrint" / `dist\FotoPrint.exe`. Os identificadores INTERNOS seguem com "2" para não misturar com
+> o antigo nem perder configurações: dados em `%AppData%\FotoPrint2` (1ª vez importa do antigo:
+> `Armazenamento.ImportarDoFotoPrintAtual`), mutex "FotoPrint2-MC-…", chave do menu `FotoPrint2`, projeto
+> `FotoPrint2.Projeto`, atalho "FotoPrint 2.lnk". Namespaces `FotoPrint.*`.
+>
+> ### Novidades da versão nova (15/11/2026)
+> - **Modo livre (padrão ao abrir):** cada foto é um elemento com a SUA medida, como no Canva, até a pessoa ativar
+>   um preset. Tamanho: **Livre | Prontos | Medida | Por folha** (`_modoTamanho` 3 = livre; `SegDoModo/ModoDoSeg`).
+>   Medida natural = foto a 300 DPI, sem passar da área útil (`ItemImagem.MedidaNatural`), gravada no item na 1ª vez.
+>   Cada linha da lista ganha "[L] × [A] cm 🔒" (`LinhaImagem.DefinirModoLivre/MostrarMedida`, evento `MedidaAlterada`).
+>   Cadeado travado: mudar um lado muda o outro na proporção atual. Destravado: lados livres (a foto é cortada ou
+>   sobra branco, conforme "Cortar"). ⟳ no modo livre também troca largura ↔ altura.
+>   `MotorLivre.Empacotar` (Core, com testes): peças na ordem da lista em linhas, folha nova quando não cabe, bloco
+>   centralizado; peça maior que a folha é reduzida. `GirarImagemAuto = false` no livre. Editar página, guias, PDF,
+>   PNG e impressão usam `CelulasDaPagina` (molduras livres por folha + ajustes à mão). Completar folha some no livre.
+>   Clicar num card ativa o molde; clicar de novo no card ativo volta ao livre (medidas guardadas). Frente/verso exige
+>   molde (entra em "Prontos"). Medidas/cadeado no Ctrl+Z e no projeto (`FotoNaLista`, `FotoProjeto.LarguraMm/...`).
+> - **Ordem dos presets:** ARRASTAR o card para outro lugar da mesma categoria (barra azul mostra onde entra; outra
+>   categoria = proibido; `PrepararArraste`, `CardPreset.MarcaArraste`; soltar não vira clique) ou botão direito →
+>   primeiro/para cima/para baixo/último da categoria, subir/descer a categoria. Guardada em `ConfigApp.OrdemPresets`
+>   (nomes); aplicada em `CarregarCatalogo`.
+> - **Medida começa VAZIA** (pedido 15/11): entrar em "Medida" não aplica molde (antes herdava 10 × 15); até digitar,
+>   vale o modo livre (`ModoLivreElementos` inclui Medida sem medida). `_medidaL/_medidaA` (0 = vazio) guardam o
+>   que foi digitado; os campos só valem ao DIGITAR (TextChanged com `_digitandoMedida`) ou pelas setinhas.
+>   **Cadeado no menu Medida** ("🔒 Travado" / "🔓 Solto", entre largura e altura): travado, o outro lado acompanha na
+>   proporção atual (ou da 1ª foto, se só um lado foi digitado). No Ctrl+Z e no projeto (`ConfigLivre.Travada`,
+>   `LivreTravada`). O botão "Altura pela proporção da foto" saiu (o cadeado faz isso).
+> - **Opções da impressão agrupadas:** "Foto no quadro", "Linhas de corte", "Espaços", cada opção numa linha com o
+>   nome à esquerda e a chave (e o valor em cm) à direita (`LinhaOpcao`, `GrupoOpcoes`); clicar no nome liga/desliga.
+> - **Padrão visual, etapa 1 (01/12/2026, skill `visual-padrao`):** cores do padrão nos dois temas, botões, campos, chaves e cards.
+>   O falso relevo de 15/11 saiu a pedido do usuário: `Tema.DesenharBloco` (borda de 1 px e filete de luz; principal em degradê)
+>   e `Tema.PintarContorno` (cartões arredondados). Tag "barra" = faixa de ponta a ponta (sem cartão); "superficie-baixo" =
+>   cartão que continua o `CabecalhoSecao`; "ok" = texto verde. Campos padrão (número, texto, lista): `Campos.cs`; a moldura é
+>   desenhada pelo pai, e `Campos.Vestir` soma a folga à margem. Cores só em `Tema.cs`: texto em destaque = `TextoDestaque`,
+>   escolhido = `Ligado*`, foco = `Foco`; `Destaque` é só para marcações sobre o papel branco.
+> - **Visual grafite e tela maior (01/12/2026, pedido do usuário: "muito azulão, botões imprensados"; referências MC Hub e
+>   RecompLauncher):** cores e medidas em `VISUAL.md` (vale no lugar da skill). Azul cheio só no botão principal; ciano/azul
+>   suave no que está escolhido. Ícones de traço em vetor (`Icones.cs`): o símbolo no começo do texto do botão ("🖨  Imprimir")
+>   vira ícone em `Icones.Separar`, então os TEXTOS no código continuam os mesmos. Menus: `RenderizadorMenu`. Rolagem fina:
+>   `RolagemFina` (usar `LarguraUtil`, não `ClientSize`).
+>   **Escala:** medidas no código são em 100%. `Tema.Escalar(this)` no fim da montagem da janela, ANTES de `Tema.Aplicar`;
+>   tudo que nasce ou muda de tamanho depois usa `Tema.E(px)` (na MainForm, `Med(px)`). Modo `SystemAware` (não PerMonitorV2).
+>   Cards, linhas da lista e `CabecalhoSecao` já nascem na escala (não são escalados de novo). `Botao` nunca fica menor que o texto.
+
+# FotoPrint — Gerenciador de impressão de imagens (MC Serviços)
+
+> Nome provisório. Programa Windows para imprimir imagens em layouts pré-definidos (presets),
+> no estilo do "Imprimir Imagens" nativo do Windows, porém com presets ilimitados, tamanhos
+> personalizados, modo colado com linha de corte, molde redondo e modo pôster.
+> Usado por TODOS os funcionários da loja → simplicidade é requisito, não detalhe.
+
+## Stack (não trocar sem perguntar)
+- C# / .NET 8, **WinForms** (`net8.0-windows`)
+- Impressão: `System.Drawing.Printing` (PrintDocument, PrintPreviewControl)
+- Imagens: `System.Drawing` (formatos: JPG, PNG, BMP, GIF, TIFF). Respeitar a **orientação EXIF** (fotos de celular).
+- Persistência: JSON em `%AppData%\FotoPrint\` (presets.json, papeis.json, config.json)
+- Testes: xUnit no projeto `FotoPrint.Core.Tests`
+- Publicação: `powershell -ExecutionPolicy Bypass -File publicar.ps1` (roda os testes e gera `dist\FotoPrint.exe`:
+  self-contained, single-file, compactado, só recursos pt-BR). Não precisa instalar .NET nos PCs da loja.
+  Ícone: `src/FotoPrint.App/FotoPrint.ico` (gerado por script; usado no .exe e em todas as janelas via `Tema.Icone`).
+
+## Estrutura da solução
+```
+FotoPrint.sln
+src/
+  FotoPrint.Core/        # lógica pura, SEM WinForms: modelos, motor de layout, pôster, presets (JSON)
+  FotoPrint.App/         # WinForms: telas, impressão, instância única, integração com Explorer
+tests/
+  FotoPrint.Core.Tests/  # testes do motor de layout e do pôster
+```
+Regra: todo cálculo de posição/tamanho fica no Core, em **milímetros**, testável sem impressora.
+A App só converte mm → unidades do Graphics (`PageUnit = Millimeter`) e desenha.
+
+**Unidade na interface: centímetros.** Tudo que o funcionário vê ou digita é em cm
+(vírgula decimal, até 2 casas, ex.: 5,5 cm). Core, JSON e testes guardam em mm (sem erro de
+arredondamento). A conversão cm ↔ mm acontece só na tela (`Medidas.CmParaMm` / `FormatarCm`).
+
+## Conceitos
+
+### Papel
+- Padrão: A4 (21 × 29,7 cm). Usuário pode cadastrar papéis personalizados (nome, largura, altura).
+
+### Margem de segurança (liga/desliga + valor em cm)
+- Chave **"Margem de segurança"** + campo em cm no painel de opções. Padrão 0,3 cm (3 mm); cada preset pode ter a sua
+  (`Preset.MargemSegurancaMm`). Abaixo, "3 mm" significa "o valor da margem de segurança em uso". Evita que peças saiam cortadas na borda.
+- **Sempre começa LIGADA** ao abrir o programa (não é lembrada entre sessões, para evitar acidentes).
+- Ligada: área útil = papel − max(margem física da impressora [HardMarginX/Y], 3 mm) em cada lado.
+- Desligada: área útil = papel − margem física da impressora (0 se o driver estiver em modo sem bordas).
+  Mostrar aviso visível (ex.: faixa amarela "Margem de segurança desligada") enquanto estiver desligada.
+- **A margem NUNCA altera o tamanho das peças.** Uma peça 10×15 sai com exatamente 10 × 15 cm.
+  A margem só muda quantas peças cabem na folha e a posição da grade.
+- Exceção: o preset "Folha A4 inteira" usa a área útil como tamanho da peça (20,4 × 29,1 cm ligada, 21 × 29,7 cm desligada).
+- Ao ligar/desligar, preview e contagem por folha atualizam na hora.
+
+### Preset
+| Campo | Descrição |
+|---|---|
+| Nome, Categoria | ex.: "10×15", categoria "Fotos" |
+| LarguraMm, AlturaMm | tamanho da peça (exibido/digitado em cm) |
+| UsarAreaUtil | bool — a peça ocupa toda a área útil (preset "Folha A4 inteira") |
+| Formato | `Retangulo` \| `Circulo` (circulo = recorta a imagem em molde redondo, fora fica branco) |
+| Encaixe | `Preencher` (corta excesso, centralizado) \| `Ajustar` (imagem inteira, sobra branco). **Na v1 quem decide é a chave "Cortar" da tela principal**; o campo existe no JSON mas não aparece no editor |
+| EspacamentoMm | idem: na v1 quem decide é a chave "Espaço entre fotos" da tela principal |
+| LinhaCorte | bool — traço fino (0,1 mm, cinza claro) no contorno de cada peça; no Circulo o traço é circular |
+| Orientacao | `Automatica` (testa peça em pé e deitada, usa a que cabe MAIS por folha) \| `Retrato` \| `Paisagem` |
+| GirarImagemAuto | bool — gira a imagem 90° se a orientação dela não bate com a da peça (default true) |
+| Papel | referência ao papel (default A4) |
+| ConfigDriver | opcional: impressora + DEVMODE (base64) salvos do diálogo do driver |
+| Protegido | presets de fábrica = true: não podem ser editados/excluídos, só duplicados |
+
+### Distribuição das imagens (fila)
+1. Fila = imagens selecionadas, cada uma repetida pelo seu nº de cópias.
+2. **Multiplicador global** (×1, ×2, ×3...) multiplica a seleção inteira; cópias por imagem podem ser ajustadas individualmente.
+3. Peças preenchem as células em ordem, imagens diferentes **misturadas na mesma folha**, criando páginas conforme necessário.
+4. Botão **"Completar folha"**: aumenta as cópias da última imagem até preencher a última página.
+5. Grade centralizada na área útil.
+
+### Opções da impressão (painel na tela principal)
+- **Cortar para preencher a peça**: ligada = `Preencher`; desligada = `Ajustar` (foto inteira na proporção original,
+  o lado maior limitado pela peça). **Vem do preset** ao selecioná-lo (`Preset.Encaixe`; editável no editor como
+  "Foto no quadro") e pode ser mudada para o trabalho atual. Folha inteira vem desligada; fotos e 3×4 vêm ligadas.
+  Com `Ajustar` em peça retangular, a linha de corte contorna a **foto**, não a sobra branca.
+- **Linha de corte em volta das fotos** (contorno cinza de 0,1 mm): **vem do preset** (`Preset.LinhaCorte`; os de
+  fábrica vêm ligados) e pode ser desligada no trabalho. Independente das "Linhas de corte até a borda".
+- **Espaço entre fotos** (default desligada) + valor em cm (0,1–5, default 0,2): vale para todos os tamanhos e é lembrado.
+- **Linhas de corte até a borda**: vale para todos; **sempre começa desligada** (não é lembrada).
+- **Margem de segurança** + valor em cm (0,1–5): **vem do preset** (`MargemSegurancaMm`, padrão 0,3 cm; 3×4 = 0,6 cm;
+  editável no editor) e pode ser mudada para o trabalho atual. A chave sempre começa ligada.
+- Abaixo da margem, texto mostrando a margem física informada pelo driver. Na L3250 ela é ~0,3 cm,
+  então desligar a margem de segurança não muda nada no modo normal (só em impressão sem bordas, Fase 3).
+- A prévia mostra hachurada a faixa da borda onde nada é impresso.
+
+### Aviso de resolução
+Se a imagem tiver menos de 150 DPI efetivos no tamanho de impressão, mostrar ícone de alerta na miniatura (não bloqueia).
+Feito: selo ⚠ no canto da miniatura (tooltip com o DPI) e "⚠ N com resolução baixa" no resumo da lista.
+Recalcula ao trocar de tamanho e ao ligar/desligar "Cortar".
+
+### Refinamentos (v1.1)
+- **Confirmar impressão** (`ConfirmarImpressaoForm`): resumo (impressora, tamanho, papel, folhas, peças, opções) + avisos
+  (margem desligada, resolução baixa, folhas ajustadas à mão, última folha incompleta) + botão "Preferências da impressora"
+  (o resumo é recalculado depois). Enter = Imprimir, Esc = Cancelar.
+- **Zoom na prévia** (convenção do Canva): **Ctrl + rodinha** = zoom no cursor (até 8×); rodinha = rolar
+  (Shift = para o lado); sem zoom, a rodinha troca de folha; botão do meio arrasta a visão.
+  Ctrl + / Ctrl − / Ctrl 0 e botões − / + / Ajustar. Sem zoom no duplo clique.
+- **Mover foto no quadro** (chave, sempre começa desligada): arrastar uma foto muda o enquadramento
+  (`ItemImagem.DeslocX/Y`, de -1 a 1; `EncaixeImagem.Deslocar`). Vale para todas as cópias daquela foto.
+  Só tem efeito com "Cortar" ligado. Botão "Centralizar fotos" desfaz.
+- **Girar foto** (botão ⟳ em cada linha da lista): +90° no sentido horário a cada clique, para todas as cópias
+  daquela foto (`ItemImagem.Rotacao`). Rotação final = automática (deitar/levantar para caber) + a escolhida
+  (`EncaixeImagem.RotacaoTotal` / `CalcularComRotacao`), então cada clique gira o que se vê na tela. Zera o enquadramento.
+  Vale na prévia, na impressão, no pôster (usa `LarguraGirada/AlturaGirada`) e entra no Ctrl+Z. A miniatura gira junto.
+- **Girar a peça na folha — ângulo livre** (como Word/Canva): com uma peça selecionada em "Editar a página", alça **↻**
+  embaixo dela; arrastar gira em qualquer ângulo ("imã" de 3° em 0/45/90…, Shift = passos de 15°), mostrando o ângulo.
+  Também "↻ Girar a peça na folha" no menu da peça / Ctrl+R (+90°). A peça INTEIRA (moldura + foto) gira no centro.
+  **Nunca recusa**: se girada não couber, diminui na proporção só o necessário e fica dentro da área útil
+  (`EdicaoPagina.CaberGirado`); girar ignora a regra de não sobrepor (mover depois volta a respeitar).
+  Modelo: `_ajustes` guarda a moldura RETA (tamanho original, centrada no lugar) e `_girosPeca[(folha, célula)]` o ângulo
+  (double). Seleção/mover/redimensionar/guias/alinhar trabalham na CAIXA girada (`EnvolventeGirado`) e convertem de
+  volta com `MolduraPelaCaixa`; clique usa `PontoDentroGirado`; o contorno de seleção é desenhado girado.
+  Linha de corte: peça reta (0/90/180/270) usa o retângulo normal; peça "torta" tem o contorno girado e NÃO gera
+  "linhas até a borda" (só bloqueia as outras: `LinhasCorte.AteABorda(..., obstaculos)`).
+  Some com os ajustes quando a grade muda; "Voltar a folha ao original" também zera.
+  Diferente de "⟳ Girar a foto no quadro" (que só gira a imagem dentro da moldura).
+- **Menu da peça** (botão direito numa foto da folha, em qualquer modo menos o pôster): Girar 90° / Duplicar / Remover.
+  Peças são cópias de uma foto da lista, então: Duplicar = +1 cópia; Remover = −1 cópia (0 = sai da lista);
+  "Girar só esta" numa foto com várias cópias divide a entrada da lista (antes / girada / depois) para a peça girar
+  sem sair do lugar (`GirarUmaPeca`; cópias da mesma foto usam `ItemImagem.CriarCopia`, que compartilha as miniaturas).
+  "Girar todas as cópias" gira a foto inteira. Com "Editar a página" e várias peças selecionadas, o menu vale para a
+  seleção; atalhos Delete (remover) e Ctrl+D (duplicar). Tudo entra no Ctrl+Z.
+- **Copiar / colar**: Ctrl+C (peças selecionadas, ou "Copiar" no menu da peça) guarda foto + nº de cópias e marca a
+  área de transferência com o formato "FotoPrint.Pecas". Ctrl+V (na janela toda, menos digitando): se a marca está lá,
+  soma as cópias (foto removida volta para a lista); senão cola **arquivos copiados no Explorador** ou **imagem copiada**
+  (salva em %TEMP%\FotoPrint\colada-*.png e entra na lista). Testes não devem mexer na área de transferência do usuário.
+- **Editar a página** (chave, sempre começa desligada): clicar seleciona, arrastar move, alças nos cantos redimensionam
+  mantendo a proporção; setas = 0,5 mm (Shift = 5 mm). Nunca sai da área útil (`EdicaoPagina`, mínimo 5 mm).
+  **Seleção múltipla**: Ctrl + clique soma/tira; arrastar no fundo faz laço (pega o que o laço tocar); Ctrl+A; Esc limpa.
+  O grupo move junto e redimensiona como um bloco (alças no retângulo que envolve todos).
+  **Sem sobreposição**: a peça encosta e para; arrastando na diagonal, desliza rente à peça do caminho
+  (`MoverGrupoSemSobrepor`, `SemSobrepor`). Só encostar não conta como sobrepor.
+  **Livre na folha**: só casas COM FOTO são peças. As casas vazias da grade (tracejadas) não se selecionam, não
+  bloqueiam o caminho nem servem de guia (`PreviewPagina.Ocupadas`); casa vazia coberta por uma foto movida não é
+  desenhada. (Erro corrigido em 07/11/2026: as vazias bloqueavam e as peças pareciam presas à grade.)
+  Ajustes valem por folha (`_ajustes[(folha, célula)]`) e somem se a grade mudar (tamanho, papel, margem, espaço).
+- **Guias de alinhamento** (como no Canva): ao mover, borda/centro da peça (ou do grupo) gruda na borda/centro das
+  outras peças com foto, nas bordas da área útil e no centro da folha, a até 5 px na tela; linhas rosa.
+  Segurar **Alt** move livre. Lógica em `Guias.Alinhar` (Core, com testes); a guia é aplicada antes do "sem sobreposição".
+- **Alinhar ▾** (botão na barra, com "Editar a página" ligado): **sempre em relação à folha** — esquerda/direita/topo/base
+  = bordas da área útil; centros = centro do papel. Várias peças vão juntas como um bloco (a formação não muda).
+  Distribuir = espaços iguais entre as peças e até as bordas da área útil. Se sobreporia uma peça não selecionada ou
+  não cabe, não aplica e avisa (`EdicaoPagina.Alinhar`). O menu tem também "Voltar a folha ao original".
+- **Desfazer / refazer (qualquer mudança)**: Ctrl+Z, Ctrl+Y (ou Ctrl+Shift+Z) e botões ↶ ↷ sempre à vista.
+  O histórico guarda a tela inteira (`EstadoTela`): fotos (ordem, cópias, enquadramento), tamanho escolhido, opções,
+  multiplicador, ajustes à mão, aba e opções do pôster. Não guarda impressora nem tema. Até 80 passos.
+  Registro: `RegistrarEstado()` no fim do `Recalcular` e ao concluir edições na prévia; adicionar várias fotos de uma vez
+  vira um passo só. Fotos removidas não são descartadas (o Ctrl+Z traz de volta); descarte só ao fechar.
+  Atalhos ficam no `ProcessCmdKey` da janela e não agem enquanto se digita num campo.
+- **Linhas de corte até a borda** (chave, sempre começa desligada): prolonga as bordas das peças até a borda do papel
+  para a refiladora, sem nunca passar por cima de uma peça (`LinhasCorte.AteABorda`).
+- **Botão "↺ Padrão"** (preferências do driver): sempre visível; apagado quando a impressora já está no padrão.
+
+### Completar folha
+Botão abaixo da lista: "Completar folha (faltam N)". Soma cópias na ÚLTIMA foto da lista até encher a última folha,
+sem abrir folha nova. Com multiplicador ×N arredonda para baixo (`Fila.CopiasParaCompletar`).
+
+## Presets de fábrica (v1)
+Resultado esperado do motor de layout em A4 (210×297), espaçamento 0, margem física 0:
+- **Com margem**: margem de segurança ligada (área útil 204×291).
+- **Sem margem**: margem de segurança desligada (área útil 210×297).
+**Usar as duas colunas como casos de teste** em `FotoPrint.Core.Tests`.
+
+| Categoria | Preset | Peça (cm) | Formato | Encaixe | Com margem | Sem margem |
+|---|---|---|---|---|---|---|
+| Fotos | 6×8 | 6 × 8 | Retângulo | Preencher | 9 | 9 |
+| Fotos | 9×13 | 9 × 13 | Retângulo | Preencher | 4 | 4 |
+| Fotos | 10×15 | 10 × 15 | Retângulo | Preencher | 2 | 2 |
+| Fotos | 13×18 | 13 × 18 | Retângulo | Preencher | 2 | 2 |
+| Fotos | 20×25 | 20 × 25 | Retângulo | Preencher | 1 | 1 |
+| Fotos | Folha A4 inteira | área útil | Retângulo | Ajustar | 1 | 1 |
+| Documentos | 3×4 | 3,2 × 4,2 (folga p/ alicate) | Retângulo | Preencher | 36 (margem 0,6 cm) | 45 (deitada) |
+| Cartão de visita | 5×9 | 5 × 9 | Retângulo | Preencher | 12 | 12 |
+| Cartão de visita | 5×8 | 5 × 8 | Retângulo | Preencher | 12 | 12 |
+| Cartão de visita | 6×10 | 6 × 10 | Retângulo | Preencher | 8 | 8 |
+| Redondos | 3×3 | 3 × 3 | Círculo | Preencher | 54 | **63** |
+| Redondos | 4×4 | 4 × 4 | Círculo | Preencher | 35 | 35 |
+| Redondos | 5×5 | 5 × 5 | Círculo | Preencher | 20 | 20 |
+| Redondos | 6×6 | 6 × 6 | Círculo | Preencher | 12 | 12 |
+| Redondos | 7×7 | 7 × 7 | Círculo | Preencher | 8 | **12** |
+| Redondos | 8×8 | 8 × 8 | Círculo | Preencher | 6 | 6 |
+| Redondos | 9×9 | 9 × 9 | Círculo | Preencher | 6 | 6 |
+| Redondos | 10×10 | 10 × 10 | Círculo | Preencher | 4 | 4 |
+
+3×3 e 7×7 sem margem são **encaixes exatos** (7 × 3 = 21 cm, 3 × 7 = 21 cm): testam a tolerância da seção Precisão.
+Também testar: com margem física simulada de 5 mm, a margem de segurança ligada não soma 3 mm por cima (usa o maior valor).
+
+Todos os presets de fábrica: LinhaCorte = true, Orientacao = Automatica, Protegido = true.
+O 3×4 é impresso com 3,2 × 4,2 cm (folga para o alicate cortar o 3×4 de dentro) e tem `MargemSegurancaMm = 6`
+(espaço para o alicate encaixar); os demais usam o padrão de 3 mm.
+O programa **sempre abre em "Folha A4 inteira"** (`PresetsFabrica.Inicial`), com a foto inteira (sem cortes).
+Tamanhos que faltarem são criados pelo usuário no editor de presets; não ampliar a lista de fábrica.
+Fora da v1: adesivos/Silhouette, etiqueta escolar (kit multi-tamanho).
+
+## Qualidade da impressão (regra do usuário, 09/11/2026)
+**O programa nunca é o gargalo de qualidade.** Na impressão as fotos vão na resolução ORIGINAL (sem reduzir) e com
+reamostragem `HighQualityBicubic`; quem decide a qualidade final é o driver (⚙ Preferências: qualidade, tipo de papel).
+Não reintroduzir limite de DPI na impressão sem o usuário pedir. (Antes reduzia para 360 DPI; o driver da L3250 trabalha a 720.)
+- `Impressao.FotosDaFolha`: carrega cada foto em tamanho real na hora da peça, uma vez por foto/giro, e libera quando a
+  última peça dela já foi desenhada (memória limitada mesmo com muitas fotos diferentes na folha).
+- Custo medido: folha 3×4 com 12 fotos 4000×3000 diferentes leva ~12 s para ir ao spooler (antes ~4 s).
+- Pôster: também na resolução original (uma foto por vez na memória).
+- PNG: a folha tem resolução fixa (600 DPI), então lá as fotos entram com até 600 DPI (`dpiMaximo`). PDF: original.
+
+## Precisão (prioridade da v1)
+O tamanho impresso tem que bater com o preset na régua. Regras:
+- Core calcula tudo em `double`, em mm. Converter para unidades do Graphics **só no momento de desenhar**, sem arredondar posições intermediárias.
+- Comparações de "cabe/não cabe" com tolerância de 0,01 mm (senão 7 × 30 mm em 210 mm pode dar 6 por erro de ponto flutuante).
+- Posições calculadas a partir da borda do **papel**. Na impressão, o Graphics começa na área imprimível:
+  descontar HardMarginX/Y na hora de desenhar (ou usar `OriginAtMargins` corretamente). Senão tudo sai deslocado ~3 mm.
+- Não usar escala "ajustar à página" no PrintDocument. Desenhar em 100% com `Graphics.PageUnit = Millimeter`.
+- Peça no modo Preencher: a imagem é cortada, nunca a peça é redimensionada. Recorte (clip) exatamente no contorno da peça.
+- Linha de corte desenhada **sobre o contorno**, sem somar largura à peça.
+- Testes do Core verificam tamanho e posição de cada célula (não só a contagem), incluindo a centralização da grade.
+- Após a Fase 1: imprimir um 10×15 e um 5×5 na L3250 e medir com régua antes de seguir.
+
+## Frente e verso com correção do verso (aba "Frente/verso") — feito 13/11/2026, aguardando teste real
+Problema da loja: na L3250, com o frente e verso MANUAL do driver Epson ("Impressão frente e verso: Manual (União de
+margem longa/curta)"; a folha da frente sai, o driver pede para virar a folha para a direita e devolver à bandeja),
+o verso sai deslocado alguns mm. Cada impressora e cada modo têm o seu deslocamento → calibração por impressora + modo.
+- **Lista:** 1ª foto = FRENTE, 2ª = VERSO, 3ª = frente do 2º cartão... (etiquetas na lista; cópias = as da frente,
+  campo do verso desabilitado; foto sem par fica de fora com aviso). Tamanho/opções = os da aba Fotos (mesma coluna,
+  com o bloco "Frente e verso" em cima). Editar página fica desligado (peças na grade).
+- **Folhas** na ordem do driver: frente 1, verso 1, frente 2... (`FrenteVerso.Paginar`). No verso, a peça i fica atrás
+  da frente i: margem longa espelha na horizontal, curta na vertical (`FrenteVerso.NoVerso`, via `CelulasDaPagina`).
+- **Verso 180°** automático (`VersoPrecisaGirar180`): o verso fica certo virando o CARTÃO de lado; se a folha vira em
+  volta do outro eixo do cartão, o verso gira 180° (cópia em `_versosGirados`). Chave "Girar o verso 180°" inverte.
+- **Calibração** (`CalibracaoForm`, `FolhaCalibracao`): imprime 2 páginas com o frente e verso manual. Frente: cruzes
+  pretas (braços ±22 mm) em 5 pontos (1 = centro; 2–5 perto dos cantos). Verso: nos mesmos pontos, réguas vermelhas
+  X (12 mm abaixo) e Y (12 mm à direita), −8 a +8 mm, marcas de 0,5 mm. Contra a luz, olhando o verso, o número da
+  régua onde passa a cruz É a correção, no sistema da página do verso (X → direita, Y → baixo). Simulado nos dois modos
+  (deslocamento +1,5/−1 → lê −1,5/+1 → corrigido cai no 0). Guardado em `ConfigApp.AjustesVerso["impressora|Longa"]`.
+- **Impressão:** `Impressao.Imprimir(..., deslocamento)` translada só as páginas do verso. PDF/PNG sem correção
+  (é coisa da impressora). Confirmação lembra de escolher o modo Manual no driver e avisa se não calibrada.
+- Ctrl+Z e projeto guardam o modo, a margem (longa/curta) e o "girar verso".
+
+## Modo Pôster (aba "Pôster" na lateral direita) — feito
+- Uma foto ampliada e dividida em várias folhas A4. **Cada foto da lista vira um pôster** (cópias × multiplicador valem).
+- **Padrão do pôster da própria Epson**: cada folha com a sua margem normal da impressora, **sem sobreposição e sem
+  sangria**. Depois de imprimir, a loja corta a borda branca e emenda as folhas lado a lado.
+  (O motor ainda aceita sobreposição, mas a tela sempre passa 0. Não reintroduzir sem o usuário pedir.)
+- "Escolher o tamanho por:" dois botões — **Nº de folhas** (na largura × na altura, 1–10) ou **Tamanho em cm**
+  (largura da foto; a altura segue a proporção e aparece embaixo; usa o menor número de folhas, foto sempre inteira).
+  Mostra "Pôster de L × A cm · N folhas A4 em pé/deitadas".
+- Grade automática: testa c×l e l×c, folhas em pé e deitadas, e fica com a foto maior/menos cortada
+  (`MotorPoster.PlanejarAutomatico`). "Atalhos de pôster": 2, 4, 6, 9, 12, 16 folhas (`PresetsPoster`), em cards.
+- Opções: cortar para preencher (só em Nº de folhas; padrão: foto inteira) e **linhas de corte nas emendas**
+  (padrão ligado): linha fina na borda da foto em cada lado onde a folha encontra outra. Na tela a linha é mais grossa
+  (1,5 px) para ser vista em "Folha a folha". Não há nomes impressos nas folhas (a visão geral mostra A1, A2, B1…).
+- Prévia: "Pôster inteiro" (foto + grade + folha atual em destaque) ou "Folha a folha" (igual à impressão).
+  Edição de página/mover foto ficam escondidas nessa aba.
+- Impressão: papel sempre em retrato; folha deitada é desenhada girada 90° (margens giradas com `MotorPoster.Girar`).
+  Uma foto por vez na memória, reduzida a ~360 DPI no tamanho do pôster.
+- Lógica em `MotorPoster` (Core, com testes); desenho em `RenderizadorPoster`.
+
+## Tamanho livre na aba Fotos — feito (09/11/2026)
+O mesmo esquema do pôster: "Tamanho" com três botões **Prontos | Medida | Quantidade**.
+- **Prontos:** os cards (tamanhos de fábrica e do usuário).
+- **Medida:** largura × altura em cm (⇄ troca; "Altura pela proporção da foto" usa a 1ª foto) → mostra "N por folha".
+- **Quantidade:** "Fotos por folha" → o programa acha o MAIOR tamanho que cabe, na proporção da 1ª foto da lista
+  (3 × 4 em pé se a lista estiver vazia; redondo = 1:1), testando todas as grades e a peça em pé/deitada
+  (`TamanhoLivre.PorQuantidade`, Core, com testes; medida arredondada PARA BAIXO em 0,1 mm). Se couber mais que o pedido, avisa.
+- Formato Retangular | Redondo nos dois. Ao trocar de Prontos para Medida/Quantidade, começa do tamanho que estava escolhido.
+- O preset livre é refeito a cada `Recalcular` (`MontarPresetLivre`), no papel do último tamanho pronto, com as opções da tela.
+  Entra no Ctrl+Z (`ConfigLivre` no `EstadoTela`) e no projeto (`LivreModo/Largura/Altura/Quantidade/Redondo`).
+- "💾 Salvar nos tamanhos prontos" cria um preset do usuário na categoria "Meus tamanhos".
+
+## Interface (tela principal) — repaginada em 09/11/2026
+Inspirada no "Imprimir Imagens" do Windows. Prioridade: o funcionário consegue imprimir com 2 cliques e a prévia é grande.
+- **Cabeçalho (62 px):** marca, "📁 Arquivo ▾", ↶ ↷ (desfazer/refazer sempre à vista) | Gerenciar presets, Configurações,
+  tema (só ícone). Botões "fantasma" (sem borda).
+- **Esquerda (304 px):** lista das imagens (miniatura, nome, cópias, girar, remover, arrastar para reordenar, alerta de DPI).
+  "Adicionar imagens" e drag-and-drop de arquivos; resumo e "Completar folha" embaixo.
+- **Centro:** barra fina com Mover foto / Editar página / Alinhar (ou Pôster inteiro | Folha a folha) à esquerda e
+  ◀ Página X de Y ▶ à direita ("1 / 3" quando falta espaço); prévia ocupando o resto. **Zoom flutua no canto inferior direito da prévia**
+  (`BarraFlutuante`); quando a folha chegaria nesse canto (folha deitada, pôster), a prévia deixa a faixa de baixo livre.
+- **Direita (384 px):** `Segmentado` Fotos | Pôster. Cada aba é UMA coluna com uma só barra de rolagem (`ColunaRolavel`,
+  sem barra horizontal). Fotos: "Opções da impressão" que abre e fecha (`CabecalhoSecao`; fechada mostra um resumo, em
+  amarelo se a margem estiver desligada; estado lembrado em `ConfigApp.OpcoesAbertas`) e "Tamanho" (Prontos | Medida |
+  Quantidade). Cards compactos em **duas colunas** (80 px; nome, medida se diferente do nome, nº por folha; dica com a medida).
+  Pôster: "Tamanho do pôster" (Nº de folhas | Tamanho em cm), opções e atalhos em duas colunas.
+- **Rodapé (76 px):** impressora, "⚙ Preferências" (• quando alteradas), ↺ padrão, papel, multiplicador, **Imprimir**.
+- **Recolher laterais:** botões « » nas pontas da barra de cima da prévia escondem a lista de imagens e/ou a lateral de
+  tamanhos (coluna vai a 0). Cada janela tem o seu estado; `ConfigApp.ListaRecolhida/LateralRecolhida` guarda como a
+  próxima janela abre. Com as duas recolhidas a prévia vai de ~730 para ~1340 px de largura (1366).
+- **Tela cheia:** F11 ou botão ⛶ no cabeçalho. Mostra SÓ a folha (pedido do usuário): esconde cabeçalho, rodapé,
+  laterais, barra de cima e zoom; sem borda, por cima da barra de tarefas. Aviso "F11 ou Esc para sair" por 2,5 s.
+  F11 ou Esc volta (para o mesmo tamanho/posição). Rodinha troca de folha, Ctrl + rodinha dá zoom.
+- Controles próprios em `Controles.cs`: `Botao`, `Interruptor`, `Segmentado`, `CabecalhoSecao`, `BarraFlutuante`, cards.
+- Lembrar o último preset e a última impressora usados.
+
+## Desempenho (09/11/2026)
+Medido com dotnet-trace: o que mais pesava era ler as margens no driver (~1 s por impressora, mais em rede).
+- Margens lidas ficam salvas em `ConfigApp.MargensSalvas` (impressora|papel|hash das preferências). O programa abre com
+  elas na hora e confere em segundo plano (`ConferirMargensDepois`); depois de aberto, lê as das outras impressoras em
+  segundo plano (`LerMargensDasOutrasImpressoras`) para trocar de impressora ser instantâneo.
+- Impressora padrão via `GetDefaultPrinterW` (o `new PrinterSettings()` chegava a 1 s). Conferir menu/Enviar para
+  (`AtualizarCaminhoSeMudou`, COM) roda fora da tela.
+- Fotos: carrega reduzindo direto do arquivo (sem cópia em tamanho real), miniatura feita da prévia, até 4 fotos ao mesmo
+  tempo (entram na ordem). A prévia desenha versões reduzidas (1400/700/350/175 px, `ItemImagem.ObterPreview(rot, largura)`):
+  36 peças 3×4 pintam em ~15 ms.
+- Cards só repintam se o layout mudou; fontes do `Tema.Fonte` são criadas uma vez só.
+- Publicar com ReadyToRun ou sem compressão quase não mudou a abertura (~0,2 s) e dobrava o .exe: não usar.
+
+### Visual e tema
+- Tema **claro e escuro**. Na primeira vez segue o Windows; depois vale o que o usuário escolheu (config.json).
+- Cores em `Tema.cs` (paleta única); controles próprios (`Botao`, `Interruptor`, `CardPreset`, `ListaTema`)
+  pintam com `Tema.Atual`. Controles padrão recebem cores em `Tema.Aplicar`. Papéis via `Tag`:
+  "superficie", "secundario", "aviso", "perigo".
+- O papel na prévia é sempre branco (é o papel), nos dois temas.
+- Telas da loja podem ser 1366 × 768: janela abre maximizada e nada pode depender de altura maior.
+
+### Editor de presets (janela separada)
+Criar / duplicar / editar / excluir presets e papéis personalizados, com preview ao vivo.
+Campos do preset: nome, categoria, largura/altura (cm), formato, orientação, papel, linha de corte, girar foto.
+Presets de fábrica: somente "Duplicar". Botão "Salvar configurações do driver no preset" (Fase 3).
+Salvar explícito; trocar de item ou fechar com alterações pendentes pergunta "Salvar?".
+Papéis: o A4 é fixo; papéis personalizados são guardados sempre em pé (largura ≤ altura).
+Renomear um papel atualiza os presets que o usam; excluir um papel em uso é bloqueado.
+Exportar/importar presets (arquivo .json com presets + papéis personalizados) para copiar entre os PCs.
+Na importação, nomes repetidos ganham " (2)"; papel com mesmo nome e tamanho diferente é renomeado.
+Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com testes.
+
+## Driver da impressora
+- Botão abre o diálogo nativo via P/Invoke `DocumentProperties` (winspool.drv) com DM_IN_PROMPT | DM_IN_BUFFER | DM_OUT_BUFFER,
+  aplicando o DEVMODE resultante em `PrinterSettings.SetHdevmode` / `DefaultPageSettings.SetHdevmode`.
+- O DEVMODE pode ser salvo no preset (base64) e reaplicado ao selecioná-lo, se for a mesma impressora. (pendente)
+- Margens físicas (HardMarginX/Y) sempre lidas do driver atual, **com o DEVMODE escolhido aplicado**
+  (assim "sem margens" na Epson zera a margem física e a chave de margem de segurança passa a importar).
+- Feito (`Driver.cs`): botão "Preferências da impressora" no rodapé; o DEVMODE fica lembrado **por impressora**
+  em config.json (`DriverPorImpressora`); botão "↺ Padrão" volta ao padrão do driver.
+- Papel: se o papel escolhido no driver tem as medidas do papel do preset (±1 mm, ex.: "A4 sem margens"),
+  ele é mantido; senão o FotoPrint usa o papel do preset e avisa. Orientação sempre retrato (o motor gira as peças).
+
+## Integração com o Windows Explorer
+1. **Menu de contexto clássico** (HKCU, sem admin):
+   `HKCU\Software\Classes\SystemFileAssociations\image\shell\FotoPrint` → (Default) "Imprimir com FotoPrint", Icon = caminho do exe
+   `...\FotoPrint\command` → `"C:\caminho\FotoPrint.exe" "%1"`
+   No Windows 11 aparece em "Mostrar mais opções".
+   Usar `MultiSelectModel = Player` na chave do verbo para o item aparecer com mais de 15 arquivos selecionados
+   (em vez de mexer no `MultipleInvokePromptMinimum`, que é global do Explorer).
+   Ao abrir, se o menu/atalho já estiver instalado com outro caminho de exe, o programa corrige sozinho.
+2. **Enviar para:** atalho em `shell:sendto` (recebe todos os arquivos numa execução só).
+3. **Instância única:** o Explorer abre um processo por arquivo. Usar Mutex nomeado + Named Pipe:
+   a 1ª instância recebe os caminhos das demais, espera ~400 ms sem novos arquivos e abre uma janela só com todos.
+   Se a janela já está aberta, novos arquivos são adicionados à lista.
+4. Tela de configurações com botões "Instalar/Remover do menu de contexto" e "Instalar/Remover do Enviar para".
+   Feito: `InstanciaUnica.cs` (Mutex + pipe com `CurrentUserOnly`), `IntegracaoWindows.cs`, `ConfiguracoesForm.cs`.
+   O usuário ativa pelo botão "Configurações"; nada é instalado sozinho.
+
+### Várias janelas — trabalhos independentes (09/11/2026)
+- Um processo só (`Janelas : ApplicationContext`), várias `MainForm`; o programa fecha quando a última janela fecha
+  (fechar a primeira não fecha as outras: `OnMainFormClosed`). Título "FotoPrint — janela N" a partir da 2ª.
+- Arquivo → "Nova janela (outro trabalho)" / Ctrl+Shift+N.
+- Fotos vindas do Windows (instância única → `Janelas.Receber`, lote de ~400 ms) vão para a última janela ativa:
+  vazia (sem fotos e sem projeto) recebe direto; com trabalho → TaskDialog "Abrir em janela nova / Juntar a este trabalho /
+  Cancelar" com "Lembrar a escolha" (`ConfigApp.ArquivosDeFora`: null = perguntar, "nova", "juntar"; muda em Configurações).
+- Projeto .fotoprint (duplo clique, Abrir, arrastar) numa janela com trabalho abre SEMPRE em janela nova.
+- Arrastar fotos para uma janela junta nela (escolha explícita).
+- Configuração única para todas as janelas (`Janelas.Config`); tema muda em todas. Presets editados numa janela só
+  aparecem nas outras ao reabrir.
+
+### Arrastar e soltar (adiantado da Fase 6)
+- Arrastar arquivos ou pastas do Explorer para qualquer parte da janela. Pastas: as imagens de dentro (sem subpastas), por nome.
+- Arrastar uma linha da lista (pela foto ou pelo nome) muda a ordem; a ordem das peças na folha segue a lista.
+
+## Projeto (.fotoprint) e PDF — feito (09/11/2026)
+- Botão **"📁 Arquivo ▾"** no cabeçalho: Novo (Ctrl+N), Abrir (Ctrl+O), Salvar (Ctrl+S), Salvar como (Ctrl+Shift+S),
+  Exportar PDF (Ctrl+E). O título da janela mostra o nome do projeto e "•" quando há alteração não salva;
+  Novo/Abrir/fechar perguntam se quer salvar.
+- **Projeto `.fotoprint`** (`Projeto.cs`): zip com `projeto.json` (fotos, cópias, enquadramento, giro, preset embutido,
+  opções, ajustes/giros das peças, opções do pôster) + as FOTOS em `imagens/` (sem recomprimir; cada arquivo uma vez).
+  Abre igual em outro PC. Grava num .tmp e troca no fim. Ao abrir, extrai em `%TEMP%\FotoPrint\projetos\{guid}`
+  (protege contra nomes maliciosos). O preset é resolvido por: de fábrica pelo nome → personalizado igual → o embutido.
+  Abrir: leitura em segundo plano (`CarregarProjeto`) e aplicação na thread da tela (`AplicarProjeto` via `NaTela`) —
+  mexer em controles fora da thread da tela quebra. Arrastar/abrir um .fotoprint pela lista também abre o projeto.
+- Duplo clique em .fotoprint: opcional em Configurações (HKCU `.fotoprint` → `FotoPrint.Projeto`); caminho corrigido sozinho.
+- **PDF na qualidade máxima** (`ExportarPdf.cs`, PDFsharp 6.1.1): página no tamanho exato do papel em mm; JPG original
+  entra byte a byte (sem recomprimir) quando a orientação EXIF é 1; outros formatos/fotos giradas pelo EXIF entram em
+  PNG sem perda na resolução total; linhas de corte em vetor. Mesma lógica do `Renderizador` (giros, recortes, círculo).
+  Funciona nas abas Fotos e Pôster (folha deitada = página deitada).
+- **PNG com fundo transparente** (`ExportarPng.cs`, menu Arquivo / Ctrl+Shift+E): um PNG por folha
+  ("nome - folha 01.png"...), **600 DPI** (qualidade máxima, pedido do usuário: 300 DPI + fotos reduzidas a 360 DPI
+  perdiam qualidade) gravado no arquivo, no tamanho exato do papel (A4 = 4961 × 7016 px), 32 bits. As fotos entram com
+  até 600 DPI na peça (`ObterParaImpressao(dpiAlvo: 600)`; nunca aumenta). ~1,4 s e ~380 MB de pico por folha.
+  O papel fica transparente; só fotos e linhas de corte (se ligadas). Fotos PNG sem fundo continuam sem fundo
+  (`CarregarCompleta(transparente: true)`; na impressão continuam sobre branco). Pôster: uma imagem por folha
+  (folha deitada = imagem deitada). O desenho roda fora da tela (`Task.Run`) com tudo copiado antes.
+- Erros vão para `%TEMP%\FotoPrint\erros.log` (`Registro.Erro`).
+
+## Fases
+**Status:** Fase 1 concluída e aprovada no teste real (05/11/2026: 10×15 e 5×5 medidos na L3250, tamanhos exatos).
+Fase 2 implementada (editor, JSON, exportar/importar, lembrar últimos) junto com: chave "Cortar" (imagem inteira),
+espaço entre fotos, margem visível na prévia e tema claro/escuro.
+Fase 3 adiantada em parte: botão de preferências do driver (lembrado por impressora). Falta salvar o DEVMODE no preset.
+Fases 2 e 3 (driver) aprovadas no teste real pelo usuário.
+Fase 4 implementada (instância única, botão direito, Enviar para, Configurações) + arrastar e soltar.
+Fase 4 e arrastar e soltar aprovados pelo usuário (05/11/2026).
+Fase 6 implementada: "Completar folha", alerta de DPI (selo ⚠ na miniatura + contagem no resumo),
+ícone do programa e publicação single-file (`publicar.ps1` → `dist\FotoPrint.exe`, ~63 MB). Aprovado pelo usuário.
+Refinamentos v1.1 (confirmação, zoom, mover foto, editar página, linhas até a borda) aprovados.
+v1.2 (guias de alinhamento, margem de segurança em cm por preset, preset 3×4, abrir na folha inteira) gerado em
+06/11/2026. v1.3: menu Alinhar, linhas até a borda sempre desligadas ao abrir, 3×4 com 3,2 × 4,2 cm.
+Fase 5 (Pôster) implementada em 06/11/2026, com a lateral em abas Fotos / Pôster.
+07/11/2026 (retorno do teste): pôster simplificado no padrão Epson, peças livres das casas vazias, alinhar em relação
+à folha, Ctrl+Z para qualquer mudança, botão Padrão sempre visível. Aguardando novo teste.
+Pendente (Fase 3): salvar as preferências do driver dentro do preset.
+08–09/11/2026: girar foto no quadro, menu da peça, copiar/colar, contorno opcional, giro livre da peça na folha,
+projeto .fotoprint e exportar PDF.
+09/11/2026: tamanho livre (Medida / Quantidade) na aba Fotos, interface repaginada e otimização de desempenho. Aguardando teste.
+**Falta:** DEVMODE salvo no preset (resto da Fase 3).
+
+1. **Core + impressão básica:** modelos, motor de layout com testes (tabela acima), tela principal com preview, presets de fábrica fixos em código, impressão.
+2. **Presets:** JSON em AppData, editor de presets e papéis, exportar/importar, lembrar últimos usados.
+3. **Driver:** botão de preferências (DocumentProperties) + salvar DEVMODE no preset.
+4. **Explorer:** instância única, menu de contexto, Enviar para, tela de configurações.
+5. **Pôster.**
+6. **Acabamento:** "Completar folha", alerta de DPI, drag-and-drop, publicação single-file.
+
+## Regras de trabalho
+- Ao fim de cada fase, rodar `dotnet build` e `dotnet test` sem erros antes de considerar pronta.
+- Não avançar de fase sem o usuário confirmar o teste real na impressora (EPSON L3250).
+- Interface e mensagens em português do Brasil.
+- Medidas sempre em mm no Core; nunca pixels. Na tela, sempre cm.

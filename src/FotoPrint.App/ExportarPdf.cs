@@ -1,0 +1,205 @@
+using System.Drawing.Imaging;
+using FotoPrint.Core;
+using PdfSharp.Drawing;
+using PdfSharp.Pdf;
+
+namespace FotoPrint.App;
+
+/// <summary>
+/// Exporta para PDF na qualidade máxima: fotos na resolução original (JPG entra sem recompressão;
+/// outros formatos e fotos com giro EXIF entram sem perda, em PNG), linhas de corte em vetor e tudo
+/// no tamanho exato em mm. Desenha a mesma coisa que a impressão (mesmas posições, giros e recortes).
+/// </summary>
+static class ExportarPdf
+{
+    private static readonly XColor CorLinha = XColor.FromArgb(190, 190, 190);
+    private const double LinhaMm = 0.1;
+
+    /// <summary>Folhas de fotos (aba Fotos).</summary>
+    public static void Fotos(string arquivo, Papel papel, Preset preset, IReadOnlyList<List<ItemImagem>> paginas,
+        Func<int, IReadOnlyList<Retangulo>> celulasDaPagina, Func<int, IReadOnlyList<double>?> giroDasPecas,
+        bool linhasAteBorda)
+    {
+        using var imagens = new Imagens();
+        using var doc = NovoDocumento($"FotoPrint - {preset.Nome}");
+        for (int p = 0; p < paginas.Count; p++)
+        {
+            var pagina = NovaPagina(doc, papel.LarguraMm, papel.AlturaMm);
+            using var gfx = XGraphics.FromPdfPage(pagina, XGraphicsUnit.Millimeter);
+            DesenharFolhaDeFotos(gfx, papel, celulasDaPagina(p), preset, paginas[p], giroDasPecas(p), linhasAteBorda, imagens);
+        }
+        doc.Save(arquivo);
+    }
+
+    /// <summary>Folhas de pôster (aba Pôster). Folha deitada vira página deitada no PDF.</summary>
+    public static void Poster(string arquivo, IReadOnlyList<(ItemImagem Item, PlanoPoster Plano, FolhaPoster Folha)> folhas,
+        bool emendas)
+    {
+        using var imagens = new Imagens();
+        using var doc = NovoDocumento("FotoPrint - Pôster");
+        foreach (var (item, plano, folha) in folhas)
+        {
+            var pagina = NovaPagina(doc, plano.PapelFolha.LarguraMm, plano.PapelFolha.AlturaMm);
+            using var gfx = XGraphics.FromPdfPage(pagina, XGraphicsUnit.Millimeter);
+            if (MotorPoster.RecorteDaFolha(plano, folha) is not var (origem, destino)) continue; // folha só com branco
+
+            var estado = gfx.Save();
+            gfx.IntersectClip(Rect(destino));
+            var (img, l, a) = imagens.Obter(item);
+            DesenharFoto(gfx, img, l, a, item.Rotacao, new PosicaoImagem(false, origem, destino));
+            gfx.Restore(estado);
+
+            if (!emendas) continue;
+            var area = plano.AreaImpressao;
+            var caneta = new XPen(CorLinha, LinhaMm);
+            const double tol = 0.05;
+            if (folha.Coluna > 0 && Math.Abs(destino.X - area.X) < tol) gfx.DrawLine(caneta, destino.X, destino.Y, destino.X, destino.Inferior);
+            if (folha.Coluna < plano.Colunas - 1 && Math.Abs(destino.Direita - area.Direita) < tol) gfx.DrawLine(caneta, destino.Direita, destino.Y, destino.Direita, destino.Inferior);
+            if (folha.Linha > 0 && Math.Abs(destino.Y - area.Y) < tol) gfx.DrawLine(caneta, destino.X, destino.Y, destino.Direita, destino.Y);
+            if (folha.Linha < plano.Linhas - 1 && Math.Abs(destino.Inferior - area.Inferior) < tol) gfx.DrawLine(caneta, destino.X, destino.Inferior, destino.Direita, destino.Inferior);
+        }
+        doc.Save(arquivo);
+    }
+
+    // ---------------- Folha de fotos (mesma lógica do Renderizador) ----------------
+
+    private static void DesenharFolhaDeFotos(XGraphics gfx, Papel papel, IReadOnlyList<Retangulo> celulas, Preset preset,
+        IReadOnlyList<ItemImagem> pecas, IReadOnlyList<double>? giros, bool linhasAteBorda, Imagens imagens)
+    {
+        int n = Math.Min(pecas.Count, celulas.Count);
+        var contornosRetos = new List<Retangulo>(n);
+        var contornosTortos = new List<(Retangulo Contorno, double Giro, double Cx, double Cy)>();
+        bool contornarFoto = preset.Encaixe == Encaixe.Ajustar && preset.Formato == Formato.Retangulo;
+
+        for (int i = 0; i < n; i++)
+        {
+            var item = pecas[i];
+            var moldura = celulas[i];
+            double giro = Renderizador.GiroDaPeca(giros, i);
+            var (pos, rotacao) = EncaixeImagem.CalcularComRotacao(item.LarguraPx, item.AlturaPx, moldura, preset.Encaixe,
+                preset.GirarImagemAuto, item.Rotacao, item.DeslocX, item.DeslocY);
+            double cx = moldura.X + moldura.Largura / 2, cy = moldura.Y + moldura.Altura / 2;
+
+            var estado = gfx.Save();
+            if (giro != 0) gfx.RotateAtTransform(giro, new XPoint(cx, cy));
+            if (preset.Formato == Formato.Circulo)
+            {
+                var caminho = new XGraphicsPath();
+                caminho.AddEllipse(Rect(moldura));
+                gfx.IntersectClip(caminho);
+            }
+            else gfx.IntersectClip(Rect(moldura));
+            var (img, l, a) = imagens.Obter(item);
+            DesenharFoto(gfx, img, l, a, rotacao, pos);
+            gfx.Restore(estado);
+
+            var contornoPeca = contornarFoto ? pos.Destino : moldura;
+            if (Renderizador.EhReto(giro))
+                contornosRetos.Add(EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)));
+            else
+                contornosTortos.Add((contornoPeca, giro, cx, cy));
+        }
+
+        if (!preset.LinhaCorte && !linhasAteBorda) return;
+        var caneta = new XPen(CorLinha, LinhaMm);
+        if (preset.LinhaCorte)
+        {
+            foreach (var c in contornosRetos) Contorno(gfx, caneta, c, preset.Formato);
+            foreach (var (c, giro, cx, cy) in contornosTortos)
+            {
+                var estado = gfx.Save();
+                gfx.RotateAtTransform(giro, new XPoint(cx, cy));
+                Contorno(gfx, caneta, c, preset.Formato);
+                gfx.Restore(estado);
+            }
+        }
+        if (linhasAteBorda)
+        {
+            var obstaculos = contornosTortos.Select(t => EdicaoPagina.EnvolventeGirado(t.Contorno, t.Giro)).ToList();
+            foreach (var s in LinhasCorte.AteABorda(papel, contornosRetos, obstaculos))
+                gfx.DrawLine(caneta, s.X1, s.Y1, s.X2, s.Y2);
+        }
+    }
+
+    /// <summary>
+    /// Desenha a foto ORIGINAL (sem recortar nem reamostrar) de forma que o trecho <c>pos.Origem</c>
+    /// (px da foto girada por <paramref name="rotacao"/>) caia em <c>pos.Destino</c> (mm). O recorte fica a cargo do clip.
+    /// </summary>
+    private static void DesenharFoto(XGraphics gfx, XImage img, int larguraPx, int alturaPx, int rotacao, PosicaoImagem pos)
+    {
+        var (w, h) = EncaixeImagem.Girado(larguraPx, alturaPx, rotacao);
+        double s = pos.Destino.Largura / pos.Origem.Largura; // mm por pixel
+        double fx = pos.Destino.X - pos.Origem.X * s, fy = pos.Destino.Y - pos.Origem.Y * s;
+        var centro = new XPoint(fx + w * s / 2, fy + h * s / 2);
+        var estado = gfx.Save();
+        if (rotacao != 0) gfx.RotateAtTransform(rotacao, centro);
+        gfx.DrawImage(img, centro.X - larguraPx * s / 2, centro.Y - alturaPx * s / 2, larguraPx * s, alturaPx * s);
+        gfx.Restore(estado);
+    }
+
+    private static void Contorno(XGraphics gfx, XPen caneta, Retangulo c, Formato formato)
+    {
+        if (formato == Formato.Circulo) gfx.DrawEllipse(caneta, Rect(c));
+        else gfx.DrawRectangle(caneta, Rect(c));
+    }
+
+    private static XRect Rect(Retangulo r) => new(r.X, r.Y, r.Largura, r.Altura);
+
+    private static PdfDocument NovoDocumento(string titulo)
+    {
+        var doc = new PdfDocument();
+        doc.Info.Title = titulo;
+        doc.Info.Creator = "FotoPrint - MC Serviços";
+        // JPG entra como está (sem reconverter); o resto comprime sem perda.
+        doc.Options.UseFlateDecoderForJpegImages = PdfUseFlateDecoderForJpegImages.Never;
+        doc.Options.FlateEncodeMode = PdfFlateEncodeMode.BestCompression;
+        return doc;
+    }
+
+    private static PdfPage NovaPagina(PdfDocument doc, double larguraMm, double alturaMm)
+    {
+        var pagina = doc.AddPage();
+        pagina.Width = XUnit.FromMillimeter(larguraMm);
+        pagina.Height = XUnit.FromMillimeter(alturaMm);
+        return pagina;
+    }
+
+    /// <summary>Cada arquivo de foto entra uma vez só no PDF, mesmo com várias cópias.</summary>
+    private sealed class Imagens : IDisposable
+    {
+        private readonly Dictionary<string, (XImage Img, int L, int A)> _cache = new(StringComparer.OrdinalIgnoreCase);
+        private readonly List<Stream> _fluxos = [];
+
+        public (XImage Img, int L, int A) Obter(ItemImagem item)
+        {
+            if (_cache.TryGetValue(item.Caminho, out var pronto)) return pronto;
+            MemoryStream fluxo;
+            string ext = Path.GetExtension(item.Caminho).ToLowerInvariant();
+            if (ext is ".jpg" or ".jpeg" && ItemImagem.OrientacaoExif(item.Caminho) == 1)
+            {
+                // O JPG original, byte a byte (o PDFsharp exige o buffer "visível" para ler a imagem).
+                var bytes = File.ReadAllBytes(item.Caminho);
+                fluxo = new MemoryStream(bytes, 0, bytes.Length, writable: false, publiclyVisible: true);
+            }
+            else
+            {
+                // Outros formatos (ou foto de celular "deitada" pelo EXIF): resolução total, PNG sem perda.
+                using var bmp = ItemImagem.CarregarCompleta(item.Caminho);
+                fluxo = new MemoryStream();
+                bmp.Save(fluxo, ImageFormat.Png);
+                fluxo.Position = 0;
+            }
+            _fluxos.Add(fluxo);
+            var img = XImage.FromStream(fluxo);
+            var r = (img, item.LarguraPx, item.AlturaPx);
+            _cache[item.Caminho] = r;
+            return r;
+        }
+
+        public void Dispose()
+        {
+            foreach (var (img, _, _) in _cache.Values) (img as IDisposable)?.Dispose();
+            foreach (var f in _fluxos) f.Dispose();
+        }
+    }
+}

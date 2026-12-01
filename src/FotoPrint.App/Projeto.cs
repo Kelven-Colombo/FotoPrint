@@ -1,0 +1,151 @@
+﻿using System.IO.Compression;
+using System.Text.Json;
+using FotoPrint.Core;
+
+namespace FotoPrint.App;
+
+/// <summary>Uma foto do projeto: qual arquivo (dentro do pacote) e como ela está na lista.</summary>
+sealed class FotoProjeto
+{
+    public string Arquivo { get; set; } = "";
+    public string NomeOriginal { get; set; } = "";
+    public int Copias { get; set; } = 1;
+    public double DeslocX { get; set; }
+    public double DeslocY { get; set; }
+    public int Rotacao { get; set; }
+    /// <summary>Medida da foto como elemento livre (0 = automática) e se a proporção está travada.</summary>
+    public double LarguraMm { get; set; }
+    public double AlturaMm { get; set; }
+    public bool Travada { get; set; } = true;
+}
+
+/// <summary>Peça movida/redimensionada/girada à mão.</summary>
+sealed class AjusteProjeto
+{
+    public int Pagina { get; set; }
+    public int Celula { get; set; }
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double Largura { get; set; }
+    public double Altura { get; set; }
+    public double Giro { get; set; }
+}
+
+/// <summary>Tudo o que está na tela, para guardar num arquivo .fotoprint.</summary>
+sealed class ProjetoDados
+{
+    public int Versao { get; set; } = 1;
+    public List<FotoProjeto> Fotos { get; set; } = [];
+    /// <summary>O preset vai junto (o tamanho pode não existir no outro PC).</summary>
+    public Preset? Preset { get; set; }
+    public bool PresetDeFabrica { get; set; }
+    public bool Cortar { get; set; }
+    public bool Contorno { get; set; }
+    public bool Espaco { get; set; }
+    public decimal EspacoCm { get; set; }
+    public bool LinhasBorda { get; set; }
+    public bool Margem { get; set; }
+    public decimal MargemCm { get; set; }
+    public decimal Multiplicador { get; set; } = 1;
+    public List<AjusteProjeto> Ajustes { get; set; } = [];
+    public bool ModoPoster { get; set; }
+    public decimal Colunas { get; set; } = 2;
+    public decimal Linhas { get; set; } = 2;
+    public bool PorTamanho { get; set; }
+    public decimal LarguraFinal { get; set; } = 60;
+    public bool PosterCortar { get; set; }
+    public bool Emendas { get; set; } = true;
+    /// <summary>Tamanho livre da aba Fotos: 0 = pronto, 1 = pela medida, 2 = pela quantidade por folha.</summary>
+    public int LivreModo { get; set; }
+    public decimal LivreLargura { get; set; } = 10;
+    public decimal LivreAltura { get; set; } = 15;
+    public decimal LivreQuantidade { get; set; } = 6;
+    public bool LivreRedondo { get; set; }
+    public bool LivreTravada { get; set; } = true;
+    /// <summary>Aba Frente e verso (pares frente/verso na lista) e como a folha vira.</summary>
+    public bool FrenteVerso { get; set; }
+    public bool MargemCurta { get; set; }
+    public bool Verso180 { get; set; }
+}
+
+/// <summary>
+/// Arquivo de projeto .fotoprint: um pacote (zip) com "projeto.json" e as FOTOS dentro (pasta "imagens"),
+/// para abrir igual em outro PC, mesmo sem os arquivos originais.
+/// </summary>
+static class Projeto
+{
+    public const string Extensao = ".fotoprint";
+    public const string Filtro = "Projeto do FotoPrint (*.fotoprint)|*.fotoprint";
+    private const string ArquivoDados = "projeto.json";
+
+    public static bool EhProjeto(string caminho) =>
+        string.Equals(Path.GetExtension(caminho), Extensao, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Grava o projeto. Cada arquivo de foto entra uma vez só (cópias e "giradas só esta" apontam para ele).</summary>
+    public static void Salvar(string arquivo, ProjetoDados dados, IReadOnlyList<ItemImagem> itens)
+    {
+        var temporario = arquivo + ".tmp";
+        using (var fluxo = File.Create(temporario))
+        using (var zip = new ZipArchive(fluxo, ZipArchiveMode.Create))
+        {
+            var noPacote = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            dados.Fotos = [];
+            foreach (var item in itens)
+            {
+                if (!noPacote.TryGetValue(item.Caminho, out var nome))
+                {
+                    nome = $"imagens/{noPacote.Count + 1:0000}{Path.GetExtension(item.Caminho).ToLowerInvariant()}";
+                    // Fotos já são comprimidas: guardar sem recomprimir (mais rápido, mesma qualidade).
+                    zip.CreateEntryFromFile(item.Caminho, nome, CompressionLevel.NoCompression);
+                    noPacote[item.Caminho] = nome;
+                }
+                dados.Fotos.Add(new FotoProjeto
+                {
+                    Arquivo = nome,
+                    NomeOriginal = item.Nome,
+                    Copias = item.Copias,
+                    DeslocX = item.DeslocX,
+                    DeslocY = item.DeslocY,
+                    Rotacao = item.Rotacao,
+                    LarguraMm = item.LarguraMm,
+                    AlturaMm = item.AlturaMm,
+                    Travada = item.ProporcaoTravada,
+                });
+            }
+            var entrada = zip.CreateEntry(ArquivoDados, CompressionLevel.Optimal);
+            using var escrita = entrada.Open();
+            JsonSerializer.Serialize(escrita, dados, Armazenamento.Json);
+        }
+        // Só troca o arquivo no fim: se der erro no meio, o projeto antigo continua inteiro.
+        File.Move(temporario, arquivo, overwrite: true);
+    }
+
+    /// <summary>Abre o projeto: devolve os dados e a pasta temporária onde as fotos foram tiradas do pacote.</summary>
+    /// <exception cref="InvalidDataException">Arquivo que não é um projeto do FotoPrint.</exception>
+    public static (ProjetoDados Dados, string Pasta) Abrir(string arquivo)
+    {
+        var pasta = Path.Combine(Path.GetTempPath(), "FotoPrint", "projetos", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(pasta);
+        var raiz = Path.GetFullPath(pasta) + Path.DirectorySeparatorChar;
+        ProjetoDados? dados;
+        try
+        {
+            using var zip = ZipFile.OpenRead(arquivo);
+            var json = zip.GetEntry(ArquivoDados) ?? throw new InvalidDataException("O arquivo não é um projeto do FotoPrint.");
+            using (var leitura = json.Open())
+                dados = JsonSerializer.Deserialize<ProjetoDados>(leitura, Armazenamento.Json);
+            foreach (var entrada in zip.Entries.Where(e => e.FullName.StartsWith("imagens/", StringComparison.Ordinal) && e.Name.Length > 0))
+            {
+                var destino = Path.GetFullPath(Path.Combine(pasta, entrada.FullName));
+                if (!destino.StartsWith(raiz, StringComparison.OrdinalIgnoreCase)) continue; // nome malicioso: ignora
+                Directory.CreateDirectory(Path.GetDirectoryName(destino)!);
+                entrada.ExtractToFile(destino, overwrite: true);
+            }
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException)
+        {
+            throw new InvalidDataException("O arquivo não é um projeto do FotoPrint ou está danificado.", ex);
+        }
+        return (dados ?? throw new InvalidDataException("Projeto vazio."), pasta);
+    }
+}

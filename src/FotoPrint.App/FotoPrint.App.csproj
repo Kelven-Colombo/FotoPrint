@@ -1,0 +1,31 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\FotoPrint.Core\FotoPrint.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="PDFsharp" Version="6.1.1" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>FotoPrint</AssemblyName>
+    <RootNamespace>FotoPrint.App</RootNamespace>
+    <!-- Uma escala só (a do sistema): as medidas das telas são calculadas com ela em Tema.E. -->
+    <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
+    <Product>FotoPrint</Product>
+    <Company>MC Serviços</Company>
+    <Copyright>MC Serviços</Copyright>
+    <Description>FotoPrint - impressão de fotos em layouts</Description>
+    <Version>1.0.0</Version>
+    <ApplicationIcon>FotoPrint.ico</ApplicationIcon>
+    <!-- Só as mensagens do .NET em português: o .exe fica menor. -->
+    <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+</Project>

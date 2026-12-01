@@ -1,0 +1,331 @@
+namespace FotoPrint.Core;
+
+public enum Canto { SuperiorEsquerdo, SuperiorDireito, InferiorEsquerdo, InferiorDireito }
+
+public enum Alinhamento
+{
+    Esquerda, CentroHorizontal, Direita,
+    Topo, Meio, Base,
+    /// <summary>Mesmo espaço entre as peças, da primeira à última (mínimo 3 peças).</summary>
+    DistribuirHorizontal,
+    DistribuirVertical,
+}
+
+/// <summary>Mover e redimensionar peças à mão, sem sair da área útil (margem da impressora / de segurança).</summary>
+public static class EdicaoPagina
+{
+    public const double TamanhoMinimoMm = 5;
+
+    // ---------------- Peça girada em qualquer ângulo ----------------
+    // A peça é guardada "reta" (moldura original, centrada no lugar dela) + um ângulo em graus (horário).
+
+    /// <summary>Caixa reta que envolve a peça girada (o espaço que ela ocupa na folha).</summary>
+    public static Retangulo EnvolventeGirado(Retangulo moldura, double graus)
+    {
+        if (Math.Abs(graus % 360) < 1e-9) return moldura;
+        double rad = graus * Math.PI / 180, c = Math.Abs(Math.Cos(rad)), s = Math.Abs(Math.Sin(rad));
+        double l = moldura.Largura * c + moldura.Altura * s;
+        double a = moldura.Largura * s + moldura.Altura * c;
+        double cx = moldura.X + moldura.Largura / 2, cy = moldura.Y + moldura.Altura / 2;
+        return new Retangulo(cx - l / 2, cy - a / 2, l, a);
+    }
+
+    /// <summary>O ponto (mm) está dentro da peça girada?</summary>
+    public static bool PontoDentroGirado(Retangulo moldura, double graus, double x, double y)
+    {
+        double cx = moldura.X + moldura.Largura / 2, cy = moldura.Y + moldura.Altura / 2;
+        double rad = -graus * Math.PI / 180;
+        double dx = x - cx, dy = y - cy;
+        double px = dx * Math.Cos(rad) - dy * Math.Sin(rad);
+        double py = dx * Math.Sin(rad) + dy * Math.Cos(rad);
+        return Math.Abs(px) <= moldura.Largura / 2 && Math.Abs(py) <= moldura.Altura / 2;
+    }
+
+    /// <summary>
+    /// Ajusta a peça girada para ficar dentro da área útil: se a caixa girada não cabe, diminui a peça
+    /// (mantendo a proporção) só o necessário; depois empurra para dentro. Nunca recusa o giro.
+    /// </summary>
+    public static Retangulo CaberGirado(Retangulo moldura, double graus, Retangulo area)
+    {
+        var env = EnvolventeGirado(moldura, graus);
+        double escala = Math.Min(1, Math.Min(area.Largura / env.Largura, area.Altura / env.Altura));
+        double cx = moldura.X + moldura.Largura / 2, cy = moldura.Y + moldura.Altura / 2;
+        var m = new Retangulo(cx - moldura.Largura * escala / 2, cy - moldura.Altura * escala / 2,
+            moldura.Largura * escala, moldura.Altura * escala);
+        env = EnvolventeGirado(m, graus);
+        var dentro = Mover(env, 0, 0, area);
+        return m with { X = m.X + dentro.X - env.X, Y = m.Y + dentro.Y - env.Y };
+    }
+
+    /// <summary>
+    /// Leva a peça girada junto com a sua caixa: dada a caixa antiga e a nova (movida/redimensionada),
+    /// devolve a nova moldura (mesmo centro da caixa, tamanho na mesma proporção).
+    /// </summary>
+    public static Retangulo MolduraPelaCaixa(Retangulo moldura, Retangulo caixaAntiga, Retangulo caixaNova)
+    {
+        double s = caixaAntiga.Largura > 0 ? caixaNova.Largura / caixaAntiga.Largura : 1;
+        double l = moldura.Largura * s, a = moldura.Altura * s;
+        double cx = caixaNova.X + caixaNova.Largura / 2, cy = caixaNova.Y + caixaNova.Altura / 2;
+        return new Retangulo(cx - l / 2, cy - a / 2, l, a);
+    }
+
+    /// <summary>A peça girada 90° no lugar: largura e altura trocadas, mesmo centro.</summary>
+    public static Retangulo Girar90NoCentro(Retangulo r)
+    {
+        double cx = r.X + r.Largura / 2, cy = r.Y + r.Altura / 2;
+        return new Retangulo(cx - r.Altura / 2, cy - r.Largura / 2, r.Altura, r.Largura);
+    }
+
+    /// <summary>
+    /// Gira um retângulo em volta de (<paramref name="cx"/>, <paramref name="cy"/>) por um múltiplo de 90°
+    /// (sentido horário, com Y para baixo como na tela/papel).
+    /// </summary>
+    public static Retangulo GirarRetangulo(Retangulo r, double cx, double cy, int graus)
+    {
+        int g = ((graus % 360) + 360) % 360;
+        if (g == 0) return r;
+        (double X, double Y) P(double x, double y) => g switch
+        {
+            90 => (cx - (y - cy), cy + (x - cx)),
+            180 => (2 * cx - x, 2 * cy - y),
+            _ => (cx + (y - cy), cy - (x - cx)),
+        };
+        var a = P(r.X, r.Y);
+        var b = P(r.Direita, r.Inferior);
+        return new Retangulo(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Abs(b.X - a.X), Math.Abs(b.Y - a.Y));
+    }
+
+    /// <summary>Desloca a peça, encostando na borda da área útil se passar dela.</summary>
+    public static Retangulo Mover(Retangulo r, double dx, double dy, Retangulo area)
+    {
+        double x = Math.Clamp(r.X + dx, area.X, Math.Max(area.X, area.Direita - r.Largura));
+        double y = Math.Clamp(r.Y + dy, area.Y, Math.Max(area.Y, area.Inferior - r.Altura));
+        return r with { X = x, Y = y };
+    }
+
+    /// <summary>
+    /// Redimensiona puxando um <paramref name="canto"/> até o ponteiro (em mm), mantendo a proporção
+    /// e o canto oposto parado. Não fica menor que 5 mm nem sai da área útil.
+    /// </summary>
+    /// <param name="menorLadoMm">
+    /// Menor lado entre as peças que vão junto (redimensionar em grupo); por padrão, o menor lado de <paramref name="r"/>.
+    /// Nenhuma peça fica com lado menor que 5 mm.
+    /// </param>
+    public static Retangulo Redimensionar(Retangulo r, Canto canto, double ponteiroX, double ponteiroY, Retangulo area,
+        double? menorLadoMm = null)
+    {
+        if (r.Largura <= 0 || r.Altura <= 0) return r;
+        bool direita = canto is Canto.SuperiorDireito or Canto.InferiorDireito;
+        bool baixo = canto is Canto.InferiorEsquerdo or Canto.InferiorDireito;
+        double ancoraX = direita ? r.X : r.Direita;
+        double ancoraY = baixo ? r.Y : r.Inferior;
+
+        // Só conta o ponteiro do lado certo da âncora (passou para o outro lado = tamanho mínimo).
+        double puxadoX = Math.Max(0, direita ? ponteiroX - ancoraX : ancoraX - ponteiroX);
+        double puxadoY = Math.Max(0, baixo ? ponteiroY - ancoraY : ancoraY - ponteiroY);
+        double escala = Math.Max(puxadoX / r.Largura, puxadoY / r.Altura);
+
+        double livreX = direita ? area.Direita - ancoraX : ancoraX - area.X;
+        double livreY = baixo ? area.Inferior - ancoraY : ancoraY - area.Y;
+        double maxima = Math.Min(livreX / r.Largura, livreY / r.Altura);
+        double minima = TamanhoMinimoMm / (menorLadoMm ?? Math.Min(r.Largura, r.Altura));
+        escala = Math.Clamp(escala, minima, Math.Max(minima, maxima));
+
+        double l = r.Largura * escala, a = r.Altura * escala;
+        return new Retangulo(direita ? ancoraX : ancoraX - l, baixo ? ancoraY : ancoraY - a, l, a);
+    }
+
+    // ---------------- Grupo (seleção múltipla) e sobreposição ----------------
+
+    /// <summary>True se as duas peças se cobrem (só encostar não conta).</summary>
+    public static bool Sobrepoe(Retangulo a, Retangulo b) =>
+        a.X < b.Direita - Medidas.Tolerancia && b.X < a.Direita - Medidas.Tolerancia &&
+        a.Y < b.Inferior - Medidas.Tolerancia && b.Y < a.Inferior - Medidas.Tolerancia;
+
+    /// <summary>Nenhuma das peças que estão sendo mexidas cobre uma das que ficaram paradas.</summary>
+    public static bool SemSobreposicao(IEnumerable<Retangulo> moveis, IReadOnlyList<Retangulo> fixos) =>
+        moveis.All(m => fixos.All(f => !Sobrepoe(m, f)));
+
+    /// <summary>Menor retângulo que contém todas as peças.</summary>
+    public static Retangulo Envolvente(IReadOnlyList<Retangulo> rs)
+    {
+        double x = rs.Min(r => r.X), y = rs.Min(r => r.Y);
+        return new Retangulo(x, y, rs.Max(r => r.Direita) - x, rs.Max(r => r.Inferior) - y);
+    }
+
+    /// <summary>Move o grupo inteiro junto (a formação não muda), sem sair da área útil.</summary>
+    public static List<Retangulo> MoverGrupo(IReadOnlyList<Retangulo> grupo, double dx, double dy, Retangulo area)
+    {
+        var env = Envolvente(grupo);
+        var movido = Mover(env, dx, dy, area);
+        double rx = movido.X - env.X, ry = movido.Y - env.Y;
+        return grupo.Select(r => r with { X = r.X + rx, Y = r.Y + ry }).ToList();
+    }
+
+    /// <summary>Redimensiona o grupo como um bloco, puxando um canto do retângulo que envolve todas as peças.</summary>
+    public static List<Retangulo> RedimensionarGrupo(IReadOnlyList<Retangulo> grupo, Canto canto,
+        double ponteiroX, double ponteiroY, Retangulo area)
+    {
+        var env = Envolvente(grupo);
+        double menorLado = grupo.Min(r => Math.Min(r.Largura, r.Altura));
+        var novo = Redimensionar(env, canto, ponteiroX, ponteiroY, area, menorLado);
+        double esc = novo.Largura / env.Largura;
+        return grupo.Select(r => new Retangulo(
+            novo.X + (r.X - env.X) * esc, novo.Y + (r.Y - env.Y) * esc, r.Largura * esc, r.Altura * esc)).ToList();
+    }
+
+    /// <summary>
+    /// Do último estado sem sobreposição até o desejado: vai o mais longe possível sem cobrir outra peça
+    /// (a peça "encosta" e para). Se já começou sobreposta (ajuste antigo), não trava.
+    /// </summary>
+    public static List<Retangulo> SemSobrepor(IReadOnlyList<Retangulo> ultimoValido, IReadOnlyList<Retangulo> desejado,
+        IReadOnlyList<Retangulo> fixos)
+    {
+        if (SemSobreposicao(desejado, fixos) || !SemSobreposicao(ultimoValido, fixos)) return desejado.ToList();
+        double livre = 0, bate = 1;
+        for (int i = 0; i < 24; i++)
+        {
+            double t = (livre + bate) / 2;
+            if (SemSobreposicao(Interpolar(ultimoValido, desejado, t), fixos)) livre = t; else bate = t;
+        }
+        return Interpolar(ultimoValido, desejado, livre);
+    }
+
+    /// <summary>
+    /// Mover arrastando sem passar por cima de outras peças: encosta e desliza rente à peça do caminho
+    /// (continua andando no eixo que está livre), como nos editores de imagem.
+    /// </summary>
+    public static List<Retangulo> MoverGrupoSemSobrepor(IReadOnlyList<Retangulo> inicial, IReadOnlyList<Retangulo> ultimo,
+        double dx, double dy, Retangulo area, IReadOnlyList<Retangulo> fixos)
+    {
+        var desejado = MoverGrupo(inicial, dx, dy, area);
+        if (SemSobreposicao(desejado, fixos) || !SemSobreposicao(ultimo, fixos)) return desejado;
+
+        double udx = ultimo[0].X - inicial[0].X, udy = ultimo[0].Y - inicial[0].Y;
+        // Primeiro anda na horizontal e depois na vertical; e o contrário. Fica com o que chegar mais perto.
+        var soX = SemSobrepor(ultimo, MoverGrupo(inicial, dx, udy, area), fixos);
+        var xDepoisY = SemSobrepor(soX, MoverGrupo(inicial, soX[0].X - inicial[0].X, dy, area), fixos);
+        var soY = SemSobrepor(ultimo, MoverGrupo(inicial, udx, dy, area), fixos);
+        var yDepoisX = SemSobrepor(soY, MoverGrupo(inicial, dx, soY[0].Y - inicial[0].Y, area), fixos);
+
+        double Distancia(List<Retangulo> r) => Math.Pow(r[0].X - desejado[0].X, 2) + Math.Pow(r[0].Y - desejado[0].Y, 2);
+        return Distancia(xDepoisY) <= Distancia(yDepoisX) ? xDepoisY : yDepoisX;
+    }
+
+    /// <summary>
+    /// Alinha a seleção <b>em relação à folha</b>: bordas = bordas da área útil (margem de segurança); centro = centro do papel.
+    /// Com várias peças, o grupo vai junto como um bloco (a formação não muda, como no Canva).
+    /// Distribuir espalha as peças com espaços iguais entre elas e até as bordas da área útil.
+    /// Devolve null se o resultado deixaria peças umas sobre as outras (aí não se aplica nada).
+    /// </summary>
+    public static List<Retangulo>? Alinhar(IReadOnlyList<Retangulo> selecao, Alinhamento modo, Retangulo area,
+        Papel papel, IReadOnlyList<Retangulo> fixos)
+    {
+        if (selecao.Count == 0) return null;
+        var env = Envolvente(selecao);
+        double cx = papel.LarguraMm / 2, cy = papel.AlturaMm / 2;
+
+        List<Retangulo> Deslocar(double dx, double dy) => selecao.Select(s => s with { X = s.X + dx, Y = s.Y + dy }).ToList();
+        var resultado = modo switch
+        {
+            Alinhamento.Esquerda => Deslocar(area.X - env.X, 0),
+            Alinhamento.CentroHorizontal => Deslocar(cx - (env.X + env.Largura / 2), 0),
+            Alinhamento.Direita => Deslocar(area.Direita - env.Direita, 0),
+            Alinhamento.Topo => Deslocar(0, area.Y - env.Y),
+            Alinhamento.Meio => Deslocar(0, cy - (env.Y + env.Altura / 2)),
+            Alinhamento.Base => Deslocar(0, area.Inferior - env.Inferior),
+            Alinhamento.DistribuirHorizontal => Distribuir(selecao, area, horizontal: true),
+            _ => Distribuir(selecao, area, horizontal: false),
+        };
+        if (resultado == null) return null;
+        resultado = MoverGrupo(resultado, 0, 0, area); // nunca passa da área útil
+
+        for (int i = 0; i < resultado.Count; i++)
+            for (int j = i + 1; j < resultado.Count; j++)
+                if (Sobrepoe(resultado[i], resultado[j])) return null;
+        return SemSobreposicao(resultado, fixos) ? resultado : null;
+    }
+
+    /// <summary>Espaços iguais entre as peças e até as bordas da área útil (na ordem em que estão). Null se não cabem.</summary>
+    private static List<Retangulo>? Distribuir(IReadOnlyList<Retangulo> selecao, Retangulo area, bool horizontal)
+    {
+        var resultado = selecao.ToList();
+        var ordem = Enumerable.Range(0, selecao.Count)
+            .OrderBy(i => horizontal ? selecao[i].X : selecao[i].Y).ToList();
+        double inicio = horizontal ? area.X : area.Y;
+        double tamanho = horizontal ? area.Largura : area.Altura;
+        double soma = selecao.Sum(r => horizontal ? r.Largura : r.Altura);
+        double espaco = (tamanho - soma) / (selecao.Count + 1);
+        if (espaco < -Medidas.Tolerancia) return null;
+        espaco = Math.Max(0, espaco);
+        double pos = inicio + espaco;
+        foreach (var i in ordem)
+        {
+            var r = selecao[i];
+            resultado[i] = horizontal ? r with { X = pos } : r with { Y = pos };
+            pos += (horizontal ? r.Largura : r.Altura) + espaco;
+        }
+        return resultado;
+    }
+
+    private static List<Retangulo> Interpolar(IReadOnlyList<Retangulo> a, IReadOnlyList<Retangulo> b, double t) =>
+        a.Zip(b, (p, q) => new Retangulo(
+            p.X + (q.X - p.X) * t, p.Y + (q.Y - p.Y) * t,
+            p.Largura + (q.Largura - p.Largura) * t, p.Altura + (q.Altura - p.Altura) * t)).ToList();
+}
+
+/// <summary>Linhas auxiliares para a refiladora (guilhotina de corte reto).</summary>
+public static class LinhasCorte
+{
+    public readonly record struct Segmento(double X1, double Y1, double X2, double Y2);
+
+    /// <summary>
+    /// Prolonga cada borda das peças até a borda do papel, na mesma reta (vertical ou horizontal).
+    /// A linha nunca passa por cima de uma peça: só corre pela margem e pelos espaços entre as peças.
+    /// </summary>
+    /// <param name="obstaculos">
+    /// Peças que não geram linha mas que as linhas não podem atravessar (ex.: peças giradas num ângulo "torto").
+    /// </param>
+    public static List<Segmento> AteABorda(Papel papel, IReadOnlyList<Retangulo> contornos,
+        IReadOnlyList<Retangulo>? obstaculos = null)
+    {
+        const double tol = Medidas.Tolerancia;
+        var segmentos = new List<Segmento>();
+        var todos = obstaculos == null ? contornos : [.. contornos, .. obstaculos];
+
+        foreach (var x in Distintos(contornos.SelectMany(c => new[] { c.X, c.Direita })))
+        {
+            var bloqueios = todos.Where(c => c.X + tol < x && x < c.Direita - tol).Select(c => (c.Y, c.Inferior));
+            foreach (var (ini, fim) in Livres(0, papel.AlturaMm, bloqueios))
+                segmentos.Add(new Segmento(x, ini, x, fim));
+        }
+        foreach (var y in Distintos(contornos.SelectMany(c => new[] { c.Y, c.Inferior })))
+        {
+            var bloqueios = todos.Where(c => c.Y + tol < y && y < c.Inferior - tol).Select(c => (c.X, c.Direita));
+            foreach (var (ini, fim) in Livres(0, papel.LarguraMm, bloqueios))
+                segmentos.Add(new Segmento(ini, y, fim, y));
+        }
+        return segmentos;
+    }
+
+    private static List<double> Distintos(IEnumerable<double> valores)
+    {
+        var lista = new List<double>();
+        foreach (var v in valores.Order())
+            if (lista.Count == 0 || v - lista[^1] > Medidas.Tolerancia) lista.Add(v);
+        return lista;
+    }
+
+    /// <summary>Trechos de [ini, fim] que não estão cobertos por nenhum bloqueio.</summary>
+    private static IEnumerable<(double, double)> Livres(double ini, double fim, IEnumerable<(double A, double B)> bloqueios)
+    {
+        double atual = ini;
+        foreach (var (a, b) in bloqueios.OrderBy(b => b.A))
+        {
+            if (a > atual + Medidas.Tolerancia) yield return (atual, Math.Min(a, fim));
+            atual = Math.Max(atual, b);
+            if (atual >= fim) yield break;
+        }
+        if (fim > atual + Medidas.Tolerancia) yield return (atual, fim);
+    }
+}
