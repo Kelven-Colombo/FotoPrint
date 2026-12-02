@@ -142,12 +142,102 @@ static class IntegracaoWindows
         finally { Marshal.FinalReleaseComObject(shell); }
     }
 
+    // ---------------- Versões antigas ----------------
+
+    private const string ChaveItensImagem = @"Software\Classes\SystemFileAssociations\image\shell";
+
+    /// <summary>Nome de item/atalho/tipo que é do FotoPrint ("FotoPrint", "FotoPrint2", "FotoPrint 2", "FotoPrint.Projeto"...).</summary>
+    private static bool EhDoFotoPrint(string nome) => nome.StartsWith("FotoPrint", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Comando que abre um FotoPrint.exe (de qualquer pasta, de qualquer versão).</summary>
+    private static bool AbreFotoPrint(string? comando)
+    {
+        int fim = comando?.IndexOf(".exe", StringComparison.OrdinalIgnoreCase) ?? -1;
+        if (fim < 0) return false;
+        var caminho = comando![..fim].TrimStart('"', ' ');
+        return EhDoFotoPrint(caminho[(caminho.LastIndexOfAny(['\\', '/']) + 1)..]);
+    }
+
     /// <summary>
-    /// Se o programa mudou de pasta (ex.: versão nova instalada em outro lugar), corrige o caminho
-    /// do menu e do "Enviar para" que já estavam instalados. Não instala nada que não estava.
+    /// Tira o que versões antigas deixaram no Windows (o "Imprimir com FotoPrint" repetido no botão direito,
+    /// atalhos antigos no "Enviar para", o tipo de projeto antigo). Se a pessoa tinha um deles, fica o desta versão
+    /// no lugar: quem usava o botão direito continua com ele, uma vez só.
+    /// </summary>
+    private static void LimparVersoesAntigas()
+    {
+        bool mudou = false;
+
+        // Botão direito: outras chaves "FotoPrint*" ou que abrem um FotoPrint.exe.
+        bool tinhaMenu = false;
+        string atual = ChaveMenu[(ChaveMenu.LastIndexOf('\\') + 1)..];
+        using (var itens = Registry.CurrentUser.OpenSubKey(ChaveItensImagem))
+        {
+            foreach (var nome in itens?.GetSubKeyNames() ?? [])
+            {
+                if (nome.Equals(atual, StringComparison.OrdinalIgnoreCase)) continue;
+                string? comando;
+                using (var k = itens!.OpenSubKey(nome + @"\command")) comando = k?.GetValue("") as string;
+                if (!EhDoFotoPrint(nome) && !AbreFotoPrint(comando)) continue;
+                Registry.CurrentUser.DeleteSubKeyTree(ChaveItensImagem + "\\" + nome, throwOnMissingSubKey: false);
+                tinhaMenu = mudou = true;
+            }
+        }
+        if (tinhaMenu && !MenuInstalado()) InstalarMenu();
+
+        // "Enviar para": atalhos antigos ("FotoPrint.lnk"...) ou que abrem um FotoPrint.exe.
+        bool tinhaEnviar = false;
+        var pastaEnviar = Path.GetDirectoryName(AtalhoEnviarPara)!;
+        if (Directory.Exists(pastaEnviar))
+            foreach (var lnk in Directory.GetFiles(pastaEnviar, "*.lnk"))
+            {
+                if (string.Equals(lnk, AtalhoEnviarPara, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!EhDoFotoPrint(Path.GetFileName(lnk)) && !AbreFotoPrint(DestinoDoAtalho(lnk))) continue;
+                File.Delete(lnk);
+                tinhaEnviar = true;
+            }
+        if (tinhaEnviar && !EnviarParaInstalado()) InstalarEnviarPara();
+
+        // Duplo clique no .fotoprint apontando para o tipo de uma versão antiga.
+        string? tipoDaExtensao;
+        using (var ext = Registry.CurrentUser.OpenSubKey(ChaveExtensao)) tipoDaExtensao = ext?.GetValue("") as string;
+        bool tinhaProjeto = false;
+        using (var classes = Registry.CurrentUser.OpenSubKey(@"Software\Classes"))
+            foreach (var nome in classes?.GetSubKeyNames().Where(n => EhDoFotoPrint(n) && n.EndsWith(".Projeto", StringComparison.OrdinalIgnoreCase)
+                                                                 && !n.Equals(TipoProjeto, StringComparison.OrdinalIgnoreCase)) ?? [])
+            {
+                Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\" + nome, throwOnMissingSubKey: false);
+                if (string.Equals(tipoDaExtensao, nome, StringComparison.OrdinalIgnoreCase)) tinhaProjeto = true;
+                mudou = true;
+            }
+        if (tinhaProjeto && !ProjetoAssociado()) AssociarProjeto();
+
+        if (mudou) AvisarExplorer();
+    }
+
+    private static string? DestinoDoAtalho(string lnk)
+    {
+        string? destino = null;
+        try
+        {
+            ComShell(shell =>
+            {
+                dynamic atalho = shell.CreateShortcut(lnk);
+                try { destino = (string)atalho.TargetPath; }
+                finally { Marshal.FinalReleaseComObject(atalho); }
+            });
+        }
+        catch { /* atalho estragado: fica como está */ }
+        return destino;
+    }
+
+    /// <summary>
+    /// Ao abrir: tira o que versões antigas deixaram e, se o programa mudou de pasta (ex.: versão nova em outro lugar),
+    /// corrige o caminho do menu, do "Enviar para" e do duplo clique. Não instala nada que a pessoa não tinha.
     /// </summary>
     public static void AtualizarCaminhoSeMudou()
     {
+        try { LimparVersoesAntigas(); }
+        catch (Exception ex) { Registro.Erro("Limpar versões antigas do menu do Windows", ex); }
         try
         {
             var esperado = $"\"{CaminhoExe}\" \"%1\"";

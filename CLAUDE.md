@@ -394,6 +394,10 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
    Usar `MultiSelectModel = Player` na chave do verbo para o item aparecer com mais de 15 arquivos selecionados
    (em vez de mexer no `MultipleInvokePromptMinimum`, que é global do Explorer).
    Ao abrir, se o menu/atalho já estiver instalado com outro caminho de exe, o programa corrige sozinho.
+   **Versões antigas (02/12/2026):** ao abrir, `IntegracaoWindows.LimparVersoesAntigas` apaga o que outras versões deixaram:
+   itens do botão direito em `image\shell` com nome "FotoPrint*" ou que abrem um `FotoPrint*.exe` (menos `FotoPrint2`),
+   atalhos assim no "Enviar para" (menos "FotoPrint 2.lnk") e tipos "FotoPrint*.Projeto" antigos. Se a pessoa tinha um
+   deles e não tinha o desta versão, instala o desta versão no lugar (o item continua, uma vez só).
 2. **Enviar para:** atalho em `shell:sendto` (recebe todos os arquivos numa execução só).
 3. **Instância única:** o Explorer abre um processo por arquivo. Usar Mutex nomeado + Named Pipe:
    a 1ª instância recebe os caminhos das demais, espera ~400 ms sem novos arquivos e abre uma janela só com todos.
