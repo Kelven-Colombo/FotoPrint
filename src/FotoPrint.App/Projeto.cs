@@ -17,6 +17,10 @@ sealed class FotoProjeto
     public double LarguraMm { get; set; }
     public double AlturaMm { get; set; }
     public bool Travada { get; set; } = true;
+    /// <summary>Recorte em fração da foto (sem o giro escolhido); null = foto inteira.</summary>
+    public double[]? Recorte { get; set; }
+    /// <summary>Resolução da medida natural (0 = a padrão das fotos; páginas de PDF usam a da leitura).</summary>
+    public double DpiMedida { get; set; }
 }
 
 /// <summary>Peça movida/redimensionada/girada à mão.</summary>
@@ -110,6 +114,8 @@ static class Projeto
                     LarguraMm = item.LarguraMm,
                     AlturaMm = item.AlturaMm,
                     Travada = item.ProporcaoTravada,
+                    Recorte = item.Recorte is { } r ? [r.X, r.Y, r.Largura, r.Altura] : null,
+                    DpiMedida = item.DpiDaMedida == ItemImagem.DpiNatural ? 0 : item.DpiDaMedida,
                 });
             }
             var entrada = zip.CreateEntry(ArquivoDados, CompressionLevel.Optimal);

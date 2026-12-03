@@ -177,7 +177,7 @@ static class Impressao
             {
                 // Foto na resolução original (uma por vez na memória).
                 imagem?.Dispose();
-                imagem = ItemImagem.CarregarCompleta(item.Caminho);
+                imagem = item.CarregarParaImprimir();
                 if (item.Rotacao != 0) imagem.RotateFlip(ItemImagem.TipoRotacao(item.Rotacao));
                 itemAtual = item;
             }
@@ -229,7 +229,7 @@ static class Impressao
             var chaveFoto = (item, rotacao, reduzir ? (int)Math.Round(pos.Destino.Largura * 10) : -1);
             if (_cache.TryGetValue(chaveFoto, out var pronto)) return pronto;
 
-            var bmp = ItemImagem.CarregarCompleta(item.Caminho, _transparente);
+            var bmp = item.CarregarParaImprimir(_transparente);
             if (reduzir)
             {
                 var menor = ItemImagem.Redimensionar(bmp, _dpiMaximo / dpi);

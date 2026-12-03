@@ -37,7 +37,7 @@ sealed class ConfiguracoesForm : Form
 
         (var cardMenu, _statusMenu, _btnMenu) = Cartao(
             "Botão direito → \"Imprimir com FotoPrint\"",
-            "Selecione as fotos, clique com o botão direito e escolha \"Imprimir com FotoPrint\". " +
+            "Selecione as fotos ou PDFs, clique com o botão direito e escolha \"Imprimir com FotoPrint\". " +
             "No Windows 11 o item fica em \"Mostrar mais opções\" (ou Shift + botão direito).");
         (var cardEnviar, _statusEnviar, _btnEnviar) = Cartao(
             "Enviar para → FotoPrint",

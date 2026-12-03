@@ -31,6 +31,8 @@
 >   `LivreTravada`). O botão "Altura pela proporção da foto" saiu (o cadeado faz isso).
 > - **Opções da impressão agrupadas:** "Foto no quadro", "Linhas de corte", "Espaços", cada opção numa linha com o
 >   nome à esquerda e a chave (e o valor em cm) à direita (`LinhaOpcao`, `GrupoOpcoes`); clicar no nome liga/desliga.
+> - **03/12/2026:** recortar foto como no Word (duplo clique), abrir PDF (cada página vira foto, tamanho real) e
+>   contorno em volta das fotos desligado por padrão. Ver as seções "Recortar foto" e "PDF".
 > - **Padrão visual, etapa 1 (01/12/2026, skill `visual-padrao`):** cores do padrão nos dois temas, botões, campos, chaves e cards.
 >   O falso relevo de 15/11 saiu a pedido do usuário: `Tema.DesenharBloco` (borda de 1 px e filete de luz; principal em degradê)
 >   e `Tema.PintarContorno` (cartões arredondados). Tag "barra" = faixa de ponta a ponta (sem cartão); "superficie-baixo" =
@@ -125,7 +127,8 @@ arredondamento). A conversão cm ↔ mm acontece só na tela (`Medidas.CmParaMm`
   "Foto no quadro") e pode ser mudada para o trabalho atual. Folha inteira vem desligada; fotos e 3×4 vêm ligadas.
   Com `Ajustar` em peça retangular, a linha de corte contorna a **foto**, não a sobra branca.
 - **Linha de corte em volta das fotos** (contorno cinza de 0,1 mm): **vem do preset** (`Preset.LinhaCorte`; os de
-  fábrica vêm ligados) e pode ser desligada no trabalho. Independente das "Linhas de corte até a borda".
+  fábrica vêm **desligados** desde 03/12/2026, a pedido do usuário: quem quiser liga) e pode ser mudada no trabalho.
+  A chave também começa desligada no modo livre. Independente das "Linhas de corte até a borda".
 - **Espaço entre fotos** (default desligada) + valor em cm (0,1–5, default 0,2): vale para todos os tamanhos e é lembrado.
 - **Linhas de corte até a borda**: vale para todos; **sempre começa desligada** (não é lembrada).
 - **Margem de segurança** + valor em cm (0,1–5): **vem do preset** (`MargemSegurancaMm`, padrão 0,3 cm; 3×4 = 0,6 cm;
@@ -239,7 +242,7 @@ Resultado esperado do motor de layout em A4 (210×297), espaçamento 0, margem f
 3×3 e 7×7 sem margem são **encaixes exatos** (7 × 3 = 21 cm, 3 × 7 = 21 cm): testam a tolerância da seção Precisão.
 Também testar: com margem física simulada de 5 mm, a margem de segurança ligada não soma 3 mm por cima (usa o maior valor).
 
-Todos os presets de fábrica: LinhaCorte = true, Orientacao = Automatica, Protegido = true.
+Todos os presets de fábrica: LinhaCorte = false (desde 03/12/2026), Orientacao = Automatica, Protegido = true.
 O 3×4 é impresso com 3,2 × 4,2 cm (folga para o alicate cortar o 3×4 de dentro) e tem `MargemSegurancaMm = 6`
 (espaço para o alicate encaixar); os demais usam o padrão de 3 mm.
 O programa **sempre abre em "Folha A4 inteira"** (`PresetsFabrica.Inicial`), com a foto inteira (sem cortes).
@@ -417,6 +420,32 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - Arrastar fotos para uma janela junta nela (escolha explícita).
 - Configuração única para todas as janelas (`Janelas.Config`); tema muda em todas. Presets editados numa janela só
   aparecem nas outras ao reabrir.
+
+### Recortar foto, como no Word (03/12/2026)
+- **Duplo clique** numa peça da folha (qualquer modo, menos o pôster) ou "✂ Recortar a foto" no menu da peça liga o modo
+  de recorte: a foto INTEIRA aparece apagada e o recorte aceso, com alças pretas em "L" nos cantos e traços no meio dos
+  lados. Arrastar alça = mexe o lado (Shift num canto mantém a proporção); arrastar dentro = move o recorte.
+  **Enter, duplo clique ou clique fora da foto** aplicam; **Esc** (ou Ctrl+Z) cancela. "Tirar o recorte" no menu.
+- Vale para **todas as cópias** da foto. Guardado em `ItemImagem.Recorte` (fração 0–1 da foto SEM o giro escolhido,
+  já com EXIF; `Core.Recorte` com testes: girar/desgirar, alças, pixels). `LarguraPx/AlturaPx` já são do recorte
+  (`LarguraTotalPx/AlturaTotalPx` = foto inteira), então encaixe, DPI, pôster e medida natural seguem sozinhos.
+  Prévia/miniatura recortadas (recorte pequeno relê o arquivo para não borrar); impressão/PDF/PNG usam
+  `ItemImagem.CarregarParaImprimir` (resolução original recortada; JPG recortado entra no PDF como PNG sem perda).
+- **Modo livre:** a peça fica do tamanho do recorte (a foto não muda de escala, como no Word). **Tamanho pronto:** a peça
+  não muda; o recorte preenche a peça. Se o recorte trocar "deitada/em pé", o giro escolhido compensa o automático.
+- Entra no Ctrl+Z (`FotoNaLista.Recorte`) e no projeto (`FotoProjeto.Recorte` = [x, y, l, a]).
+
+### PDF (03/12/2026)
+- Abrir PDF pelo "Adicionar imagens", arrastar, colar, "Enviar para" e **botão direito no PDF** ("Imprimir com
+  FotoPrint", chave `SystemFileAssociations\.pdf\shell\FotoPrint2`, instalada/removida junto com a das imagens; quem
+  já tinha o item das imagens ganha o do PDF ao abrir a versão nova). Pastas incluem os PDFs.
+- **Cada página vira uma foto na lista** (nome "arquivo.pdf · pág. N"), com todas as opções de foto. Leitura pelo leitor
+  de PDF do Windows (`Windows.Data.Pdf`, TFM `net8.0-windows10.0.19041.0`, Windows 10 1809+), em `PaginasPdf`:
+  PNG a **400 DPI** (lado máximo 9000 px) em `%TEMP%\FotoPrint\pdf\{guid}`; pastas com mais de 1 dia são apagadas
+  ao abrir (só a 1ª instância). Atenção: o Windows informa o tamanho da página em 1/96 pol.
+- **Tamanho real:** `ItemImagem.DpiDaMedida` = DPI da leitura, então no modo livre a página sai no tamanho do PDF
+  (A4 = 21 × 29,7 cm), reduzida só o necessário para caber na área útil. Guardado no projeto (`FotoProjeto.DpiMedida`).
+- PDF com senha ou estragado: entra na lista de "não foram abertos" e vai para o erros.log.
 
 ### Arrastar e soltar (adiantado da Fase 6)
 - Arrastar arquivos ou pastas do Explorer para qualquer parte da janela. Pastas: as imagens de dentro (sem subpastas), por nome.

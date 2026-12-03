@@ -14,6 +14,8 @@ static class Program
         FotoPrint.Core.Armazenamento.ImportarDoFotoPrintAtual();
         // Conferir o menu do botão direito/"Enviar para" é lento (COM): roda fora da tela, sem atrasar a abertura.
         _ = Task.Run(IntegracaoWindows.AtualizarCaminhoSeMudou);
+        // Páginas de PDF lidas em outros dias (só a 1ª instância: nenhuma janela está usando).
+        if (mutex != null) _ = Task.Run(PaginasPdf.LimparAntigas);
 
         // Várias janelas (trabalhos independentes) no mesmo processo.
         var janelas = new Janelas(args);

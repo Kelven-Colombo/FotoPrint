@@ -78,7 +78,7 @@ sealed class PreviewPagina : Control
     private readonly SortedSet<int> _selecao = [];
 
     // Arraste em andamento
-    private enum Acao { Nenhuma, Pan, Foto, Mover, Redimensionar, Laco, Girar }
+    private enum Acao { Nenhuma, Pan, Foto, Mover, Redimensionar, Laco, Girar, RecorteAlca, RecorteMover }
     private Acao _acao;
     private Point _ultimoPx;
     private PointF _inicioMm, _ultimoMm;
@@ -109,6 +109,7 @@ sealed class PreviewPagina : Control
         set
         {
             _modo = value;
+            CancelarRecorte();
             _selecao.Clear();
             _acao = Acao.Nenhuma;
             Invalidate();
@@ -273,6 +274,16 @@ sealed class PreviewPagina : Control
         _inicioMm = _ultimoMm = mm;
 
         if (e.Button == MouseButtons.Middle) { _acao = Acao.Pan; return; }
+        if (Recortando)
+        {
+            if (e.Button != MouseButtons.Left) return;
+            _recLados = AlcaRecorteEm(e.Location);
+            _recSelInicial = _recSel;
+            if (_recLados != LadosRecorte.Nenhum) _acao = Acao.RecorteAlca;
+            else if (Dentro(_recSel, mm)) _acao = Acao.RecorteMover;
+            else if (!Dentro(_recFoto, mm)) AplicarRecorte(); // clicou fora da foto: termina, como no Word
+            return;
+        }
         if (e.Button == MouseButtons.Right)
         {
             // Botão direito numa foto: menu Girar / Duplicar / Remover (em qualquer modo, menos no pôster).
@@ -419,6 +430,21 @@ sealed class PreviewPagina : Control
                 Invalidate();
                 break;
 
+            case Acao.RecorteAlca:
+            {
+                // Shift num canto: mantém a proporção do recorte.
+                double prop = ModifierKeys.HasFlag(Keys.Shift) ? _recSelInicial.Largura / _recSelInicial.Altura : 0;
+                _recSel = Core.Recorte.ArrastarAlca(_recSelInicial, _recFoto, _recLados,
+                    mm.X - _inicioMm.X, mm.Y - _inicioMm.Y, minimo: 2, prop);
+                Invalidate();
+                break;
+            }
+
+            case Acao.RecorteMover:
+                _recSel = Core.Recorte.Mover(_recSelInicial, _recFoto, mm.X - _inicioMm.X, mm.Y - _inicioMm.Y);
+                Invalidate();
+                break;
+
             case Acao.Girar:
             {
                 double giro = _giroInicial + AnguloAte(_molduraGiro, mm) - _anguloInicial;
@@ -550,6 +576,18 @@ sealed class PreviewPagina : Control
 
     private void AtualizarCursor(Point px, PointF mm)
     {
+        if (Recortando)
+        {
+            Cursor = AlcaRecorteEm(px) switch
+            {
+                LadosRecorte.Esquerda or LadosRecorte.Direita => Cursors.SizeWE,
+                LadosRecorte.Topo or LadosRecorte.Base => Cursors.SizeNS,
+                LadosRecorte.Esquerda | LadosRecorte.Topo or LadosRecorte.Direita | LadosRecorte.Base => Cursors.SizeNWSE,
+                LadosRecorte.Nenhum => Dentro(_recSel, mm) ? Cursors.SizeAll : Cursors.Default,
+                _ => Cursors.SizeNESW,
+            };
+            return;
+        }
         Cursor = _modo switch
         {
             ModoEdicao.Layout when NaAlcaGiro(px) => Cursors.Hand,
@@ -593,6 +631,166 @@ sealed class PreviewPagina : Control
         yield return (Canto.SuperiorDireito, new PointF(r.Right, r.Top));
         yield return (Canto.InferiorEsquerdo, new PointF(r.Left, r.Bottom));
         yield return (Canto.InferiorDireito, new PointF(r.Right, r.Bottom));
+    }
+
+    // ---------------- Recorte (como no Word) ----------------
+
+    private int _recIndice = -1;
+    /// <summary>A foto INTEIRA na folha (mm), do jeito que aparece (já girada): o que fica de fora aparece apagado.</summary>
+    private Retangulo _recFoto;
+    /// <summary>O recorte na folha (mm).</summary>
+    private Retangulo _recSel, _recSelInicial;
+    private int _recRotacao;
+    private LadosRecorte _recLados;
+
+    /// <summary>Modo de recorte ligado numa peça (duplo clique ou "Recortar" no menu).</summary>
+    public bool Recortando => _recIndice >= 0;
+
+    /// <summary>
+    /// Recorte confirmado: índice da peça, recorte (fração da foto sem o giro escolhido), retângulo do recorte na
+    /// folha (mm) e o giro escolhido que mantém a foto como estava na tela.
+    /// </summary>
+    public event Action<int, Retangulo, Retangulo, int>? RecorteAplicado;
+
+    private static bool Dentro(Retangulo r, PointF mm) => mm.X >= r.X && mm.X <= r.Direita && mm.Y >= r.Y && mm.Y <= r.Inferior;
+
+    public void IniciarRecorte(int i)
+    {
+        if (Poster != null || Preset == null || i < 0 || i >= Ocupadas) return;
+        var item = Pecas[i];
+        var (pos, rot) = EncaixeImagem.CalcularComRotacao(item.LarguraPx, item.AlturaPx, CelulasAtuais[i], Preset.Encaixe,
+            Preset.GirarImagemAuto, item.Rotacao, item.DeslocX, item.DeslocY);
+        if (pos.Origem.Largura <= 0 || pos.Destino.Largura <= 0) return;
+        double s = pos.Destino.Largura / pos.Origem.Largura; // mm por pixel da foto
+        var (lt, at) = EncaixeImagem.Girado(item.LarguraTotalPx, item.AlturaTotalPx, rot);
+        var rc = Core.Recorte.Girar(item.Recorte ?? Core.Recorte.Inteira, rot);
+        // Canto da foto já recortada na folha; daí, onde ficaria a foto inteira.
+        double x0 = pos.Destino.X - pos.Origem.X * s, y0 = pos.Destino.Y - pos.Origem.Y * s;
+        _recFoto = new Retangulo(x0 - rc.X * lt * s, y0 - rc.Y * at * s, lt * s, at * s);
+        _recSel = pos.Destino; // o que aparece hoje na peça
+        _recRotacao = rot;
+        _recIndice = i;
+        _acao = Acao.Nenhuma;
+        _selecao.Clear();
+        Focus();
+        Invalidate();
+    }
+
+    public void CancelarRecorte()
+    {
+        if (_recIndice < 0) return;
+        _recIndice = -1;
+        if (_acao is Acao.RecorteAlca or Acao.RecorteMover) _acao = Acao.Nenhuma;
+        Invalidate();
+    }
+
+    public void AplicarRecorte()
+    {
+        if (_recIndice < 0 || Preset == null) return;
+        int i = _recIndice;
+        _recIndice = -1;
+        _acao = Acao.Nenhuma;
+        Invalidate();
+        if (i >= Ocupadas) return;
+        var item = Pecas[i];
+        var naTela = Core.Recorte.Limitar(Core.Recorte.EmFracao(_recSel, _recFoto));
+        var recorte = Core.Recorte.Desgirar(naTela, _recRotacao);
+        // Recortar pode trocar o "deitada/em pé" da foto, e o giro automático mudaria: compensa no giro escolhido
+        // para a foto continuar como estava na tela.
+        var (_, _, pl, pa) = Core.Recorte.EmPixels(recorte, item.LarguraTotalPx, item.AlturaTotalPx);
+        int auto = EncaixeImagem.RotacaoTotal(pl, pa, CelulasAtuais[i], Preset.GirarImagemAuto, 0);
+        int rotUsuario = EncaixeImagem.Normalizar(_recRotacao - auto);
+        RecorteAplicado?.Invoke(i, recorte, _recSel, rotUsuario);
+    }
+
+    /// <summary>Alça do recorte sob o ponto (na tela): canto = dois lados.</summary>
+    private LadosRecorte AlcaRecorteEm(Point px)
+    {
+        if (!Recortando) return LadosRecorte.Nenhum;
+        foreach (var (lados, p) in AlcasRecorte(ParaTela(_recSel)))
+            if (Math.Abs(px.X - p.X) <= 9 && Math.Abs(px.Y - p.Y) <= 9) return lados;
+        return LadosRecorte.Nenhum;
+    }
+
+    private static IEnumerable<(LadosRecorte, PointF)> AlcasRecorte(RectangleF r)
+    {
+        float cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2;
+        yield return (LadosRecorte.Esquerda | LadosRecorte.Topo, new PointF(r.Left, r.Top));
+        yield return (LadosRecorte.Direita | LadosRecorte.Topo, new PointF(r.Right, r.Top));
+        yield return (LadosRecorte.Esquerda | LadosRecorte.Base, new PointF(r.Left, r.Bottom));
+        yield return (LadosRecorte.Direita | LadosRecorte.Base, new PointF(r.Right, r.Bottom));
+        yield return (LadosRecorte.Topo, new PointF(cx, r.Top));
+        yield return (LadosRecorte.Base, new PointF(cx, r.Bottom));
+        yield return (LadosRecorte.Esquerda, new PointF(r.Left, cy));
+        yield return (LadosRecorte.Direita, new PointF(r.Right, cy));
+    }
+
+    private void DesenharRecorte(Graphics g, Paleta tema)
+    {
+        var item = Pecas[_recIndice];
+        var foto = ParaTela(_recFoto);
+        var sel = ParaTela(_recSel);
+        var img = item.ObterPreviewInteira(_recRotacao);
+        var estado = g.Save();
+        g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+        // Tira a peça como está (fundo de papel) e mostra a foto inteira apagada, com o recorte aceso por cima.
+        g.FillRectangle(Brushes.White, RectangleF.Union(foto, ParaTela(CelulasAtuais[_recIndice])));
+        using (var apagada = new System.Drawing.Imaging.ImageAttributes())
+        {
+            apagada.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix { Matrix33 = 0.35f });
+            g.DrawImage(img, Rectangle.Round(foto), 0, 0, img.Width, img.Height, GraphicsUnit.Pixel, apagada);
+        }
+        g.SetClip(sel);
+        g.DrawImage(img, foto);
+        g.Restore(estado);
+
+        using (var bordaFoto = new Pen(Color.FromArgb(140, 0, 0, 0), 1))
+            g.DrawRectangle(bordaFoto, foto.X, foto.Y, foto.Width, foto.Height);
+        using (var linha = new Pen(tema.Destaque, 1.5f))
+            g.DrawRectangle(linha, sel.X, sel.Y, sel.Width, sel.Height);
+
+        // Alças como no Word: cantos em "L" e traços no meio dos lados (pretos com contorno branco).
+        const float c = 12, grossura = 4;
+        using var preta = new Pen(Color.Black, grossura) { StartCap = LineCap.Square, EndCap = LineCap.Square };
+        using var branca = new Pen(Color.White, grossura + 2.5f) { StartCap = LineCap.Square, EndCap = LineCap.Square };
+        float meioC = Math.Min(c, sel.Width / 3), meioA = Math.Min(c, sel.Height / 3);
+        var tracos = new List<(PointF, PointF)>
+        {
+            (new(sel.Left, sel.Top + meioA), new(sel.Left, sel.Top)), (new(sel.Left, sel.Top), new(sel.Left + meioC, sel.Top)),
+            (new(sel.Right - meioC, sel.Top), new(sel.Right, sel.Top)), (new(sel.Right, sel.Top), new(sel.Right, sel.Top + meioA)),
+            (new(sel.Left, sel.Bottom - meioA), new(sel.Left, sel.Bottom)), (new(sel.Left, sel.Bottom), new(sel.Left + meioC, sel.Bottom)),
+            (new(sel.Right - meioC, sel.Bottom), new(sel.Right, sel.Bottom)), (new(sel.Right, sel.Bottom), new(sel.Right, sel.Bottom - meioA)),
+        };
+        float cx = sel.X + sel.Width / 2, cy = sel.Y + sel.Height / 2;
+        tracos.Add((new(cx - meioC / 2, sel.Top), new(cx + meioC / 2, sel.Top)));
+        tracos.Add((new(cx - meioC / 2, sel.Bottom), new(cx + meioC / 2, sel.Bottom)));
+        tracos.Add((new(sel.Left, cy - meioA / 2), new(sel.Left, cy + meioA / 2)));
+        tracos.Add((new(sel.Right, cy - meioA / 2), new(sel.Right, cy + meioA / 2)));
+        foreach (var (a, b) in tracos) g.DrawLine(branca, a, b);
+        foreach (var (a, b) in tracos) g.DrawLine(preta, a, b);
+
+        // Etiqueta: medida do recorte e como terminar.
+        string texto = $"{Medidas.FormatarTamanhoCm(_recSel.Largura, _recSel.Altura)}  ·  Enter aplica, Esc cancela";
+        var tam = TextRenderer.MeasureText(texto, Font);
+        var etiqueta = new Rectangle((int)(sel.X + sel.Width / 2 - tam.Width / 2 - 6), (int)Math.Min(sel.Top, foto.Top) - tam.Height - 14,
+            tam.Width + 12, tam.Height + 6);
+        if (etiqueta.Top < 4) etiqueta.Y = (int)Math.Max(sel.Bottom, foto.Bottom) + 10;
+        etiqueta.X = Math.Clamp(etiqueta.X, 4, Math.Max(4, Width - etiqueta.Width - 4));
+        using (var fundo = new SolidBrush(tema.Destaque))
+        using (var path = Tema.Arredondado(etiqueta, 6))
+            g.FillPath(fundo, path);
+        TextRenderer.DrawText(g, texto, Font, etiqueta, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+    }
+
+    protected override void OnMouseDoubleClick(MouseEventArgs e)
+    {
+        base.OnMouseDoubleClick(e);
+        if (e.Button != MouseButtons.Left || LayoutFolha == null || Preset == null || Poster != null) return;
+        if (Recortando) { AplicarRecorte(); return; }
+        int i = CelulaEm(ParaMm(e.Location), soComFoto: true);
+        if (i < 0) return;
+        _acao = Acao.Nenhuma;
+        IniciarRecorte(i);
     }
 
     // ---------------- Desenho ----------------
@@ -656,7 +854,9 @@ sealed class PreviewPagina : Control
             giros: GiroDasPecas);
         g.Restore(estado);
 
-        DesenharEdicao(g, tema);
+        if (Recortando && _recIndice >= Ocupadas) CancelarRecorte();
+        if (Recortando) DesenharRecorte(g, tema);
+        else DesenharEdicao(g, tema);
 
         if (LayoutFolha.PorFolha == 0 && AvisoNaoCabe)
         {

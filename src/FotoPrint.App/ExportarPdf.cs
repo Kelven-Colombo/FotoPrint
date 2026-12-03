@@ -172,10 +172,12 @@ static class ExportarPdf
 
         public (XImage Img, int L, int A) Obter(ItemImagem item)
         {
-            if (_cache.TryGetValue(item.Caminho, out var pronto)) return pronto;
+            // A mesma foto pode estar na lista com recortes diferentes.
+            string chave = item.Caminho + "|" + item.Recorte;
+            if (_cache.TryGetValue(chave, out var pronto)) return pronto;
             MemoryStream fluxo;
             string ext = Path.GetExtension(item.Caminho).ToLowerInvariant();
-            if (ext is ".jpg" or ".jpeg" && ItemImagem.OrientacaoExif(item.Caminho) == 1)
+            if (ext is ".jpg" or ".jpeg" && item.Recorte == null && ItemImagem.OrientacaoExif(item.Caminho) == 1)
             {
                 // O JPG original, byte a byte (o PDFsharp exige o buffer "visível" para ler a imagem).
                 var bytes = File.ReadAllBytes(item.Caminho);
@@ -183,8 +185,8 @@ static class ExportarPdf
             }
             else
             {
-                // Outros formatos (ou foto de celular "deitada" pelo EXIF): resolução total, PNG sem perda.
-                using var bmp = ItemImagem.CarregarCompleta(item.Caminho);
+                // Outros formatos (ou foto recortada, ou "deitada" pelo EXIF): resolução total, PNG sem perda.
+                using var bmp = item.CarregarParaImprimir();
                 fluxo = new MemoryStream();
                 bmp.Save(fluxo, ImageFormat.Png);
                 fluxo.Position = 0;
@@ -192,7 +194,7 @@ static class ExportarPdf
             _fluxos.Add(fluxo);
             var img = XImage.FromStream(fluxo);
             var r = (img, item.LarguraPx, item.AlturaPx);
-            _cache[item.Caminho] = r;
+            _cache[chave] = r;
             return r;
         }
 

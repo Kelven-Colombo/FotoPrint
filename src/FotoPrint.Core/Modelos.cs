@@ -72,7 +72,7 @@ public sealed class Preset
     public double EspacamentoMm { get; set; }
     /// <summary>Margem de segurança deste preset, em mm. Null = padrão (3 mm). Ex.: 3×4 usa 6 mm (alicate de corte).</summary>
     public double? MargemSegurancaMm { get; set; }
-    public bool LinhaCorte { get; set; } = true;
+    public bool LinhaCorte { get; set; }
     public Orientacao Orientacao { get; set; } = Orientacao.Automatica;
     public bool GirarImagemAuto { get; set; } = true;
     public string Papel { get; set; } = "A4";

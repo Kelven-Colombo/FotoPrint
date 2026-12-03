@@ -49,7 +49,7 @@ static class ExportarPng
                 {
                     // Uma foto por vez na memória; só reduz se passar da resolução do arquivo (nunca perde qualidade).
                     imagem?.Dispose();
-                    using var completa = ItemImagem.CarregarCompleta(item.Caminho, transparente: true);
+                    using var completa = item.CarregarParaImprimir(transparente: true);
                     double dpi = EncaixeImagem.DpiEfetivo(plano.Imagem);
                     imagem = dpi > Dpi ? ItemImagem.Redimensionar(completa, Dpi / dpi) : (Bitmap)completa.Clone();
                     if (item.Rotacao != 0) imagem.RotateFlip(ItemImagem.TipoRotacao(item.Rotacao));

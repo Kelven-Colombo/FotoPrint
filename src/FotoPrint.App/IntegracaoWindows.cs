@@ -11,6 +11,8 @@ static class IntegracaoWindows
 {
     // "image" = todos os tipos de imagem que o Windows conhece (jpg, png, bmp, gif, tif...).
     private const string ChaveMenu = @"Software\Classes\SystemFileAssociations\image\shell\FotoPrint2";
+    /// <summary>O mesmo item no botão direito dos PDFs (cada página vira uma imagem).</summary>
+    private const string ChaveMenuPdf = @"Software\Classes\SystemFileAssociations\.pdf\shell\FotoPrint2";
 
     public static string CaminhoExe => Environment.ProcessPath ?? Application.ExecutablePath;
 
@@ -27,7 +29,13 @@ static class IntegracaoWindows
 
     public static void InstalarMenu()
     {
-        using var k = Registry.CurrentUser.CreateSubKey(ChaveMenu);
+        InstalarItem(ChaveMenu);
+        InstalarItem(ChaveMenuPdf);
+    }
+
+    private static void InstalarItem(string chave)
+    {
+        using var k = Registry.CurrentUser.CreateSubKey(chave);
         k.SetValue("", "Imprimir com FotoPrint");
         k.SetValue("Icon", $"\"{CaminhoExe}\",0");
         // "Player": o item aparece com qualquer quantidade de arquivos selecionados
@@ -37,11 +45,15 @@ static class IntegracaoWindows
         comando.SetValue("", $"\"{CaminhoExe}\" \"%1\"");
     }
 
-    public static void RemoverMenu() => Registry.CurrentUser.DeleteSubKeyTree(ChaveMenu, throwOnMissingSubKey: false);
-
-    private static string? ComandoDoMenu()
+    public static void RemoverMenu()
     {
-        using var k = Registry.CurrentUser.OpenSubKey(ChaveMenu + @"\command");
+        Registry.CurrentUser.DeleteSubKeyTree(ChaveMenu, throwOnMissingSubKey: false);
+        Registry.CurrentUser.DeleteSubKeyTree(ChaveMenuPdf, throwOnMissingSubKey: false);
+    }
+
+    private static string? ComandoDoMenu(string chave = ChaveMenu)
+    {
+        using var k = Registry.CurrentUser.OpenSubKey(chave + @"\command");
         return k?.GetValue("") as string;
     }
 
@@ -241,7 +253,9 @@ static class IntegracaoWindows
         try
         {
             var esperado = $"\"{CaminhoExe}\" \"%1\"";
-            if (MenuInstalado() && !string.Equals(ComandoDoMenu(), esperado, StringComparison.OrdinalIgnoreCase))
+            // Também põe o item nos PDFs para quem já tinha o das imagens (versões antes do PDF).
+            if (MenuInstalado() && (!string.Equals(ComandoDoMenu(), esperado, StringComparison.OrdinalIgnoreCase)
+                                    || !string.Equals(ComandoDoMenu(ChaveMenuPdf), esperado, StringComparison.OrdinalIgnoreCase)))
                 InstalarMenu();
             if (EnviarParaInstalado() && !string.Equals(DestinoDoEnviarPara(), CaminhoExe, StringComparison.OrdinalIgnoreCase))
                 InstalarEnviarPara();

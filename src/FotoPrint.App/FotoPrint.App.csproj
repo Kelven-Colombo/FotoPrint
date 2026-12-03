@@ -10,7 +10,9 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <!-- Windows 10 (1809) ou mais novo: usa o leitor de PDF do próprio Windows (Windows.Data.Pdf). -->
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -22,7 +24,7 @@
     <Company>MC Serviços</Company>
     <Copyright>MC Serviços</Copyright>
     <Description>FotoPrint - impressão de fotos em layouts</Description>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <ApplicationIcon>FotoPrint.ico</ApplicationIcon>
     <!-- Só as mensagens do .NET em português: o .exe fica menor. -->
     <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>

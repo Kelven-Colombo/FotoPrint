@@ -43,7 +43,7 @@ public static class Catalogo
         AlturaMm = 150,
         Formato = Formato.Retangulo,
         Encaixe = Encaixe.Preencher,
-        LinhaCorte = true,
+        LinhaCorte = false,
         Orientacao = Orientacao.Automatica,
         Papel = Papel.A4.Nome,
     };

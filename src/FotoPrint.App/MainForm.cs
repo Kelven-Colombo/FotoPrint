@@ -128,7 +128,7 @@ sealed class MainForm : Form
         var dicas = new ToolTip();
         // Chaves sem texto: o nome fica à esquerda da linha e a chave alinhada à direita (como nas configurações do celular).
         _swCortar = new Interruptor { Checked = true, Width = 44 };
-        _swContorno = new Interruptor { Checked = true, Width = 44 };
+        _swContorno = new Interruptor { Checked = false, Width = 44 };
         _swLinhasBorda = new Interruptor { Width = 44 };
         _swEspaco = new Interruptor { Width = 44 };
         _swMargem = new Interruptor { Checked = true, Width = 44 };
@@ -1358,6 +1358,7 @@ sealed class MainForm : Form
             _preview.Invalidate();
         };
         _preview.ZoomMudou += AtualizarZoom;
+        _preview.RecorteAplicado += AplicarRecorte;
         AtualizarZoom();
 
         // Sempre abre na folha inteira, com a foto sem cortes (como o "Imprimir Imagens" do Windows).
@@ -1599,6 +1600,17 @@ sealed class MainForm : Form
         Control? foco = ActiveControl;
         while (foco is ContainerControl cc && cc.ActiveControl != null) foco = cc.ActiveControl;
         bool digitando = foco is TextBoxBase or NumericUpDown or ComboBox;
+
+        // Modo de recorte: Enter aplica, Esc cancela; o resto espera o recorte terminar.
+        if (_preview.Recortando && !digitando)
+        {
+            switch (keyData)
+            {
+                case Keys.Enter: _preview.AplicarRecorte(); return true;
+                case Keys.Escape:
+                case Keys.Control | Keys.Z: _preview.CancelarRecorte(); return true;
+            }
+        }
 
         // Peças selecionadas na prévia ("Editar a página"): Delete remove, Ctrl+D duplica.
         if (foco == _preview && !_modoPoster && _preview.Selecionadas.Count > 0)
@@ -2384,15 +2396,15 @@ sealed class MainForm : Form
     {
         using var dlg = new OpenFileDialog
         {
-            Title = "Adicionar imagens",
+            Title = "Adicionar imagens ou PDF",
             Multiselect = true,
-            Filter = "Imagens|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff|Todos os arquivos|*.*",
+            Filter = "Imagens e PDF|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.pdf|Imagens|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff|PDF|*.pdf|Todos os arquivos|*.*",
         };
         if (dlg.ShowDialog(this) == DialogResult.OK)
             await AdicionarArquivos(dlg.FileNames);
     }
 
-    /// <summary>Pastas viram as imagens que estão dentro delas (sem subpastas), em ordem de nome.</summary>
+    /// <summary>Pastas viram as imagens e PDFs que estão dentro delas (sem subpastas), em ordem de nome.</summary>
     private static IEnumerable<string> ExpandirPastas(IEnumerable<string> caminhos)
     {
         foreach (var caminho in caminhos)
@@ -2400,7 +2412,7 @@ sealed class MainForm : Form
             if (Directory.Exists(caminho))
             {
                 IEnumerable<string> arquivos;
-                try { arquivos = Directory.EnumerateFiles(caminho).Where(ItemImagem.Suportado).Order(StringComparer.CurrentCultureIgnoreCase).ToList(); }
+                try { arquivos = Directory.EnumerateFiles(caminho).Where(c => ItemImagem.Suportado(c) || PaginasPdf.EhPdf(c)).Order(StringComparer.CurrentCultureIgnoreCase).ToList(); }
                 catch (Exception) { arquivos = []; }
                 foreach (var a in arquivos) yield return a;
             }
@@ -2425,6 +2437,32 @@ sealed class MainForm : Form
 
         var falhas = new List<string>();
         var arquivos = ExpandirPastas(caminhos).ToList();
+
+        // PDF: cada página vira uma imagem e entra na lista como uma foto, na ordem.
+        var paginasPdf = new Dictionary<string, PaginasPdf.Pagina>(StringComparer.OrdinalIgnoreCase);
+        if (arquivos.Any(PaginasPdf.EhPdf))
+        {
+            var expandidos = new List<string>();
+            foreach (var c in arquivos)
+            {
+                if (!PaginasPdf.EhPdf(c)) { expandidos.Add(c); continue; }
+                string nome = Path.GetFileName(c);
+                try
+                {
+                    var paginas = await Task.Run(() => PaginasPdf.Converter(c,
+                        (p, t) => NaTela(() => _resumoLista.Text = t > 1 ? $"Lendo {nome}: página {p} de {t}..." : $"Lendo {nome}...")));
+                    foreach (var p in paginas) { paginasPdf[p.Arquivo] = p; expandidos.Add(p.Arquivo); }
+                    if (paginas.Count == 0) falhas.Add(nome);
+                }
+                catch (Exception ex)
+                {
+                    Registro.Erro("Abrir PDF " + c, ex);
+                    falhas.Add(nome + " (PDF protegido por senha ou com problema)");
+                }
+                if (IsDisposed) return;
+            }
+            arquivos = expandidos;
+        }
         // Abre várias fotos ao mesmo tempo (até 4), mas entram na lista na ordem certa.
         using var limite = new SemaphoreSlim(Math.Clamp(Environment.ProcessorCount - 1, 1, 4));
         var carregando = arquivos.Select(c => File.Exists(c) && ItemImagem.Suportado(c)
@@ -2451,6 +2489,12 @@ sealed class MainForm : Form
                     _resumoLista.Text = arquivos.Count > 1 ? $"Abrindo {i + 1} de {arquivos.Count}..." : $"Abrindo {Path.GetFileName(caminho)}...";
                     var item = await tarefa;
                     if (IsDisposed) { item.Dispose(); return; }
+                    if (paginasPdf.TryGetValue(caminho, out var pagina))
+                    {
+                        // Página de PDF: nome do PDF na lista e medida natural = tamanho real da página.
+                        item.NomeOriginal = pagina.Nome;
+                        item.DpiDaMedida = pagina.Dpi;
+                    }
                     _itens.Add(item);
                     AdicionarLinha(item);
                     Recalcular();
@@ -2471,7 +2515,7 @@ sealed class MainForm : Form
         if (falhas.Count > 0)
         {
             MessageBox.Show(this,
-                "Estes arquivos não foram abertos (não são imagens ou estão com problema):\n\n" +
+                "Estes arquivos não foram abertos (não são imagens nem PDF, ou estão com problema):\n\n" +
                 string.Join("\n", falhas.Take(15)) + (falhas.Count > 15 ? $"\n... e mais {falhas.Count - 15}" : ""),
                 "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
@@ -2516,6 +2560,12 @@ sealed class MainForm : Form
             else GirarPecas(alvo, todasAsCopias: false);
         });
         if (temOutrasCopias) Item("⟳  Girar a foto no quadro (todas as cópias)", () => GirarPecas(alvo, todasAsCopias: true));
+        if (pecas == 1)
+        {
+            menu.Items.Add(new ToolStripSeparator());
+            Item("✂  Recortar a foto", () => _preview.IniciarRecorte(indices[0]), "Duplo clique");
+            if (alvo[0].Item.Recorte != null) Item("Tirar o recorte", () => TirarRecorte(alvo[0].Item));
+        }
         menu.Items.Add(new ToolStripSeparator());
         Item(pecas == 1 ? "⧉  Duplicar" : $"⧉  Duplicar {pecas} peças", () => DuplicarPecas(alvo), "Ctrl+D");
         menu.Items.Add(new ToolStripSeparator());
@@ -2529,6 +2579,32 @@ sealed class MainForm : Form
         foreach (ToolStripItem i in menu.Items) { i.BackColor = p.Superficie; i.ForeColor = p.Texto; }
         menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
         menu.Show(_preview, ponto);
+    }
+
+    /// <summary>
+    /// Recorte confirmado na prévia (vale para todas as cópias da foto). No modo livre, a peça fica do tamanho
+    /// do recorte, como no Word (a foto não muda de escala); num tamanho pronto, a peça continua do mesmo tamanho.
+    /// </summary>
+    private void AplicarRecorte(int indice, Retangulo recorte, Retangulo naFolha, int rotacaoUsuario)
+    {
+        if (indice < 0 || indice >= _preview.Pecas.Count) return;
+        var item = _preview.Pecas[indice];
+        bool livre = ModoLivreElementos;
+        item.Recorte = recorte;
+        item.Rotacao = rotacaoUsuario;
+        item.DeslocX = item.DeslocY = 0;
+        if (livre) (item.LarguraMm, item.AlturaMm) = (naFolha.Largura, naFolha.Altura);
+        RecriarLinhas();
+        Recalcular();
+    }
+
+    private void TirarRecorte(ItemImagem item)
+    {
+        item.Recorte = null;
+        item.DeslocX = item.DeslocY = 0;
+        item.LarguraMm = item.AlturaMm = 0; // modo livre: volta à medida natural da foto inteira
+        RecriarLinhas();
+        Recalcular();
     }
 
     /// <summary>
@@ -2811,6 +2887,7 @@ sealed class MainForm : Form
 
     private void IrParaPagina(int indice)
     {
+        _preview.CancelarRecorte();
         if (_modoPoster)
         {
             int totalFolhas = Math.Max(1, _folhasPoster.Count);
@@ -3296,7 +3373,10 @@ sealed class MainForm : Form
                 carregadas[f.Arquivo] = item;
             }
             item.NomeOriginal = f.NomeOriginal;
-            itens.Add(new FotoNaLista(item, Math.Max(1, f.Copias), f.DeslocX, f.DeslocY, EncaixeImagem.Normalizar(f.Rotacao), f.LarguraMm, f.AlturaMm, f.Travada));
+            if (f.DpiMedida > 0) item.DpiDaMedida = f.DpiMedida;
+            Retangulo? recorte = f.Recorte is [var x, var y, var l, var a] ? new Retangulo(x, y, l, a) : null;
+            itens.Add(new FotoNaLista(item, Math.Max(1, f.Copias), f.DeslocX, f.DeslocY, EncaixeImagem.Normalizar(f.Rotacao),
+                f.LarguraMm, f.AlturaMm, f.Travada, recorte));
         }
         return (dados, itens);
     }

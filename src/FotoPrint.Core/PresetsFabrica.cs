@@ -57,7 +57,7 @@ public static class PresetsFabrica
         AlturaMm = alturaMm,
         Formato = formato,
         Encaixe = Encaixe.Preencher,
-        LinhaCorte = true,
+        LinhaCorte = false,
         Orientacao = Orientacao.Automatica,
         Protegido = true,
     };

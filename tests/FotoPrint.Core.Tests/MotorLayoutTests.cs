@@ -44,7 +44,7 @@ public class MotorLayoutTests
         Assert.All(todos, p =>
         {
             Assert.True(p.Protegido);
-            Assert.True(p.LinhaCorte);
+            Assert.False(p.LinhaCorte);
             Assert.Equal(Orientacao.Automatica, p.Orientacao);
         });
     }

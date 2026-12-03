@@ -26,11 +26,39 @@ sealed class ItemImagem : IDisposable
         }
         catch { return 1; }
     }
-    /// <summary>Tamanho em pixels da imagem original, já com a orientação EXIF aplicada.</summary>
-    public required int LarguraPx { get; init; }
-    public required int AlturaPx { get; init; }
+    /// <summary>Tamanho em pixels da imagem original inteira, já com a orientação EXIF aplicada.</summary>
+    public required int LarguraTotalPx { get; init; }
+    public required int AlturaTotalPx { get; init; }
+    /// <summary>Tamanho em pixels do que entra na folha (a foto já recortada).</summary>
+    public int LarguraPx => RecortePx.Largura;
+    public int AlturaPx => RecortePx.Altura;
+    /// <summary>Versões reduzidas da foto INTEIRA (sem o recorte).</summary>
     public required Bitmap Preview { get; init; }
     public required Bitmap Miniatura { get; init; }
+
+    private Retangulo? _recorte;
+    /// <summary>
+    /// Recorte (como no Word), em fração da foto sem a rotação escolhida; null = foto inteira.
+    /// Vale para todas as cópias. Tudo (prévia, impressão, PDF, PNG, pôster) usa a foto já recortada.
+    /// </summary>
+    public Retangulo? Recorte
+    {
+        get => _recorte;
+        set
+        {
+            var novo = value is Retangulo r && !Core.Recorte.EhInteira(r) ? Core.Recorte.Limitar(r) : (Retangulo?)null;
+            if (novo == _recorte) return;
+            _recorte = novo;
+            LimparVersoes();
+        }
+    }
+
+    /// <summary>O recorte em pixels da foto original.</summary>
+    public (int X, int Y, int Largura, int Altura) RecortePx =>
+        Core.Recorte.EmPixels(_recorte ?? Core.Recorte.Inteira, LarguraTotalPx, AlturaTotalPx);
+
+    /// <summary>Resolução em que a medida "natural" é calculada (300 nas fotos; nas páginas de PDF, a da leitura).</summary>
+    public double DpiDaMedida { get; set; } = DpiNatural;
     public int Copias { get; set; } = 1;
 
     /// <summary>Enquadramento da foto dentro do quadro (-1 a 1; 0 = centro). Vale para todas as cópias.</summary>
@@ -54,8 +82,8 @@ sealed class ItemImagem : IDisposable
     /// <summary>Medida natural: a foto a 300 DPI, já girada, sem passar da área útil (mantém a proporção).</summary>
     public (double Largura, double Altura) MedidaNatural(Retangulo area)
     {
-        double l = LarguraGirada / DpiNatural * Medidas.MmPorPolegada;
-        double a = AlturaGirada / DpiNatural * Medidas.MmPorPolegada;
+        double l = LarguraGirada / DpiDaMedida * Medidas.MmPorPolegada;
+        double a = AlturaGirada / DpiDaMedida * Medidas.MmPorPolegada;
         return MotorLivre.CaberNaArea(l, a, area);
     }
 
@@ -70,8 +98,57 @@ sealed class ItemImagem : IDisposable
     private readonly Dictionary<int, Bitmap> _previewsGiradas = [];
     private readonly Dictionary<int, Bitmap> _miniaturasGiradas = [];
 
-    /// <summary>Preview para desenhar na tela, girada <paramref name="rotacao"/> graus (horário).</summary>
-    public Bitmap ObterPreview(int rotacao) => Girada(Preview, rotacao, _previewsGiradas);
+    /// <summary>Preview para desenhar na tela (já recortada), girada <paramref name="rotacao"/> graus (horário).</summary>
+    public Bitmap ObterPreview(int rotacao) => Girada(PreviewRecortada, rotacao, _previewsGiradas);
+
+    private readonly Dictionary<int, Bitmap> _previewsInteiras = [];
+    /// <summary>Preview da foto INTEIRA (sem o recorte), girada: o modo de recorte mostra o que ficou de fora.</summary>
+    public Bitmap ObterPreviewInteira(int rotacao) => Girada(Preview, rotacao, _previewsInteiras);
+
+    private Bitmap? _previewRecortada, _miniaturaRecortada;
+    private Bitmap PreviewRecortada => _recorte == null ? Preview : _previewRecortada ??= PreviewDoRecorte();
+
+    /// <summary>
+    /// Prévia do recorte. Recorte pequeno tirado da prévia da foto inteira ficaria com poucos pixels (borrado no zoom):
+    /// nesse caso lê o arquivo de novo e reduz só o pedaço recortado.
+    /// </summary>
+    private Bitmap PreviewDoRecorte()
+    {
+        var doPreview = Recortar(Preview);
+        var (_, _, l, a) = RecortePx;
+        if (Math.Max(doPreview.Width, doPreview.Height) >= LadoPreview * 0.9 || Math.Max(l, a) <= Math.Max(doPreview.Width, doPreview.Height) * 1.2)
+            return doPreview;
+        try
+        {
+            using var completa = CarregarParaImprimir();
+            var nova = Redimensionar(completa, Math.Min(1.0, (double)LadoPreview / Math.Max(completa.Width, completa.Height)), fundoBranco: true);
+            doPreview.Dispose();
+            return nova;
+        }
+        catch { return doPreview; } // arquivo sumiu: fica com a do preview
+    }
+    private Bitmap MiniaturaRecortada => _recorte == null ? Miniatura : _miniaturaRecortada ??= Reduzir(PreviewRecortada, LadoMiniatura);
+
+    /// <summary>Recorta uma versão reduzida da foto inteira (a fração é a mesma).</summary>
+    private Bitmap Recortar(Bitmap inteira)
+    {
+        var (x, y, l, a) = Core.Recorte.EmPixels(_recorte ?? Core.Recorte.Inteira, inteira.Width, inteira.Height);
+        return inteira.Clone(new Rectangle(x, y, l, a), inteira.PixelFormat);
+    }
+
+    /// <summary>Descarta as versões feitas a partir do recorte antigo.</summary>
+    private void LimparVersoes()
+    {
+        foreach (var b in _previewsGiradas.Values) b.Dispose();
+        foreach (var b in _miniaturasGiradas.Values) b.Dispose();
+        foreach (var b in _reduzidas.Values) b.Dispose();
+        _previewsGiradas.Clear();
+        _miniaturasGiradas.Clear();
+        _reduzidas.Clear();
+        _previewRecortada?.Dispose();
+        _miniaturaRecortada?.Dispose();
+        _previewRecortada = _miniaturaRecortada = null;
+    }
 
     private readonly Dictionary<(int Rotacao, int Lado), Bitmap> _reduzidas = [];
 
@@ -94,7 +171,7 @@ sealed class ItemImagem : IDisposable
     }
 
     /// <summary>Miniatura da lista, com a rotação escolhida.</summary>
-    public Bitmap ObterMiniatura() => Girada(Miniatura, Rotacao, _miniaturasGiradas);
+    public Bitmap ObterMiniatura() => Girada(MiniaturaRecortada, Rotacao, _miniaturasGiradas);
 
     private static Bitmap Girada(Bitmap original, int rotacao, Dictionary<int, Bitmap> cache)
     {
@@ -138,8 +215,8 @@ sealed class ItemImagem : IDisposable
         return new ItemImagem
         {
             Caminho = caminho,
-            LarguraPx = trocaLados ? original.Height : original.Width,
-            AlturaPx = trocaLados ? original.Width : original.Height,
+            LarguraTotalPx = trocaLados ? original.Height : original.Width,
+            AlturaTotalPx = trocaLados ? original.Width : original.Height,
             Preview = preview,
             Miniatura = Reduzir(preview, LadoMiniatura),
         };
@@ -152,10 +229,12 @@ sealed class ItemImagem : IDisposable
     public ItemImagem CriarCopia() => new()
     {
         Caminho = Caminho,
-        LarguraPx = LarguraPx,
-        AlturaPx = AlturaPx,
+        LarguraTotalPx = LarguraTotalPx,
+        AlturaTotalPx = AlturaTotalPx,
         Preview = Preview,
         Miniatura = Miniatura,
+        Recorte = Recorte,
+        DpiDaMedida = DpiDaMedida,
         Rotacao = Rotacao,
         NomeOriginal = NomeOriginal,
         DeslocX = DeslocX,
@@ -185,6 +264,20 @@ sealed class ItemImagem : IDisposable
         }
         AplicarOrientacao(bmp, orientacao);
         return bmp;
+    }
+
+    /// <summary>A foto em resolução total, já recortada (para imprimir e exportar).</summary>
+    public Bitmap CarregarParaImprimir(bool transparente = false)
+    {
+        var completa = CarregarCompleta(Caminho, transparente);
+        if (_recorte == null) return completa;
+        try
+        {
+            // Usa a fração sobre o tamanho lido agora (vale mesmo se a foto no disco mudou).
+            var (x, y, l, a) = Core.Recorte.EmPixels(_recorte.Value, completa.Width, completa.Height);
+            return completa.Clone(new Rectangle(x, y, l, a), completa.PixelFormat);
+        }
+        finally { completa.Dispose(); }
     }
 
     /// <summary>Cópia reduzida para que o maior lado tenha no máximo <paramref name="maxLado"/> px.</summary>
@@ -254,17 +347,17 @@ sealed class ItemImagem : IDisposable
             Preview.Dispose();
             Miniatura.Dispose();
         }
-        foreach (var b in _previewsGiradas.Values) b.Dispose();
-        foreach (var b in _miniaturasGiradas.Values) b.Dispose();
-        foreach (var b in _reduzidas.Values) b.Dispose();
+        LimparVersoes();
+        foreach (var b in _previewsInteiras.Values) b.Dispose();
     }
 }
 
 /// <summary>Como uma foto estava na lista (para o Ctrl+Z e para abrir projetos).</summary>
-sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int Rotacao, double LarguraMm, double AlturaMm, bool Travada)
+sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int Rotacao, double LarguraMm, double AlturaMm, bool Travada,
+    Retangulo? Recorte)
 {
     public static FotoNaLista De(ItemImagem i) =>
-        new(i, i.Copias, i.DeslocX, i.DeslocY, i.Rotacao, i.LarguraMm, i.AlturaMm, i.ProporcaoTravada);
+        new(i, i.Copias, i.DeslocX, i.DeslocY, i.Rotacao, i.LarguraMm, i.AlturaMm, i.ProporcaoTravada, i.Recorte);
 
     public void AplicarNoItem()
     {
@@ -275,5 +368,6 @@ sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int
         Item.LarguraMm = LarguraMm;
         Item.AlturaMm = AlturaMm;
         Item.ProporcaoTravada = Travada;
+        Item.Recorte = Recorte;
     }
 }
