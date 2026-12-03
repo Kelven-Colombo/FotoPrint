@@ -71,3 +71,80 @@ public class MotorLivreTests
         Assert.Equal(f.Molduras[0].Y, f.Molduras[1].Y, 6);
     }
 }
+
+public class FolhasSeparadasTests
+{
+    private static readonly Retangulo Area = MotorLayout.CalcularAreaUtil(Papel.A4, Margens.Nenhuma, true);
+
+    [Fact]
+    public void PaginaSozinha_FicaNumaFolhaSoDela()
+    {
+        // Duas fotos pequenas, uma "página de PDF" pequena, mais uma foto: a página fica sozinha.
+        var folhas = MotorLivre.Empacotar([(50, 50), (50, 50), (60, 80), (50, 50)], Area, 0, [false, false, true, false]);
+        Assert.Equal(3, folhas.Count);
+        Assert.Equal([0, 1], folhas[0].Indices);
+        Assert.Equal([2], folhas[1].Indices);
+        Assert.Equal([3], folhas[2].Indices);
+    }
+
+    [Fact]
+    public void PaginasSeguidas_CadaUmaNaSuaFolha()
+    {
+        var folhas = MotorLivre.Empacotar([(210, 297), (210, 297), (100, 100)], Area, 0, [true, true, true]);
+        Assert.Equal(3, folhas.Count);
+        Assert.All(folhas, f => Assert.Single(f.Indices));
+    }
+
+    [Fact]
+    public void SemMarcacao_JuntaComoAntes()
+    {
+        var folhas = MotorLivre.Empacotar([(50, 50), (60, 80), (50, 50)], Area, 0, null);
+        Assert.Single(folhas);
+    }
+
+    [Fact]
+    public void Compactar_JuntaSeguidas_EClonaQuandoAFotoReaparece()
+    {
+        var a = new Foto("a"); var b = new Foto("b");
+        var r = Fila.Compactar([a, a, b, a, b, b], f => new Foto(f.Nome + "'"));
+        Assert.Equal(4, r.Count);
+        Assert.Same(a, r[0].Item); Assert.Equal(2, r[0].Copias);
+        Assert.Same(b, r[1].Item); Assert.Equal(1, r[1].Copias);
+        Assert.Equal("a'", r[2].Item.Nome); Assert.NotSame(a, r[2].Item); Assert.Equal(1, r[2].Copias);
+        Assert.Equal("b'", r[3].Item.Nome); Assert.Equal(2, r[3].Copias);
+    }
+
+    [Fact]
+    public void Compactar_DesfazOMontar()
+    {
+        var a = new Foto("a"); var b = new Foto("b");
+        var fila = Fila.Montar([(a, 3), (b, 2)], 1);
+        var r = Fila.Compactar(fila, f => new Foto("x"));
+        Assert.Equal([(a, 3), (b, 2)], r);
+    }
+
+    [Fact]
+    public void LugarLivre_UsaODesejadoSeEstiverLivre()
+    {
+        var r = EdicaoPagina.LugarLivre(new Retangulo(20, 20, 50, 50), Area, [new Retangulo(100, 100, 50, 50)]);
+        Assert.Equal(new Retangulo(20, 20, 50, 50), r);
+    }
+
+    [Fact]
+    public void LugarLivre_DesviaDaPecaQueJaEstaLa()
+    {
+        var ocupada = new Retangulo(20, 20, 50, 50);
+        var r = EdicaoPagina.LugarLivre(new Retangulo(30, 30, 50, 50), Area, [ocupada]);
+        Assert.NotNull(r);
+        Assert.False(EdicaoPagina.Sobrepoe(r!.Value, ocupada));
+        Assert.True(r.Value.X >= Area.X && r.Value.Direita <= Area.Direita + 0.01 && r.Value.Inferior <= Area.Inferior + 0.01);
+    }
+
+    [Fact]
+    public void LugarLivre_FolhaCheia_DevolveNull()
+    {
+        Assert.Null(EdicaoPagina.LugarLivre(new Retangulo(30, 30, 50, 50), Area, [Area]));
+    }
+
+    private sealed record Foto(string Nome);
+}

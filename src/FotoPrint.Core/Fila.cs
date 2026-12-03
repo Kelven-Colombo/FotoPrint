@@ -27,6 +27,27 @@ public static class Fila
         return fila.Chunk(porFolha).Select(c => c.ToList()).ToList();
     }
 
+    /// <summary>
+    /// O contrário do <see cref="Montar{T}"/> (com multiplicador 1): junta as peças seguidas da mesma foto numa
+    /// entrada com N cópias. Se a mesma foto aparece de novo mais adiante (separada por outras), essa outra
+    /// sequência vira uma entrada nova, criada por <paramref name="clonar"/>.
+    /// </summary>
+    public static List<(T Item, int Copias)> Compactar<T>(IReadOnlyList<T> fila, Func<T, T> clonar) where T : class
+    {
+        var resultado = new List<(T Item, int Copias)>();
+        var usados = new HashSet<T>(ReferenceEqualityComparer.Instance);
+        int i = 0;
+        while (i < fila.Count)
+        {
+            var atual = fila[i];
+            int n = 1;
+            while (i + n < fila.Count && ReferenceEquals(fila[i + n], atual)) n++;
+            resultado.Add((usados.Add(atual) ? atual : clonar(atual), n));
+            i += n;
+        }
+        return resultado;
+    }
+
     public static int ContarPaginas(int totalPecas, int porFolha) =>
         porFolha <= 0 || totalPecas <= 0 ? 0 : (totalPecas + porFolha - 1) / porFolha;
 

@@ -21,6 +21,12 @@ sealed class FotoProjeto
     public double[]? Recorte { get; set; }
     /// <summary>Resolução da medida natural (0 = a padrão das fotos; páginas de PDF usam a da leitura).</summary>
     public double DpiMedida { get; set; }
+    /// <summary>Página de PDF (no modo livre fica numa folha só dela).</summary>
+    public bool PaginaPdf { get; set; }
+    /// <summary>Folha manual do modo livre (null = arrumada sozinha), moldura [x, y, l, a] e giro da peça.</summary>
+    public int? Folha { get; set; }
+    public double[]? Moldura { get; set; }
+    public double Giro { get; set; }
 }
 
 /// <summary>Peça movida/redimensionada/girada à mão.</summary>
@@ -66,6 +72,8 @@ sealed class ProjetoDados
     public decimal LivreQuantidade { get; set; } = 6;
     public bool LivreRedondo { get; set; }
     public bool LivreTravada { get; set; } = true;
+    /// <summary>Modo livre: juntar as páginas de PDF com as fotos na mesma folha.</summary>
+    public bool LivreJuntar { get; set; }
     /// <summary>Aba Frente e verso (pares frente/verso na lista) e como a folha vira.</summary>
     public bool FrenteVerso { get; set; }
     public bool MargemCurta { get; set; }
@@ -116,6 +124,10 @@ static class Projeto
                     Travada = item.ProporcaoTravada,
                     Recorte = item.Recorte is { } r ? [r.X, r.Y, r.Largura, r.Altura] : null,
                     DpiMedida = item.DpiDaMedida == ItemImagem.DpiNatural ? 0 : item.DpiDaMedida,
+                    PaginaPdf = item.PaginaPdf,
+                    Folha = item.Fixa ? item.FolhaFixa : null,
+                    Moldura = item.Fixa ? [item.MolduraFixa.X, item.MolduraFixa.Y, item.MolduraFixa.Largura, item.MolduraFixa.Altura] : null,
+                    Giro = item.Fixa ? item.GiroFixo : 0,
                 });
             }
             var entrada = zip.CreateEntry(ArquivoDados, CompressionLevel.Optimal);

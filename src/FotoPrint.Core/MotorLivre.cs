@@ -23,7 +23,12 @@ public static class MotorLivre
         return (largura * k, altura * k);
     }
 
-    public static List<FolhaLivre> Empacotar(IReadOnlyList<(double Largura, double Altura)> pecas, Retangulo area, double espacamentoMm)
+    /// <param name="sozinha">
+    /// Peças que ficam numa folha só delas (ex.: páginas de PDF, que já são uma folha): fecham a folha antes e depois.
+    /// Null = todas podem dividir a folha.
+    /// </param>
+    public static List<FolhaLivre> Empacotar(IReadOnlyList<(double Largura, double Altura)> pecas, Retangulo area, double espacamentoMm,
+        IReadOnlyList<bool>? sozinha = null)
     {
         var folhas = new List<FolhaLivre>();
         if (area.Largura <= 0 || area.Altura <= 0) return folhas;
@@ -69,10 +74,15 @@ public static class MotorLivre
             inicioLinha = 0;
         }
 
+        bool anteriorSozinha = false;
         for (int i = 0; i < pecas.Count; i++)
         {
             var (l, a) = CaberNaArea(pecas[i].Largura, pecas[i].Altura, area);
             if (l <= 0 || a <= 0) continue;
+            bool esta = sozinha != null && i < sozinha.Count && sozinha[i];
+            // Peça "sozinha" (ou a que vem logo depois dela) começa folha nova.
+            if ((esta || anteriorSozinha) && atual.Molduras.Count > 0) FecharFolha();
+            anteriorSozinha = esta;
 
             // Não cabe na linha: nova linha.
             if (x > 0 && x + l > area.Largura + tol)

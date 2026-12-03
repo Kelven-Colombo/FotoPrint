@@ -11,10 +11,14 @@ sealed class ConfirmarImpressaoForm : Form
     private readonly ComboBox _cmbImpressora;
     private readonly Botao _btnImprimir;
     private readonly Func<string?> _impressoraAtual;
+    private readonly Func<bool> _preferenciasAlteradas;
+    private readonly Botao _btnPreferencias, _btnPadrao;
 
     public ConfirmarImpressaoForm(Func<ResumoImpressao> obterResumo, Action<IWin32Window?> abrirPreferencias,
+        Action restaurarPadrao, Func<bool> preferenciasAlteradas,
         string[] impressoras, Func<string?> impressoraAtual, Action<string> trocarImpressora)
     {
+        _preferenciasAlteradas = preferenciasAlteradas;
         _impressoraAtual = impressoraAtual;
         _obterResumo = obterResumo;
         Text = "Confirmar impressão — FotoPrint";
@@ -48,7 +52,14 @@ sealed class ConfirmarImpressaoForm : Form
         botoes.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 256));
         botoes.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
         botoes.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 174));
-        var btnPreferencias = new Botao { Text = "Preferências da impressora", Width = 236, Height = 48 };
+        // Preferências (• = alteradas) e ↺ (volta ao padrão do driver): moravam no rodapé da janela.
+        var driver = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+        var btnPreferencias = _btnPreferencias = new Botao { Text = "⚙  Preferências", Width = 196, Height = 48, Margin = new Padding(0, 0, 4, 0) };
+        _btnPadrao = new Botao { Text = "↺", Width = 44, Height = 48, Estilo = EstiloBotao.Fantasma, Font = Tema.Fonte(12), Margin = Padding.Empty };
+        var dicas = new ToolTip();
+        dicas.SetToolTip(btnPreferencias, "Preferências da impressora (qualidade, tipo de papel, sem margens...)");
+        dicas.SetToolTip(_btnPadrao, "Voltar às configurações padrão da impressora");
+        driver.Controls.AddRange([btnPreferencias, _btnPadrao]);
         var btnCancelar = new Botao { Text = "Cancelar", Width = 116, Height = 48, DialogResult = DialogResult.Cancel };
         var btnImprimir = _btnImprimir = new Botao
         {
@@ -59,7 +70,7 @@ sealed class ConfirmarImpressaoForm : Form
             Font = Tema.Fonte(11.5f, FontStyle.Bold),
             DialogResult = DialogResult.OK,
         };
-        botoes.Controls.Add(btnPreferencias, 0, 0);
+        botoes.Controls.Add(driver, 0, 0);
         botoes.Controls.Add(btnCancelar, 1, 0);
         botoes.Controls.Add(btnImprimir, 2, 0);
         raiz.Controls.Add(botoes);
@@ -71,6 +82,11 @@ sealed class ConfirmarImpressaoForm : Form
         {
             abrirPreferencias(this);
             Preencher(); // margens/papel podem ter mudado
+        };
+        _btnPadrao.Click += (_, _) =>
+        {
+            restaurarPadrao();
+            Preencher();
         };
         Shown += (_, _) => btnImprimir.Focus();
 
@@ -139,6 +155,10 @@ sealed class ConfirmarImpressaoForm : Form
             });
 
         _btnImprimir.Enabled = resumo.PodeImprimir;
+        bool alteradas = _preferenciasAlteradas();
+        _btnPreferencias.Text = alteradas ? "⚙  Preferências •" : "⚙  Preferências";
+        _btnPadrao.Enabled = alteradas;
+        _btnPreferencias.Enabled = _impressoraAtual() != null;
         ResumeLayout();
         Tema.Aplicar(this);
     }

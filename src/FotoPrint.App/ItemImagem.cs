@@ -60,6 +60,16 @@ sealed class ItemImagem : IDisposable
     /// <summary>Resolução em que a medida "natural" é calculada (300 nas fotos; nas páginas de PDF, a da leitura).</summary>
     public double DpiDaMedida { get; set; } = DpiNatural;
     public int Copias { get; set; } = 1;
+    /// <summary>Página de um PDF: no modo livre fica numa folha só dela (a não ser com "Juntar tudo na mesma folha").</summary>
+    public bool PaginaPdf { get; set; }
+    /// <summary>
+    /// Modo livre com folhas "manuais" (depois de levar uma peça para outra folha, como no Canva): folha onde a 1ª cópia
+    /// fica, com a moldura e o giro dela. -1 = arrumada sozinha pelo <see cref="Core.MotorLivre"/>.
+    /// </summary>
+    public int FolhaFixa { get; set; } = -1;
+    public Retangulo MolduraFixa { get; set; }
+    public double GiroFixo { get; set; }
+    public bool Fixa => FolhaFixa >= 0;
 
     /// <summary>Enquadramento da foto dentro do quadro (-1 a 1; 0 = centro). Vale para todas as cópias.</summary>
     public double DeslocX { get; set; }
@@ -235,6 +245,7 @@ sealed class ItemImagem : IDisposable
         Miniatura = Miniatura,
         Recorte = Recorte,
         DpiDaMedida = DpiDaMedida,
+        PaginaPdf = PaginaPdf,
         Rotacao = Rotacao,
         NomeOriginal = NomeOriginal,
         DeslocX = DeslocX,
@@ -354,10 +365,11 @@ sealed class ItemImagem : IDisposable
 
 /// <summary>Como uma foto estava na lista (para o Ctrl+Z e para abrir projetos).</summary>
 sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int Rotacao, double LarguraMm, double AlturaMm, bool Travada,
-    Retangulo? Recorte)
+    Retangulo? Recorte, int FolhaFixa = -1, Retangulo MolduraFixa = default, double GiroFixo = 0)
 {
     public static FotoNaLista De(ItemImagem i) =>
-        new(i, i.Copias, i.DeslocX, i.DeslocY, i.Rotacao, i.LarguraMm, i.AlturaMm, i.ProporcaoTravada, i.Recorte);
+        new(i, i.Copias, i.DeslocX, i.DeslocY, i.Rotacao, i.LarguraMm, i.AlturaMm, i.ProporcaoTravada, i.Recorte,
+            i.FolhaFixa, i.MolduraFixa, i.GiroFixo);
 
     public void AplicarNoItem()
     {
@@ -369,5 +381,8 @@ sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int
         Item.AlturaMm = AlturaMm;
         Item.ProporcaoTravada = Travada;
         Item.Recorte = Recorte;
+        Item.FolhaFixa = FolhaFixa;
+        Item.MolduraFixa = MolduraFixa;
+        Item.GiroFixo = GiroFixo;
     }
 }

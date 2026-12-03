@@ -17,9 +17,11 @@ enum ModoEdicao
 }
 
 /// <summary>
-/// Mostra a folha atual, desenhada pelo mesmo código da impressão.
-/// Mouse como nos editores (Canva): Ctrl + rodinha = zoom; rodinha = rolar (sem zoom, troca de folha);
+/// Mostra as folhas uma embaixo da outra (rolagem contínua, como no Canva), desenhadas pelo mesmo código da impressão.
+/// Uma delas é a ATIVA (a que se edita); clicar noutra folha a torna ativa.
+/// Mouse como nos editores (Canva): Ctrl + rodinha = zoom; rodinha = rolar as folhas;
 /// Shift + rodinha = rolar para o lado; botão do meio = arrastar a visão.
+/// No pôster mostra uma folha por vez (a rodinha troca de folha).
 /// No modo Layout: clique seleciona, Ctrl + clique soma/tira da seleção, arrastar no fundo faz um laço,
 /// alças nos cantos redimensionam, setas empurram. As peças nunca se sobrepõem nem saem da área útil.
 /// </summary>
@@ -68,6 +70,30 @@ sealed class PreviewPagina : Control
     /// <summary>Botão direito numa foto: índices das peças (nesta folha) e onde abrir o menu.</summary>
     public event Action<IReadOnlyList<int>, Point>? MenuPeca;
 
+    /// <summary>Quantas folhas há (todas na tira, uma embaixo da outra) e qual é a ativa (a que se edita).</summary>
+    public int TotalPaginas
+    {
+        get => _totalPaginas;
+        set { _totalPaginas = Math.Max(1, value); LimitarPan(); AtualizarPaginaVisivel(ativar: false); }
+    }
+    private int _totalPaginas = 1;
+    public int PaginaAtiva { get; set; }
+    /// <summary>Peças, molduras e giros das outras folhas (para desenhar a tira inteira).</summary>
+    public Func<int, (IReadOnlyList<ItemImagem> Pecas, IReadOnlyList<Retangulo> Celulas, IReadOnlyList<double>? Giros)>? DadosDaPagina { get; set; }
+    /// <summary>Clicou noutra folha (ou a ativa saiu da tela ao rolar): quem usa troca a folha ativa na hora.</summary>
+    public event Action<int>? PaginaAtivada;
+    /// <summary>A folha que está no meio da tela mudou (para o "Página X de Y").</summary>
+    public event Action<int>? PaginaVisivelMudou;
+    public int PaginaVisivel { get; private set; }
+    /// <summary>
+    /// Peças da folha ativa arrastadas e soltas noutra folha: índices, folha de destino e as molduras lá (mm, retas).
+    /// </summary>
+    public event Action<IReadOnlyList<int>, int, IReadOnlyList<Retangulo>>? MoverParaFolha;
+
+    /// <summary>Espaço entre uma folha e outra na tira (mm, cresce com o zoom).</summary>
+    private const double EspacoFolhasMm = 14;
+    private int N => Poster == null && LayoutFolha != null ? _totalPaginas : 1;
+
     /// <summary>Peças selecionadas no modo "Editar a página" (índices nesta folha).</summary>
     public IReadOnlyList<int> Selecionadas => [.. _selecao];
     public event Action? ZoomMudou;
@@ -95,12 +121,41 @@ sealed class PreviewPagina : Control
     private Retangulo _molduraGiro;
     private double _giroInicial, _anguloInicial, _giroAtual;
     private const int DistanciaAlcaGiro = 26;
+    // Arrastando peças para outra folha
+    private int _destinoFolha = -1;
+    private List<Retangulo> _fantasmas = [];
 
     public PreviewPagina()
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint
                | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
         TabStop = true;
+        _rolagemAuto.Tick += (_, _) => RolarNaBorda();
+    }
+
+    // Arrastando perto da borda de cima/baixo: a tira rola sozinha (para levar uma peça a uma folha fora da tela).
+    private readonly System.Windows.Forms.Timer _rolagemAuto = new() { Interval = 30 };
+    private Point _mouseArraste;
+
+    private void RolarNaBorda()
+    {
+        if (_acao is not (Acao.Mover or Acao.Laco) || N <= 1) { _rolagemAuto.Stop(); return; }
+        int borda = Tema.E(56);
+        int y = _mouseArraste.Y;
+        float v = y < borda ? borda - y : y > Height - borda ? Height - borda - y : 0;
+        if (v == 0) return;
+        float antes = _pan.Y;
+        _pan = new PointF(_pan.X, _pan.Y + Math.Clamp(v, -borda, borda) * 0.4f);
+        LimitarPan();
+        if (_pan.Y == antes) return;
+        AtualizarPaginaVisivel(ativar: false);
+        OnMouseMove(new MouseEventArgs(MouseButtons.Left, 0, _mouseArraste.X, _mouseArraste.Y, 0));
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _rolagemAuto.Dispose();
+        base.Dispose(disposing);
     }
 
     public ModoEdicao Modo
@@ -177,7 +232,20 @@ sealed class PreviewPagina : Control
 
     // ---------------- Zoom e conversão tela ↔ mm ----------------
 
-    private (float Escala, float Ox, float Oy) Transformacao()
+    /// <summary>Altura de uma folha + o espaço até a próxima (mm).</summary>
+    private double PassoFolhaMm => (TamanhoExibido?.A ?? 297) + EspacoFolhasMm;
+
+    /// <summary>Transformação da folha ATIVA (é nela que se edita).</summary>
+    private (float Escala, float Ox, float Oy) Transformacao() => TransformacaoDaFolha(N > 1 ? PaginaAtiva : 0);
+
+    private (float Escala, float Ox, float Oy) TransformacaoDaFolha(int pagina)
+    {
+        var (e, ox, oy) = TransformacaoDoc();
+        return (e, ox, oy + (float)(pagina * PassoFolhaMm) * e);
+    }
+
+    /// <summary>Transformação da tira inteira: (0, 0) é o canto da 1ª folha.</summary>
+    private (float Escala, float Ox, float Oy) TransformacaoDoc()
     {
         var (l, a) = TamanhoExibido ?? (210, 297);
         int folga = Tema.E(24);
@@ -201,6 +269,53 @@ sealed class PreviewPagina : Control
         return new PointF((p.X - ox) / e, (p.Y - oy) / e);
     }
 
+    private PointF ParaDoc(Point p)
+    {
+        var (e, ox, oy) = TransformacaoDoc();
+        return new PointF((p.X - ox) / e, (p.Y - oy) / e);
+    }
+
+    /// <summary>Folha sob o ponto da tela (na altura dela; fora da largura também conta), ou -1 no espaço entre folhas.</summary>
+    private int FolhaEm(Point p)
+    {
+        if (N <= 1) return 0;
+        double y = ParaDoc(p).Y, passo = PassoFolhaMm;
+        int k = (int)Math.Floor(y / passo);
+        if (k < 0 || k >= N || y - k * passo > (TamanhoExibido?.A ?? 297)) return -1;
+        return k;
+    }
+
+    /// <summary>Rola até a folha ficar no meio da tela.</summary>
+    public void RolarAte(int pagina)
+    {
+        if (N <= 1) return;
+        var (e, _, _) = TransformacaoDoc();
+        _pan = new PointF(_pan.X, -(float)(Math.Clamp(pagina, 0, N - 1) * PassoFolhaMm) * e);
+        LimitarPan();
+        Invalidate();
+        AtualizarPaginaVisivel(ativar: false);
+    }
+
+    private void AtualizarPaginaVisivel(bool ativar)
+    {
+        if (N <= 1) { PaginaVisivel = 0; return; }
+        var (e, _, oy) = TransformacaoDoc();
+        double meio = (Height / 2f - oy) / e, a = TamanhoExibido?.A ?? 297;
+        int k = Math.Clamp((int)Math.Round((meio - a / 2) / PassoFolhaMm), 0, N - 1);
+        if (k != PaginaVisivel)
+        {
+            PaginaVisivel = k;
+            PaginaVisivelMudou?.Invoke(k);
+        }
+        // A folha ativa saiu da tela: a do meio passa a ser a ativa (colar, teclas e menus valem para o que se vê).
+        if (ativar && k != PaginaAtiva && _acao == Acao.Nenhuma && !Recortando)
+        {
+            var (_, _, oyA) = Transformacao();
+            float alturaA = (float)(a * e);
+            if (oyA + alturaA < 0 || oyA > Height) PaginaAtivada?.Invoke(k);
+        }
+    }
+
     private RectangleF ParaTela(Retangulo r)
     {
         var (e, ox, oy) = Transformacao();
@@ -213,31 +328,27 @@ sealed class PreviewPagina : Control
         zoom = Math.Clamp(zoom, 1f, ZoomMaximo);
         if (TamanhoExibido == null || Width <= 0) { _zoom = zoom; return; }
         var pt = ancora ?? new Point(Width / 2, Height / 2);
-        var mm = ParaMm(pt);
-        _zoom = zoom;
-        if (_zoom <= 1.001f)
-        {
-            _zoom = 1f;
-            _pan = PointF.Empty;
-        }
-        else
-        {
-            _pan = PointF.Empty;
-            var (e, ox, oy) = Transformacao();
-            _pan = new PointF(pt.X - (ox + mm.X * e), pt.Y - (oy + mm.Y * e));
-            LimitarPan();
-        }
+        var doc = ParaDoc(pt);
+        _zoom = zoom <= 1.001f ? 1f : zoom;
+        // O ponto da tira sob o mouse continua sob o mouse.
+        var (e, ox, oy) = TransformacaoDoc();
+        _pan = new PointF(_pan.X + pt.X - (ox + doc.X * e), _pan.Y + pt.Y - (oy + doc.Y * e));
+        if (_zoom <= 1f && N <= 1) _pan = PointF.Empty;
+        LimitarPan();
         Invalidate();
+        AtualizarPaginaVisivel(ativar: true);
         ZoomMudou?.Invoke();
     }
 
     private void LimitarPan()
     {
         if (TamanhoExibido is not var (l, a)) return;
-        var (e, _, _) = Transformacao();
+        var (e, _, _) = TransformacaoDoc();
         float lp = (float)(l * e), ap = (float)(a * e);
-        float maxX = Math.Max(0, (lp - Width) / 2 + 60), maxY = Math.Max(0, (ap - Height) / 2 + 60);
-        _pan = new PointF(Math.Clamp(_pan.X, -maxX, maxX), Math.Clamp(_pan.Y, -maxY, maxY));
+        float maxX = _zoom <= 1f ? 0 : Math.Max(0, (lp - Width) / 2 + 60), folgaY = _zoom <= 1f ? 0 : Math.Max(0, (ap - Height) / 2 + 60);
+        // Na tira, dá para rolar da 1ª até a última folha.
+        float minY = -(float)((N - 1) * PassoFolhaMm) * e - folgaY;
+        _pan = new PointF(Math.Clamp(_pan.X, -maxX, maxX), Math.Clamp(_pan.Y, minY, folgaY));
     }
 
     protected override void OnResize(EventArgs e)
@@ -256,12 +367,15 @@ sealed class PreviewPagina : Control
             DefinirZoom(e.Delta > 0 ? _zoom * 1.2f : _zoom / 1.2f, e.Location);
             return;
         }
-        if (_zoom > 1f)
+        // Pôster sem zoom: a rodinha troca de folha. Fotos: a tira de folhas rola (como no Canva).
+        if (_zoom > 1f || N > 1 || Poster == null)
         {
+            if (_zoom <= 1f && N <= 1) { RolarPagina?.Invoke(e.Delta < 0 ? 1 : -1); return; }
             float passo = e.Delta * 0.6f;
             _pan = ModifierKeys.HasFlag(Keys.Shift) ? new PointF(_pan.X + passo, _pan.Y) : new PointF(_pan.X, _pan.Y + passo);
             LimitarPan();
             Invalidate();
+            AtualizarPaginaVisivel(ativar: true);
             return;
         }
         RolarPagina?.Invoke(e.Delta < 0 ? 1 : -1);
@@ -272,6 +386,8 @@ sealed class PreviewPagina : Control
         base.OnMouseDown(e);
         Focus();
         if (LayoutFolha == null || Preset == null) return;
+        if (N > 1 && !Recortando && e.Button != MouseButtons.Middle && FolhaEm(e.Location) is int folha && folha >= 0 && folha != PaginaAtiva)
+            PaginaAtivada?.Invoke(folha); // troca as peças/molduras para as desta folha antes de tratar o clique
         _ultimoPx = e.Location;
         var mm = ParaMm(e.Location);
         _inicioMm = _ultimoMm = mm;
@@ -359,7 +475,7 @@ sealed class PreviewPagina : Control
             Invalidate();
             return;
         }
-        if (_zoom > 1f) _acao = Acao.Pan;
+        if (_zoom > 1f || N > 1) _acao = Acao.Pan;
     }
 
     private void IniciarGrupo(Acao acao)
@@ -381,6 +497,11 @@ sealed class PreviewPagina : Control
         base.OnMouseMove(e);
         if (LayoutFolha == null || Preset == null) return;
         var mm = ParaMm(e.Location);
+        if (_acao is Acao.Mover or Acao.Laco && N > 1)
+        {
+            _mouseArraste = e.Location;
+            if (!_rolagemAuto.Enabled) _rolagemAuto.Start();
+        }
 
         switch (_acao)
         {
@@ -388,6 +509,7 @@ sealed class PreviewPagina : Control
                 _pan = new PointF(_pan.X + e.X - _ultimoPx.X, _pan.Y + e.Y - _ultimoPx.Y);
                 LimitarPan();
                 Invalidate();
+                AtualizarPaginaVisivel(ativar: true);
                 break;
 
             case Acao.Foto when _indiceFoto < Pecas.Count:
@@ -403,8 +525,22 @@ sealed class PreviewPagina : Control
                 Invalidate();
                 break;
 
+            case Acao.Mover when N > 1 && FolhaEm(e.Location) is int outra && outra >= 0 && outra != PaginaAtiva:
+            {
+                // Arrastando para outra folha: as peças voltam ao lugar e um "fantasma" mostra onde vão cair.
+                if (_destinoFolha < 0) AplicarGrupo(_grupoInicial);
+                _destinoFolha = outra;
+                _guias = [];
+                double dx = mm.X - _inicioMm.X, dy = mm.Y - _inicioMm.Y - (outra - PaginaAtiva) * PassoFolhaMm;
+                var caixas = EdicaoPagina.MoverGrupo(_grupoInicial, dx, dy, LayoutFolha.AreaUtil);
+                _fantasmas = caixas;
+                Invalidate();
+                break;
+            }
+
             case Acao.Mover:
             {
+                if (_destinoFolha >= 0) { _destinoFolha = -1; _fantasmas = []; Invalidate(); }
                 double dx = mm.X - _inicioMm.X, dy = mm.Y - _inicioMm.Y;
                 var area = LayoutFolha.AreaUtil;
                 // Guias "imã" (como no Canva). Segurando Alt, move livre.
@@ -505,6 +641,20 @@ sealed class PreviewPagina : Control
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        _rolagemAuto.Stop();
+        if (_acao == Acao.Mover && _destinoFolha >= 0)
+        {
+            int destino = _destinoFolha;
+            var grupo = _grupo.ToList();
+            var molduras = _fantasmas.Select((c, k) => EdicaoPagina.MolduraPelaCaixa(_moldurasIniciais[k], _grupoInicial[k], c)).ToList();
+            _destinoFolha = -1;
+            _fantasmas = [];
+            _acao = Acao.Nenhuma;
+            _selecao.Clear();
+            Invalidate();
+            MoverParaFolha?.Invoke(grupo, destino, molduras);
+            return;
+        }
         switch (_acao)
         {
             case Acao.Laco:
@@ -821,41 +971,32 @@ sealed class PreviewPagina : Control
         if (LayoutFolha == null || Preset == null) return;
 
         var papel = LayoutFolha.Papel;
-        var (escala, ox, oy) = Transformacao();
-        float lp = (float)(papel.LarguraMm * escala), ap = (float)(papel.AlturaMm * escala);
-
         using (var clipFundo = Tema.Arredondado(new RectangleF(0, 0, Width - 1, Height - 1), 20))
             g.SetClip(clipFundo);
 
-        using (var sombra = new SolidBrush(Color.FromArgb(tema.Escuro ? 120 : 45, 0, 0, 0)))
-            g.FillRectangle(sombra, ox + 3, oy + 4, lp, ap);
-        g.FillRectangle(Brushes.White, ox, oy, lp, ap); // o papel é branco nos dois temas
-
-        var estado = g.Save();
-        g.TranslateTransform(ox, oy);
-        g.ScaleTransform(escala, escala);
-
-        // Faixa da borda onde nada é impresso (margem da impressora / margem de segurança).
-        var area = LayoutFolha.AreaUtil;
-        using (var faixa = new Region(new RectangleF(0, 0, (float)papel.LarguraMm, (float)papel.AlturaMm)))
-        using (var hachura = new HatchBrush(HatchStyle.BackwardDiagonal, Color.FromArgb(90, 150, 150, 160), Color.FromArgb(18, 150, 150, 160)))
+        // Todas as folhas que aparecem na tela (a tira rola); a ativa usa as peças "ao vivo" (edição).
+        for (int p = 0; p < N; p++)
         {
-            faixa.Exclude(new RectangleF((float)area.X, (float)area.Y, (float)area.Largura, (float)area.Altura));
-            g.FillRegion(hachura, faixa);
-        }
-
-        g.InterpolationMode = _zoom > 1.5f ? InterpolationMode.HighQualityBicubic : InterpolationMode.HighQualityBilinear;
-        Renderizador.DesenharPagina(g, papel, CelulasAtuais, Preset, Pecas,
-            (item, rotacao, pos) =>
+            var (ep, oxp, oyp) = TransformacaoDaFolha(p);
+            float alt = (float)(papel.AlturaMm * ep);
+            if (oyp > Height || oyp + alt < 0) continue;
+            bool ativa = p == (N > 1 ? PaginaAtiva : 0);
+            var dados = ativa || DadosDaPagina == null ? (Pecas, CelulasAtuais, GiroDasPecas) : DadosDaPagina(p);
+            DesenharFolha(g, tema, papel, ep, oxp, oyp, dados.Item1, dados.Item2, dados.Item3);
+            if (N > 1)
             {
-                // Largura que a foto INTEIRA teria na tela: escolhe a versão reduzida certa (pinta bem mais rápido).
-                double larguraFoto = EncaixeImagem.Girado(item.LarguraPx, item.AlturaPx, rotacao).Largura;
-                double naTela = pos.Destino.Largura * escala * larguraFoto / Math.Max(1e-9, pos.Origem.Largura);
-                return item.ObterPreview(rotacao, naTela);
-            },
-            larguraLinhaCorteMm: 1f / escala, linhasAteBorda: LinhasAteBorda, mostrarCelulasVazias: true,
-            giros: GiroDasPecas);
-        g.Restore(estado);
+                // Número da folha no espaço de cima e a ativa contornada (como no Canva).
+                float espaco = (float)(EspacoFolhasMm * ep);
+                if (espaco >= 16)
+                    TextRenderer.DrawText(g, $"Folha {p + 1}", Font, new Point((int)oxp, (int)(oyp - espaco / 2 - Font.Height / 2f)),
+                        ativa ? tema.TextoDestaque : tema.TextoSecundario);
+                if (ativa)
+                    using (var borda = new Pen(Color.FromArgb(160, tema.Destaque), 2))
+                        g.DrawRectangle(borda, oxp - 3, oyp - 3, (float)(papel.LarguraMm * ep) + 6, alt + 6);
+            }
+        }
+        var (escala, ox, oy) = Transformacao();
+        float lp = (float)(papel.LarguraMm * escala), ap = (float)(papel.AlturaMm * escala);
 
         if (Recortando && _recIndice >= Ocupadas) CancelarRecorte();
         if (Recortando) DesenharRecorte(g, tema);
@@ -867,6 +1008,41 @@ sealed class PreviewPagina : Control
                 new Rectangle((int)ox, (int)oy, (int)lp, (int)ap), TextoNaoCabe != null ? Color.FromArgb(71, 85, 105) : Color.FromArgb(185, 28, 28),
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
         }
+    }
+
+    private void DesenharFolha(Graphics g, Paleta tema, Papel papel, float escala, float ox, float oy,
+        IReadOnlyList<ItemImagem> pecas, IReadOnlyList<Retangulo> celulas, IReadOnlyList<double>? giros)
+    {
+        float lp = (float)(papel.LarguraMm * escala), ap = (float)(papel.AlturaMm * escala);
+        using (var sombra = new SolidBrush(Color.FromArgb(tema.Escuro ? 120 : 45, 0, 0, 0)))
+            g.FillRectangle(sombra, ox + 3, oy + 4, lp, ap);
+        g.FillRectangle(Brushes.White, ox, oy, lp, ap); // o papel é branco nos dois temas
+
+        var estado = g.Save();
+        g.TranslateTransform(ox, oy);
+        g.ScaleTransform(escala, escala);
+
+        // Faixa da borda onde nada é impresso (margem da impressora / margem de segurança).
+        var area = LayoutFolha!.AreaUtil;
+        using (var faixa = new Region(new RectangleF(0, 0, (float)papel.LarguraMm, (float)papel.AlturaMm)))
+        using (var hachura = new HatchBrush(HatchStyle.BackwardDiagonal, Color.FromArgb(90, 150, 150, 160), Color.FromArgb(18, 150, 150, 160)))
+        {
+            faixa.Exclude(new RectangleF((float)area.X, (float)area.Y, (float)area.Largura, (float)area.Altura));
+            g.FillRegion(hachura, faixa);
+        }
+
+        g.InterpolationMode = _zoom > 1.5f ? InterpolationMode.HighQualityBicubic : InterpolationMode.HighQualityBilinear;
+        Renderizador.DesenharPagina(g, papel, celulas, Preset!, pecas,
+            (item, rotacao, pos) =>
+            {
+                // Largura que a foto INTEIRA teria na tela: escolhe a versão reduzida certa (pinta bem mais rápido).
+                double larguraFoto = EncaixeImagem.Girado(item.LarguraPx, item.AlturaPx, rotacao).Largura;
+                double naTela = pos.Destino.Largura * escala * larguraFoto / Math.Max(1e-9, pos.Origem.Largura);
+                return item.ObterPreview(rotacao, naTela);
+            },
+            larguraLinhaCorteMm: 1f / escala, linhasAteBorda: LinhasAteBorda, mostrarCelulasVazias: true,
+            giros: giros);
+        g.Restore(estado);
     }
 
     private void DesenharPoster(Graphics g, Paleta tema, VisaoPoster vp)
@@ -909,6 +1085,30 @@ sealed class PreviewPagina : Control
     {
         if (_modo != ModoEdicao.Layout) return;
         var celulas = CelulasAtuais;
+
+        // Peças sendo levadas para outra folha: onde vão cair.
+        if (_destinoFolha >= 0 && _fantasmas.Count > 0)
+        {
+            var (e, ox, oy) = TransformacaoDaFolha(_destinoFolha);
+            using var preenche = new SolidBrush(Color.FromArgb(70, tema.Destaque));
+            using var borda = new Pen(tema.Destaque, 2) { DashStyle = DashStyle.Dash };
+            foreach (var c in _fantasmas)
+            {
+                var r = new RectangleF(ox + (float)c.X * e, oy + (float)c.Y * e, (float)c.Largura * e, (float)c.Altura * e);
+                g.FillRectangle(preenche, r);
+                g.DrawRectangle(borda, r.X, r.Y, r.Width, r.Height);
+            }
+            var envF = EdicaoPagina.Envolvente(_fantasmas);
+            string textoF = $"Soltar na folha {_destinoFolha + 1}";
+            var tamF = TextRenderer.MeasureText(textoF, Font);
+            var etiquetaF = new Rectangle((int)(ox + (envF.X + envF.Largura / 2) * e - tamF.Width / 2f - 6), (int)(oy + envF.Y * e) - tamF.Height - 12,
+                tamF.Width + 12, tamF.Height + 6);
+            using (var fundo = new SolidBrush(tema.Destaque))
+            using (var path = Tema.Arredondado(etiquetaF, 6))
+                g.FillPath(fundo, path);
+            TextRenderer.DrawText(g, textoF, Font, etiquetaF, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            return;
+        }
 
         using (var contorno = new Pen(Color.FromArgb(150, tema.Destaque), 1) { DashStyle = DashStyle.Dash })
         using (var selecionada = new Pen(tema.Destaque, 2))

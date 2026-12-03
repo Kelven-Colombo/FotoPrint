@@ -31,6 +31,9 @@
 >   `LivreTravada`). O botão "Altura pela proporção da foto" saiu (o cadeado faz isso).
 > - **Opções da impressão agrupadas:** "Foto no quadro", "Linhas de corte", "Espaços", cada opção numa linha com o
 >   nome à esquerda e a chave (e o valor em cm) à direita (`LinhaOpcao`, `GrupoOpcoes`); clicar no nome liga/desliga.
+> - **03/12/2026 (3), estilo Canva:** folhas uma embaixo da outra (rolagem contínua), arrastar peças de uma folha para
+>   outra, Ctrl+X / Ctrl+V entre folhas, páginas de PDF cada uma na sua folha (chave "Juntar tudo na mesma folha") e
+>   cartão de impressão só com impressora + Imprimir. Ver "Folhas contínuas e entre folhas".
 > - **03/12/2026 (2):** uma faixa só em cima e sem rodapé (folha maior; impressão num cartão embaixo da lateral direita)
 >   e "Usar como programa padrão para fotos e PDF" em Configurações. Ver "Interface" e "Integração com o Windows".
 > - **03/12/2026:** recortar foto como no Word (duplo clique), abrir PDF (cada página vira foto, tamanho real) e
@@ -152,7 +155,7 @@ Recalcula ao trocar de tamanho e ao ligar/desligar "Cortar".
   valendo se cancelar). Se a margem da outra impressora mudar a grade, os ajustes à mão somem com aviso e voltam ao escolher
   de novo uma com a mesma grade (`MainForm.ConfirmarImpressao`); se não couber, o Imprimir fica apagado.
 - **Zoom na prévia** (convenção do Canva): **Ctrl + rodinha** = zoom no cursor (até 8×); rodinha = rolar
-  (Shift = para o lado); sem zoom, a rodinha troca de folha; botão do meio arrasta a visão.
+  (Shift = para o lado); a rodinha rola a tira de folhas (no pôster sem zoom, troca de folha); botão do meio arrasta a visão.
   Ctrl + / Ctrl − / Ctrl 0 e botões − / + / Ajustar. Sem zoom no duplo clique.
 - **Mover foto no quadro** (chave, sempre começa desligada): arrastar uma foto muda o enquadramento
   (`ItemImagem.DeslocX/Y`, de -1 a 1; `EncaixeImagem.Deslocar`). Vale para todas as cópias daquela foto.
@@ -183,6 +186,8 @@ Recalcula ao trocar de tamanho e ao ligar/desligar "Cortar".
   área de transferência com o formato "FotoPrint.Pecas". Ctrl+V (na janela toda, menos digitando): se a marca está lá,
   soma as cópias (foto removida volta para a lista); senão cola **arquivos copiados no Explorador** ou **imagem copiada**
   (salva em %TEMP%\FotoPrint\colada-*.png e entra na lista). Testes não devem mexer na área de transferência do usuário.
+  Desde 03/12/2026 as peças coladas entram na **folha ativa** (ver "Folhas contínuas e entre folhas"); com multiplicador,
+  frente e verso ou pôster, continua somando cópias. **Ctrl+X** (ou "Recortar" no menu da peça) = copiar + remover.
 - **Editar a página** (chave, sempre começa desligada): clicar seleciona, arrastar move, alças nos cantos redimensionam
   mantendo a proporção; setas = 0,5 mm (Shift = 5 mm). Nunca sai da área útil (`EdicaoPagina`, mínimo 5 mm).
   **Seleção múltipla**: Ctrl + clique soma/tira; arrastar no fundo faz laço (pega o que o laço tocar); Ctrl+A; Esc limpa.
@@ -334,7 +339,7 @@ Inspirada no "Imprimir Imagens" do Windows. Prioridade: o funcionário consegue 
   precisam; sem espaço (1366), presets/configurações viram só ícone e "MC Serviços" some.
 - **Esquerda (304 px):** lista das imagens (miniatura, nome, cópias, girar, remover, arrastar para reordenar, alerta de DPI).
   "Adicionar imagens" e drag-and-drop de arquivos; resumo e "Completar folha" embaixo.
-- **Centro:** só a prévia. Flutuando embaixo (`BarraFlutuante`): **◀ Página X de Y ▶ à esquerda** (`_barraPaginas`) e o
+- **Centro:** só a prévia, com as folhas uma embaixo da outra. Flutuando embaixo (`BarraFlutuante`): **◀ Página X de Y ▶ à esquerda** (`_barraPaginas`) e o
   **zoom à direita**. Prévia estreita (`_paginaCurta`): "1 / 3" e zoom sem o "100%". `PreviewPagina.LarguraFlutuantes`
   diz quanto as pílulas ocupam; quando a folha chegaria nelas (folha deitada, pôster), a prévia deixa a faixa de baixo livre.
 - **Direita (384 px):** `Segmentado` Fotos | Pôster. Cada aba é UMA coluna com uma só barra de rolagem (`ColunaRolavel`,
@@ -342,9 +347,9 @@ Inspirada no "Imprimir Imagens" do Windows. Prioridade: o funcionário consegue 
   amarelo se a margem estiver desligada; estado lembrado em `ConfigApp.OpcoesAbertas`) e "Tamanho" (Prontos | Medida |
   Quantidade). Cards compactos em **duas colunas** (80 px; nome, medida se diferente do nome, nº por folha; dica com a medida).
   Pôster: "Tamanho do pôster" (Nº de folhas | Tamanho em cm), opções e atalhos em duas colunas.
-- **Cartão de impressão** (embaixo da lateral direita, fixo, fora da rolagem; no lugar do antigo rodapé): impressora,
-  "⚙ Preferências" (• quando alteradas), ↺ padrão, multiplicador, papel e **Imprimir**. Em tela baixa (lateral < 700 px)
-  a linha do papel some (o papel aparece na confirmação).
+- **Cartão de impressão** (embaixo da lateral direita, fixo, fora da rolagem): **só a impressora e o Imprimir** (pedido do
+  usuário, 03/12/2026). "⚙ Preferências" (• quando alteradas) e ↺ padrão ficam na **confirmação da impressão**; o papel
+  aparece no resumo dela. **"Multiplicar a lista ×"** fica embaixo da lista de fotos (esquerda), acima do Completar folha.
 - **Recolher laterais:** botões « » nas pontas da barra de cima da prévia escondem a lista de imagens e/ou a lateral de
   tamanhos (coluna vai a 0). Cada janela tem o seu estado; `ConfigApp.ListaRecolhida/LateralRecolhida` guarda como a
   próxima janela abre. Com as duas recolhidas a prévia vai de ~730 para ~1340 px de largura (1366).
@@ -453,13 +458,37 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - Abrir PDF pelo "Adicionar imagens", arrastar, colar, "Enviar para" e **botão direito no PDF** ("Imprimir com
   FotoPrint", chave `SystemFileAssociations\.pdf\shell\FotoPrint2`, instalada/removida junto com a das imagens; quem
   já tinha o item das imagens ganha o do PDF ao abrir a versão nova). Pastas incluem os PDFs.
-- **Cada página vira uma foto na lista** (nome "arquivo.pdf · pág. N"), com todas as opções de foto. Leitura pelo leitor
+- **Cada página vira uma foto na lista** (nome "arquivo.pdf · pág. N"), com todas as opções de foto. No modo livre cada
+  página fica **numa folha só dela** (`ItemImagem.PaginaPdf`; fotos soltas continuam juntas), a não ser com a chave
+  "Juntar tudo na mesma folha" (grupo "Folhas" das opções, só no livre; no Ctrl+Z e no projeto: `ConfigLivre.Juntar`,
+  `LivreJuntar`). Motor: `MotorLivre.Empacotar(..., sozinha)`. Leitura pelo leitor
   de PDF do Windows (`Windows.Data.Pdf`, TFM `net8.0-windows10.0.19041.0`, Windows 10 1809+), em `PaginasPdf`:
   PNG a **400 DPI** (lado máximo 9000 px) em `%TEMP%\FotoPrint\pdf\{guid}`; pastas com mais de 1 dia são apagadas
   ao abrir (só a 1ª instância). Atenção: o Windows informa o tamanho da página em 1/96 pol.
 - **Tamanho real:** `ItemImagem.DpiDaMedida` = DPI da leitura, então no modo livre a página sai no tamanho do PDF
   (A4 = 21 × 29,7 cm), reduzida só o necessário para caber na área útil. Guardado no projeto (`FotoProjeto.DpiMedida`).
 - PDF com senha ou estragado: entra na lista de "não foram abertos" e vai para o erros.log.
+
+### Folhas contínuas e entre folhas, como no Canva (03/12/2026)
+- **Tira de folhas:** a prévia mostra todas as folhas uma embaixo da outra ("Folha N" em cima de cada uma; 14 mm entre
+  elas, crescem com o zoom). A rodinha rola; ◀ ▶ rolam até a folha; o "Página X de Y" segue a folha do MEIO da tela.
+  Uma folha é a **ativa** (contorno em destaque): é nela que se edita, cola e usa o menu. Clicar noutra folha a ativa
+  (`PreviewPagina.PaginaAtivada`); se a ativa sai da tela ao rolar, a do meio vira a ativa. As outras são desenhadas com
+  `DadosDaPagina` (peças, molduras e giros de cada folha). O pôster continua uma folha por vez.
+- **Arrastar para outra folha** (Editar a página ligado): levando a peça (ou a seleção) para cima de outra folha aparece
+  um fantasma "Soltar na folha N"; perto da borda de cima/baixo a tira rola sozinha. Soltar dispara `MoverParaFolha`:
+  - **Tamanho pronto (grade):** a foto entra na casa mais perto de onde foi solta; as outras andam uma casa (a lista é
+    refeita pela fila: `Fila.Compactar`, que junta peças seguidas da mesma foto e clona quando ela reaparece).
+  - **Modo livre:** todas as folhas viram **manuais** (`FixarTodasAsFolhas`): cada peça vira uma entrada com cópia 1 e
+    `ItemImagem.FolhaFixa/MolduraFixa/GiroFixo` (do jeito que estava na tela, com ajustes e giros). A peça levada fica
+    onde foi solta, ou no lugar livre mais perto (`EdicaoPagina.LugarLivre`). Folhas manuais vêm primeiro (renumeradas
+    sem buracos: uma folha que fica vazia some); fotos novas e cópias a mais são arrumadas pelo motor em folhas novas
+    DEPOIS delas. Em folha manual, mover/girar/redimensionar grava na própria peça (não em `_ajustes`) e a chave do
+    layout ignora as folhas manuais. Mudar a medida na lista ou girar ⟳ muda a moldura fixa. "⟲ Arrumar todas as folhas
+    sozinho" (menu Alinhar) volta ao automático. Tudo no Ctrl+Z (`FotoNaLista`) e no projeto (`FotoProjeto.Folha/Moldura/Giro`).
+  - Não vale com multiplicador acima de ×1 (avisa) nem no frente e verso.
+- **Ctrl+X / Ctrl+V:** recortar tira as peças e guarda a posição delas; colar põe na folha ativa: grade/livre automático =
+  logo depois da última peça dela; folha manual = no mesmo lugar de onde veio (ou no livre mais perto).
 
 ### Arrastar e soltar (adiantado da Fase 6)
 - Arrastar arquivos ou pastas do Explorer para qualquer parte da janela. Pastas: as imagens de dentro (sem subpastas), por nome.

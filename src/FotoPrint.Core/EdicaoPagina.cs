@@ -146,6 +146,30 @@ public static class EdicaoPagina
     public static bool SemSobreposicao(IEnumerable<Retangulo> moveis, IReadOnlyList<Retangulo> fixos) =>
         moveis.All(m => fixos.All(f => !Sobrepoe(m, f)));
 
+    /// <summary>
+    /// Lugar para uma peça nova na folha (colar, trazer de outra folha): o <paramref name="desejado"/> se estiver livre;
+    /// senão, o lugar livre mais perto dele (procura em passos de 2 mm). Null se não há espaço livre na área útil.
+    /// </summary>
+    public static Retangulo? LugarLivre(Retangulo desejado, Retangulo area, IReadOnlyList<Retangulo> ocupadas)
+    {
+        if (desejado.Largura > area.Largura + Medidas.Tolerancia || desejado.Altura > area.Altura + Medidas.Tolerancia) return null;
+        var inicio = Mover(desejado, 0, 0, area);
+        if (ocupadas.All(o => !Sobrepoe(inicio, o))) return inicio;
+        const double passo = 2;
+        Retangulo? melhor = null;
+        double melhorDist = double.MaxValue;
+        for (double y = area.Y; y + desejado.Altura <= area.Inferior + Medidas.Tolerancia; y += passo)
+            for (double x = area.X; x + desejado.Largura <= area.Direita + Medidas.Tolerancia; x += passo)
+            {
+                var r = desejado with { X = x, Y = y };
+                double d = (x - inicio.X) * (x - inicio.X) + (y - inicio.Y) * (y - inicio.Y);
+                if (d >= melhorDist || ocupadas.Any(o => Sobrepoe(r, o))) continue;
+                melhor = r;
+                melhorDist = d;
+            }
+        return melhor;
+    }
+
     /// <summary>Menor retângulo que contém todas as peças.</summary>
     public static Retangulo Envolvente(IReadOnlyList<Retangulo> rs)
     {
