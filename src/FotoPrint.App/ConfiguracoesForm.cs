@@ -3,14 +3,14 @@
 /// <summary>Configurações: integração com o Windows (menu do botão direito e "Enviar para").</summary>
 sealed class ConfiguracoesForm : Form
 {
-    private readonly Label _statusMenu, _statusEnviar, _statusProjeto;
-    private readonly Botao _btnMenu, _btnEnviar, _btnProjeto;
+    private readonly Label _statusMenu, _statusEnviar, _statusProjeto, _statusPadrao;
+    private readonly Botao _btnMenu, _btnEnviar, _btnProjeto, _btnPadrao, _btnTirarPadrao;
 
     public ConfiguracoesForm(FotoPrint.Core.ConfigApp config, Action salvar)
     {
         Text = "Configurações — FotoPrint";
         Font = Tema.Fonte(10);
-        Size = new Size(720, 780);
+        Size = new Size(720, 820);
         MinimumSize = new Size(600, 440);
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;
@@ -48,6 +48,14 @@ sealed class ConfiguracoesForm : Form
         raiz.Controls.Add(cardMenu);
         raiz.Controls.Add(cardEnviar);
         raiz.Controls.Add(cardProjeto);
+        (var cardPadrao, _statusPadrao, _btnPadrao) = Cartao(
+            "Programa padrão para fotos e PDF",
+            "Abrir fotos e PDFs com duplo clique direto no FotoPrint. O Windows não deixa o programa fazer isso sozinho: " +
+            "o botão abre a tela do Windows já no FotoPrint, e lá você escolhe o padrão de cada tipo (.jpg, .png, .pdf...).");
+        cardPadrao.Height = 160;
+        _btnTirarPadrao = new Botao { Text = "Tirar da lista", Width = 142, Height = 34, Location = new Point(480, 100), Estilo = EstiloBotao.Fantasma };
+        cardPadrao.Controls.Add(_btnTirarPadrao);
+        raiz.Controls.Add(cardPadrao);
         // Fotos que chegam pelo Windows quando a janela já tem um trabalho.
         var cardJanela = new Panel { Width = 640, Height = 122, Tag = "superficie", Margin = new Padding(0, 0, 0, 12) };
         (string? Valor, string Texto)[] opcoes = [(null, "Perguntar toda vez"), ("nova", "Abrir em janela nova"), ("juntar", "Juntar ao trabalho aberto")];
@@ -76,6 +84,22 @@ sealed class ConfiguracoesForm : Form
         _btnMenu.Click += (_, _) => Alternar(IntegracaoWindows.MenuInstalado, IntegracaoWindows.InstalarMenu, IntegracaoWindows.RemoverMenu);
         _btnEnviar.Click += (_, _) => Alternar(IntegracaoWindows.EnviarParaInstalado, IntegracaoWindows.InstalarEnviarPara, IntegracaoWindows.RemoverEnviarPara);
         _btnProjeto.Click += (_, _) => Alternar(IntegracaoWindows.ProjetoAssociado, IntegracaoWindows.AssociarProjeto, IntegracaoWindows.DesassociarProjeto);
+        _btnPadrao.Click += (_, _) =>
+        {
+            try
+            {
+                IntegracaoWindows.RegistrarProgramaPadrao();
+                IntegracaoWindows.AbrirAplicativosPadrao();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Não foi possível abrir a tela do Windows:\n\n" + ex.Message, "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            Atualizar();
+        };
+        _btnTirarPadrao.Click += (_, _) => Alternar(() => true, () => { }, IntegracaoWindows.RemoverProgramaPadrao);
+        // Volta da tela do Windows: mostra o que a pessoa escolheu lá.
+        Activated += (_, _) => Atualizar();
 
         Atualizar();
         Tema.Escalar(this);
@@ -111,6 +135,16 @@ sealed class ConfiguracoesForm : Form
         Mostrar(_statusMenu, _btnMenu, IntegracaoWindows.MenuInstalado());
         Mostrar(_statusEnviar, _btnEnviar, IntegracaoWindows.EnviarParaInstalado());
         Mostrar(_statusProjeto, _btnProjeto, IntegracaoWindows.ProjetoAssociado());
+
+        int total = IntegracaoWindows.ExtensoesPadrao.Length, noFotoPrint = IntegracaoWindows.ExtensoesNoFotoPrint();
+        bool registrado = IntegracaoWindows.ProgramaPadraoRegistrado();
+        _statusPadrao.Text = noFotoPrint == 0 ? "Não é o padrão"
+                           : noFotoPrint == total ? "✔ Padrão de todos" : $"✔ Padrão de {noFotoPrint} de {total} tipos";
+        _statusPadrao.Tag = noFotoPrint > 0 ? "ok" : "secundario";
+        _statusPadrao.ForeColor = noFotoPrint > 0 ? Tema.Atual.Ok : Tema.Atual.TextoSecundario;
+        _btnPadrao.Text = noFotoPrint > 0 ? "Mudar no Windows" : "Usar como padrão";
+        _btnPadrao.Estilo = EstiloBotao.Secundario;
+        _btnTirarPadrao.Visible = registrado;
     }
 
     private static void Mostrar(Label status, Botao botao, bool ativo)

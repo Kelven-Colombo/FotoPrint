@@ -1091,23 +1091,24 @@ sealed class MainForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         WindowState = FormWindowState.Maximized;
 
-        // Layout: cabeçalho fino, lateral esquerda (fotos), prévia grande no meio, lateral direita (tamanhos e opções),
-        // rodapé com impressora e Imprimir. Feito para caber bem em 1366 × 768 com a prévia o maior possível.
-        var raiz = _raiz = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 3, Margin = Padding.Empty };
+        // Layout: UMA faixa em cima (marca, Arquivo, modos da prévia, ações), lista de imagens à esquerda, prévia no meio
+        // (páginas e zoom flutuando nos cantos de baixo) e, à direita, tamanhos/opções com o cartão de impressão no pé.
+        // Sem rodapé: a folha fica o maior possível (também em 1366 × 768).
+        var raiz = _raiz = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 2, Margin = Padding.Empty };
         raiz.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, LarguraLista));
         raiz.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         raiz.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, LarguraLateral));
         raiz.RowStyles.Add(new RowStyle(SizeType.Absolute, AlturaCabecalho));
         raiz.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        raiz.RowStyles.Add(new RowStyle(SizeType.Absolute, AlturaRodape));
         var dicas = new ToolTip();
 
-        // ---------- Cabeçalho: marca, Arquivo, desfazer/refazer | presets, configurações, tema ----------
+        // ---------- Cabeçalho: marca, Arquivo, desfazer/refazer | modos da prévia | presets, configurações, tema ----------
         var cabecalho = _cabecalho = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new Padding(0, 0, 0, 1), Tag = "barra" };
         cabecalho.Paint += (_, e) => { using var pen = new Pen(Tema.Atual.BordaCartao); e.Graphics.DrawLine(pen, 0, cabecalho.Height - 1, cabecalho.Width, cabecalho.Height - 1); };
         var marca = new FlowLayoutPanel { Dock = DockStyle.Left, AutoSize = true, WrapContents = false, Padding = new Padding(20, 11, 0, 0) };
         marca.Controls.Add(new Label { Text = "FotoPrint", AutoSize = true, Font = Tema.Fonte(15, FontStyle.Bold), Margin = new Padding(0, 4, 0, 0) });
-        marca.Controls.Add(new Label { Text = "MC Serviços", AutoSize = true, Tag = "secundario", Font = Tema.Fonte(9), Margin = new Padding(6, 14, 26, 0) });
+        var rotuloEmpresa = new Label { Text = "MC Serviços", AutoSize = true, Tag = "secundario", Font = Tema.Fonte(9), Margin = new Padding(6, 14, 18, 0) };
+        marca.Controls.Add(rotuloEmpresa);
         var btnArquivo = new Botao { Text = "📁  Arquivo  ▾", Width = 120, Height = 40, Estilo = EstiloBotao.Fantasma, Margin = new Padding(0, 0, 8, 0) };
         var menuArquivo = MontarMenuArquivo();
         btnArquivo.Click += (_, _) => menuArquivo.Show(btnArquivo, 0, btnArquivo.Height + 2);
@@ -1123,7 +1124,8 @@ sealed class MainForm : Form
         _dicaTema = dicas;
         var btnConfig = new Botao { Text = "⚙  Configurações", Width = 146, Height = 40, Estilo = EstiloBotao.Fantasma, Margin = new Padding(0, 0, 2, 0) };
         var btnPresets = new Botao { Text = "☰  Gerenciar presets", Width = 168, Height = 40, Estilo = EstiloBotao.Fantasma, Margin = new Padding(0, 0, 2, 0) };
-        dicas.SetToolTip(btnPresets, "Criar, editar, exportar e importar tamanhos");
+        dicas.SetToolTip(btnPresets, "Gerenciar presets: criar, editar, exportar e importar tamanhos");
+        dicas.SetToolTip(btnConfig, "Configurações");
         btnConfig.Click += (_, _) =>
         {
             using var f = new ConfiguracoesForm(_config, SalvarConfig);
@@ -1132,14 +1134,75 @@ sealed class MainForm : Form
         var btnTelaCheia = new Botao { Text = "⛶", Width = 42, Height = 40, Estilo = EstiloBotao.Fantasma, Font = Tema.Fonte(12), Margin = Padding.Empty };
         dicas.SetToolTip(btnTelaCheia, "Tela cheia (F11)");
         btnTelaCheia.Click += (_, _) => AlternarTelaCheia();
-        acoes.Controls.AddRange([_btnTema, btnTelaCheia, btnConfig, btnPresets]);
+        // Com a lateral direita escondida, o Imprimir (que mora no pé dela) aparece aqui em cima.
+        _btnImprimirTopo = new Botao { Text = "🖨  Imprimir", Width = 130, Height = 40, Estilo = EstiloBotao.Primario, Margin = new Padding(8, 0, 0, 0), Visible = false };
+        dicas.SetToolTip(_btnImprimirTopo, "Imprimir (Ctrl+P): mostra um resumo antes");
+        acoes.Controls.AddRange([_btnImprimirTopo, _btnTema, btnTelaCheia, btnConfig, btnPresets]);
+
+        // Meio da faixa: « (lista) | Mover foto, Editar página, Alinhar... (ou Pôster inteiro | Folha a folha) | » (lateral)
+        var barra = _barraCentro = new Panel { Dock = DockStyle.Fill, Padding = new Padding(4, 11, 4, 11) };
+        var barraEdicao = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Padding = new Padding(6, 0, 0, 0) };
+        _swMoverFoto = new Interruptor { Text = "Mover foto", Margin = new Padding(0, 3, 12, 0) };
+        _swEditar = new Interruptor { Text = "Editar página", Margin = new Padding(0, 3, 10, 0) };
+        _btnAcaoEdicao = new Botao { Estilo = EstiloBotao.Fantasma, Width = 160, Height = 40, Visible = false };
+        dicas.SetToolTip(_swMoverFoto, "Ligado: arraste uma foto para escolher a parte que aparece dentro do quadro.");
+        dicas.SetToolTip(_swEditar,
+            "Ligado: clique numa peça para selecionar, arraste para mover, puxe os cantos para mudar o tamanho.\n" +
+            "Ctrl + clique ou arrastar no fundo: selecionar várias.  Ctrl+A: todas.\n" +
+            "Setas: ajuste fino (Shift = 0,5 cm).  Ctrl+Z / Ctrl+Y: desfazer / refazer.\n" +
+            "Ctrl+C / Ctrl+V: copiar / colar.  Ctrl+D: duplicar.  Delete: remover.  Botão direito: menu da foto.\n" +
+            "Duplo clique numa foto: recortar.");
+        _btnAlinhar = new Botao { Text = "Alinhar  ▾", Width = 100, Height = 40, Visible = false, Margin = new Padding(0, 0, 6, 0) };
+        dicas.SetToolTip(_btnAlinhar, "Alinhar ou distribuir as peças selecionadas, em relação à folha.");
+        _menuAlinhar = MontarMenuAlinhar();
+        _btnAlinhar.Click += (_, _) => _menuAlinhar.Show(_btnAlinhar, 0, _btnAlinhar.Height + 2);
+        // Só no modo pôster: ver o pôster inteiro ou folha por folha.
+        _segVisao = new Segmentado { Opcoes = ["Pôster inteiro", "Folha a folha"], Width = 236, Height = 40, Visible = false, Margin = Padding.Empty };
+        _segVisao.Escolheu += (_, _) => { _visaoGeral = _segVisao.Selecionado == 0; IrParaPagina(_paginaAtual); };
+        barraEdicao.Controls.AddRange([_swMoverFoto, _swEditar, _btnAlinhar, _btnAcaoEdicao, _segVisao]);
+        // « » : recolher/mostrar a lista de imagens e a lateral de tamanhos (prévia maior).
+        _btnLista = new Botao { Width = 36, Height = 40, Dock = DockStyle.Left, Estilo = EstiloBotao.Fantasma, Font = Tema.Fonte(16, FontStyle.Bold) };
+        _btnLateral = new Botao { Width = 36, Height = 40, Dock = DockStyle.Right, Estilo = EstiloBotao.Fantasma, Font = Tema.Fonte(16, FontStyle.Bold) };
+        _listaAberta = !_config.ListaRecolhida;
+        _lateralAberta = !_config.LateralRecolhida;
+        _btnLista.Click += (_, _) => { _listaAberta = !_listaAberta; _config.ListaRecolhida = !_listaAberta; AplicarLaterais(); SalvarConfig(); };
+        _btnLateral.Click += (_, _) => { _lateralAberta = !_lateralAberta; _config.LateralRecolhida = !_lateralAberta; AplicarLaterais(); SalvarConfig(); };
+        _dicasLaterais = dicas;
+        barra.Controls.Add(barraEdicao);
+        barra.Controls.Add(_btnLista);
+        barra.Controls.Add(_btnLateral);
+        cabecalho.Controls.Add(barra);
         cabecalho.Controls.Add(acoes);
         cabecalho.Controls.Add(marca);
+        barra.BringToFront(); // o meio ocupa o que sobra entre a marca e as ações
+
+        // Tela estreita (1366): "Gerenciar presets" e "Configurações" viram só ícone, sem o "MC Serviços".
+        bool? compacto = null;
+        void ConferirCabecalho()
+        {
+            if (!_escalada) return;
+            // Quanto a faixa precisa com os textos inteiros (no pior caso do meio: Editar página com Alinhar e o botão de ação).
+            int marcaInteira = marca.PreferredSize.Width + (rotuloEmpresa.Visible ? 0 : rotuloEmpresa.PreferredSize.Width + rotuloEmpresa.Margin.Horizontal);
+            int acoesInteiras = acoes.Controls.Cast<Control>().Where(x => x.Visible && x != btnPresets && x != btnConfig).Sum(x => x.Width + x.Margin.Horizontal)
+                                + Med(168 + 146 + 4) + acoes.Padding.Horizontal;
+            int meio = _swMoverFoto.Width + _swMoverFoto.Margin.Horizontal + _swEditar.Width + _swEditar.Margin.Horizontal
+                       + Med(106 + 166 + 36 + 36 + 6 + 8 + 16);
+            bool c = cabecalho.Width < marcaInteira + acoesInteiras + meio;
+            if (c == compacto || !_escalada) return;
+            compacto = c;
+            rotuloEmpresa.Visible = !c;
+            btnPresets.Text = c ? "☰" : "☰  Gerenciar presets";
+            btnPresets.Width = Med(c ? 42 : 168);
+            btnConfig.Text = c ? "⚙" : "⚙  Configurações";
+            btnConfig.Width = Med(c ? 42 : 146);
+        }
+        cabecalho.Resize += (_, _) => ConferirCabecalho();
+        _btnImprimirTopo.VisibleChanged += (_, _) => ConferirCabecalho();
 
         // ---------- Esquerda: imagens ----------
         var esquerda = _painelEsquerdo = new Panel { Dock = DockStyle.Fill, Margin = new Padding(16, 12, 6, 0) };
         var btnAdicionar = new Botao { Text = "+  Adicionar imagens", Dock = DockStyle.Top, Height = 48, Font = Tema.Fonte(10.5f, FontStyle.Bold) };
-        dicas.SetToolTip(btnAdicionar, "Ou arraste fotos e pastas para a janela.");
+        dicas.SetToolTip(btnAdicionar, "Fotos ou PDF. Também dá para arrastar fotos, PDFs e pastas para a janela.");
         _resumoLista = new Label { Dock = DockStyle.Bottom, Height = 46, TextAlign = ContentAlignment.MiddleLeft, Tag = "secundario" };
         _listaImagens = new FlowLayoutPanel
         {
@@ -1165,70 +1228,20 @@ sealed class MainForm : Form
         tituloImagens.Height = 34;
         esquerda.Controls.Add(tituloImagens);
 
-        // ---------- Centro: barra (modos à esquerda, páginas à direita) + prévia com o zoom flutuando ----------
-        var centro = _centro = new Panel { Dock = DockStyle.Fill, Margin = new Padding(6, 12, 6, 0) };
+        // ---------- Centro: só a prévia; páginas (canto esquerdo) e zoom (canto direito) flutuam embaixo ----------
+        var centro = _centro = new Panel { Dock = DockStyle.Fill, Margin = new Padding(6, 10, 6, 10) };
         _preview = new PreviewPagina { Dock = DockStyle.Fill };
 
-        var barra = _barraCentro = new Panel { Dock = DockStyle.Top, Height = 52 };
-        var barraEdicao = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Padding = new Padding(6, 1, 0, 0) };
-        _swMoverFoto = new Interruptor { Text = "Mover foto", Margin = new Padding(0, 3, 12, 0) };
-        _swEditar = new Interruptor { Text = "Editar página", Margin = new Padding(0, 3, 10, 0) };
-        _btnAcaoEdicao = new Botao { Estilo = EstiloBotao.Fantasma, Width = 160, Height = 40, Visible = false };
-        dicas.SetToolTip(_swMoverFoto, "Ligado: arraste uma foto para escolher a parte que aparece dentro do quadro.");
-        dicas.SetToolTip(_swEditar,
-            "Ligado: clique numa peça para selecionar, arraste para mover, puxe os cantos para mudar o tamanho.\n" +
-            "Ctrl + clique ou arrastar no fundo: selecionar várias.  Ctrl+A: todas.\n" +
-            "Setas: ajuste fino (Shift = 0,5 cm).  Ctrl+Z / Ctrl+Y: desfazer / refazer.\n" +
-            "Ctrl+C / Ctrl+V: copiar / colar.  Ctrl+D: duplicar.  Delete: remover.  Botão direito: menu da foto.");
-        _btnAlinhar = new Botao { Text = "Alinhar  ▾", Width = 100, Height = 40, Visible = false, Margin = new Padding(0, 0, 6, 0) };
-        dicas.SetToolTip(_btnAlinhar, "Alinhar ou distribuir as peças selecionadas, em relação à folha.");
-        _menuAlinhar = MontarMenuAlinhar();
-        _btnAlinhar.Click += (_, _) => _menuAlinhar.Show(_btnAlinhar, 0, _btnAlinhar.Height + 2);
-        // Só no modo pôster: ver o pôster inteiro ou folha por folha.
-        _segVisao = new Segmentado { Opcoes = ["Pôster inteiro", "Folha a folha"], Width = 236, Height = 40, Visible = false, Margin = Padding.Empty };
-        _segVisao.Escolheu += (_, _) => { _visaoGeral = _segVisao.Selecionado == 0; IrParaPagina(_paginaAtual); };
-        barraEdicao.Controls.AddRange([_swMoverFoto, _swEditar, _btnAlinhar, _btnAcaoEdicao, _segVisao]);
-
-        var paginas = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, WrapContents = false, Padding = new Padding(0, 1, 4, 0) };
-        _btnAnterior = new Botao { Text = "◀", Width = 40, Height = 40, Margin = Padding.Empty };
-        _btnProxima = new Botao { Text = "▶", Width = 40, Height = 40, Margin = Padding.Empty };
-        _rotuloPagina = new Label { Width = 176, Height = 40, TextAlign = ContentAlignment.MiddleCenter, Font = Tema.Fonte(10), Margin = Padding.Empty, AutoEllipsis = true };
-        dicas.SetToolTip(_btnAnterior, "Folha anterior");
-        dicas.SetToolTip(_btnProxima, "Próxima folha");
+        var barraPaginas = _barraPaginas = new BarraFlutuante();
+        _btnAnterior = new Botao { Text = "◀", Width = 36, Height = 36, Estilo = EstiloBotao.Fantasma, Margin = Padding.Empty };
+        _btnProxima = new Botao { Text = "▶", Width = 36, Height = 36, Estilo = EstiloBotao.Fantasma, Margin = Padding.Empty };
+        _rotuloPagina = new Label { AutoSize = true, MinimumSize = new Size(96, 36), TextAlign = ContentAlignment.MiddleCenter, Font = Tema.Fonte(10), Margin = Padding.Empty, Padding = new Padding(4, 0, 4, 0) };
+        dicas.SetToolTip(_btnAnterior, "Folha anterior (rodinha do mouse)");
+        dicas.SetToolTip(_btnProxima, "Próxima folha (rodinha do mouse)");
         _btnAnterior.Click += (_, _) => IrParaPagina(_paginaAtual - 1);
         _btnProxima.Click += (_, _) => IrParaPagina(_paginaAtual + 1);
-        paginas.Controls.AddRange([_btnAnterior, _rotuloPagina, _btnProxima]);
-        // « » nas pontas: recolher/mostrar a lista de imagens e a lateral de tamanhos (prévia maior).
-        _btnLista = new Botao { Width = 36, Height = 40, Dock = DockStyle.Left, Estilo = EstiloBotao.Fantasma, Font = Tema.Fonte(16, FontStyle.Bold) };
-        _btnLateral = new Botao { Width = 36, Height = 40, Dock = DockStyle.Right, Estilo = EstiloBotao.Fantasma, Font = Tema.Fonte(16, FontStyle.Bold) };
-        _listaAberta = !_config.ListaRecolhida;
-        _lateralAberta = !_config.LateralRecolhida;
-        _btnLista.Click += (_, _) => { _listaAberta = !_listaAberta; _config.ListaRecolhida = !_listaAberta; AplicarLaterais(); SalvarConfig(); };
-        _btnLateral.Click += (_, _) => { _lateralAberta = !_lateralAberta; _config.LateralRecolhida = !_lateralAberta; AplicarLaterais(); SalvarConfig(); };
-        _dicasLaterais = dicas;
-        barra.Padding = new Padding(0, 0, 0, 10);
-        barra.Controls.Add(barraEdicao);
-        barra.Controls.Add(paginas);
-        barra.Controls.Add(_btnLista);
-        barra.Controls.Add(_btnLateral);
-        // Prévia estreita: "1 / 3" no lugar de "Página 1 de 3", para não cobrir as chaves e os botões.
-        void ConferirEspaco()
-        {
-            int usado = barraEdicao.Padding.Left + barraEdicao.Controls.Cast<Control>().Where(x => x.Visible).Sum(x => x.Width + x.Margin.Horizontal);
-            bool curto = usado + Med(176) + _btnAnterior.Width * 2 + paginas.Padding.Horizontal + _btnLista.Width * 2 > barra.Width;
-            if (curto == _paginaCurta || !_escalada || !IsHandleCreated) return;
-            _paginaCurta = curto;
-            // Depois do layout em andamento, senão o grupo de páginas fica com a largura antiga.
-            BeginInvoke(() =>
-            {
-                _rotuloPagina.Width = Med(_paginaCurta ? 60 : 176);
-                AtualizarRotuloPagina();
-                paginas.PerformLayout();
-                barra.PerformLayout();
-            });
-        }
-        barra.Resize += (_, _) => ConferirEspaco();
-        barraEdicao.Layout += (_, _) => ConferirEspaco();
+        barraPaginas.Controls.AddRange([_btnAnterior, _rotuloPagina, _btnProxima]);
+        _preview.Controls.Add(barraPaginas);
 
         // Zoom: barrinha flutuando no canto da prévia (não gasta altura da tela).
         var barraZoom = _barraZoom = new BarraFlutuante();
@@ -1244,16 +1257,30 @@ sealed class MainForm : Form
         btnAjustar.Click += (_, _) => _preview.DefinirZoom(1f);
         barraZoom.Controls.AddRange([btnMenos, _rotuloZoom, btnMais, btnAjustar]);
         _preview.Controls.Add(barraZoom);
-        void PosicionarZoom() => barraZoom.Location = new Point(_preview.Width - barraZoom.Width - Tema.E(14), _preview.Height - barraZoom.Height - Tema.E(14));
-        _preview.Resize += (_, _) => PosicionarZoom();
-        barraZoom.SizeChanged += (_, _) => PosicionarZoom();
-        barraZoom.Anchor = AnchorStyles.Right | AnchorStyles.Bottom;
+        void PosicionarFlutuantes()
+        {
+            int folga = Tema.E(14);
+            // Prévia estreita: "1 / 3" no lugar de "Página 1 de 3" e o zoom sem o "100%", para as duas caberem.
+            bool curta = _preview.Width < Tema.E(230 + 230) + 3 * folga;
+            if (curta != _paginaCurta && _escalada)
+            {
+                _paginaCurta = curta;
+                _rotuloZoom.Visible = !curta;
+                BeginInvoke(() => { if (_modoPoster) IrParaPagina(_paginaAtual); else AtualizarRotuloPagina(); });
+            }
+            barraZoom.Location = new Point(_preview.Width - barraZoom.Width - folga, _preview.Height - barraZoom.Height - folga);
+            barraPaginas.Location = new Point(folga, _preview.Height - barraPaginas.Height - folga);
+            // A folha desvia das duas barrinhas (quando chegaria nos cantos de baixo).
+            _preview.LarguraFlutuantes = Math.Max(barraZoom.Width, barraPaginas.Width) + folga;
+        }
+        _preview.Resize += (_, _) => PosicionarFlutuantes();
+        barraZoom.SizeChanged += (_, _) => PosicionarFlutuantes();
+        barraPaginas.SizeChanged += (_, _) => PosicionarFlutuantes();
 
         centro.Controls.Add(_preview);
-        centro.Controls.Add(barra);
 
-        // ---------- Direita: Fotos | Pôster ----------
-        var direita = _painelDireito = new Panel { Dock = DockStyle.Fill, Margin = new Padding(6, 12, 10, 0) };
+        // ---------- Direita: Fotos | Frente/verso | Pôster, e o cartão de impressão fixo no pé ----------
+        var direita = _painelDireito = new Panel { Dock = DockStyle.Fill, Margin = new Padding(6, 12, 10, 10) };
         _segModo = new Segmentado { Opcoes = ["📷 Fotos", "Frente/verso", "🖼 Pôster"], Dock = DockStyle.Top, Height = 46 };
         _segModo.Escolheu += (_, _) => AlternarModo(_segModo.Selecionado);
         var espaco = new Panel { Dock = DockStyle.Top, Height = 12 };
@@ -1261,42 +1288,65 @@ sealed class MainForm : Form
         _conteudoFotos = MontarPainelFotos();
         _conteudoPoster = MontarPainelPoster();
         _conteudoPoster.Visible = false;
+
+        // Cartão de impressão: impressora, preferências, multiplicar, papel e Imprimir (antes era o rodapé).
+        var cartaoImprimir = new TableLayoutPanel
+        {
+            Dock = DockStyle.Bottom, ColumnCount = 1, RowCount = 4, Height = 196,
+            Padding = new Padding(12, 12, 12, 12), Margin = Padding.Empty, Tag = "superficie",
+        };
+        cartaoImprimir.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        foreach (var h in new[] { 44, 50, 28, 50 }) cartaoImprimir.RowStyles.Add(new RowStyle(SizeType.Absolute, h));
+        _cmbImpressora = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 4) };
+        dicas.SetToolTip(_cmbImpressora, "Impressora");
+        _btnPreferencias = new Botao { Text = "⚙  Preferências", Width = 136, Height = 40, Margin = new Padding(0, 0, 4, 0) };
+        dicas.SetToolTip(_btnPreferencias, "Preferências da impressora (qualidade, tipo de papel, sem margens...)");
+        _btnDriverPadrao = new Botao { Text = "↺", Width = 40, Height = 40, Estilo = EstiloBotao.Fantasma, Margin = Padding.Empty, Font = Tema.Fonte(12) };
+        dicas.SetToolTip(_btnDriverPadrao, "Voltar às configurações padrão da impressora");
+        _rotuloPapel = new Label { Dock = DockStyle.Fill, Tag = "secundario", TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(2, 0, 0, 0), AutoEllipsis = true };
+        _multiplicador = new NumericUpDown { Minimum = 1, Maximum = 99, Value = 1, Width = 60, Margin = new Padding(0, 6, 0, 0) };
+        dicas.SetToolTip(_multiplicador, "Multiplica a lista inteira (ex.: ×2 = tudo em dobro).");
+        var rotuloMult = Rotulo("Multiplicar ×");
+        rotuloMult.Margin = new Padding(0, 12, 6, 0);
+        var linhaDriver = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 2) };
+        var driver = new FlowLayoutPanel { Dock = DockStyle.Left, AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+        driver.Controls.AddRange([_btnPreferencias, _btnDriverPadrao]);
+        var mult = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+        mult.Controls.AddRange([rotuloMult, _multiplicador]);
+        linhaDriver.Controls.Add(driver);
+        linhaDriver.Controls.Add(mult);
+        _btnImprimir = new Botao { Text = "🖨  Imprimir", Dock = DockStyle.Fill, Estilo = EstiloBotao.Primario, Font = Tema.Fonte(12.5f, FontStyle.Bold), Margin = new Padding(0, 2, 0, 0) };
+        dicas.SetToolTip(_btnImprimir, "Imprimir (Ctrl+P): mostra um resumo antes");
+        _btnImprimir.EnabledChanged += (_, _) => _btnImprimirTopo.Enabled = _btnImprimir.Enabled;
+        cartaoImprimir.Controls.Add(_cmbImpressora, 0, 0);
+        cartaoImprimir.Controls.Add(linhaDriver, 0, 1);
+        cartaoImprimir.Controls.Add(_rotuloPapel, 0, 2);
+        cartaoImprimir.Controls.Add(_btnImprimir, 0, 3);
+        var espacoImprimir = new Panel { Dock = DockStyle.Bottom, Height = 10 };
+        // Tela baixa (768): a linha do papel sai do cartão para sobrar espaço às opções (o papel aparece na confirmação).
+        bool? papelVisivel = null;
+        direita.Resize += (_, _) =>
+        {
+            bool v = direita.Height >= Tema.E(700);
+            if (v == papelVisivel || !_escalada) return;
+            papelVisivel = v;
+            _rotuloPapel.Visible = v;
+            cartaoImprimir.RowStyles[2].Height = v ? Tema.E(28) : 0;
+            cartaoImprimir.Height = Tema.E(v ? 196 : 168);
+        };
+
         direita.Controls.Add(_conteudoFotos);
         direita.Controls.Add(_conteudoPoster);
         direita.Controls.Add(espaco);
         direita.Controls.Add(_segModo);
-
-        // ---------- Rodapé: impressora, papel, multiplicar | Imprimir ----------
-        var rodape = _rodape = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0, 12, 0, 0), Padding = new Padding(0, 1, 0, 0), Tag = "barra" };
-        rodape.Paint += (_, e) => { using var pen = new Pen(Tema.Atual.BordaCartao); e.Graphics.DrawLine(pen, 0, 0, rodape.Width, 0); };
-        var opcoesRodape = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Padding = new Padding(20, 10, 0, 0) };
-        _cmbImpressora = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 250, Margin = new Padding(0, 4, 8, 0) };
-        _btnPreferencias = new Botao { Text = "⚙  Preferências", Width = 140, Height = 42, Margin = new Padding(0, 0, 4, 0) };
-        dicas.SetToolTip(_btnPreferencias, "Preferências da impressora (qualidade, tipo de papel, sem margens...)");
-        _btnDriverPadrao = new Botao { Text = "↺", Width = 42, Height = 42, Estilo = EstiloBotao.Fantasma, Margin = new Padding(0, 0, 14, 0), Font = Tema.Fonte(12) };
-        dicas.SetToolTip(_btnDriverPadrao, "Voltar às configurações padrão da impressora");
-        _rotuloPapel = new Label { AutoSize = true, Tag = "secundario", Margin = new Padding(0, 11, 20, 0) };
-        _multiplicador = new NumericUpDown { Minimum = 1, Maximum = 99, Value = 1, Width = 68, Margin = new Padding(0, 3, 0, 0) };
-        dicas.SetToolTip(_multiplicador, "Multiplica a lista inteira (ex.: ×2 = tudo em dobro).");
-        var rotuloImpressora = Rotulo("Impressora");
-        rotuloImpressora.Margin = new Padding(0, 11, 8, 0);
-        var rotuloMult = Rotulo("Multiplicar ×");
-        rotuloMult.Margin = new Padding(0, 11, 6, 0);
-        opcoesRodape.Controls.AddRange([rotuloImpressora, _cmbImpressora, _btnPreferencias, _btnDriverPadrao, _rotuloPapel, rotuloMult, _multiplicador]);
-        var areaBotao = new Panel { Dock = DockStyle.Right, Width = 226, Padding = new Padding(0, 8, 16, 8) };
-        _btnImprimir = new Botao { Text = "🖨  Imprimir", Dock = DockStyle.Fill, Estilo = EstiloBotao.Primario, Font = Tema.Fonte(12.5f, FontStyle.Bold) };
-        dicas.SetToolTip(_btnImprimir, "Imprimir (Ctrl+P): mostra um resumo antes");
-        areaBotao.Controls.Add(_btnImprimir);
-        rodape.Controls.Add(opcoesRodape);
-        rodape.Controls.Add(areaBotao);
+        direita.Controls.Add(espacoImprimir);
+        direita.Controls.Add(cartaoImprimir);
 
         raiz.Controls.Add(cabecalho, 0, 0);
         raiz.SetColumnSpan(cabecalho, 3);
         raiz.Controls.Add(esquerda, 0, 1);
         raiz.Controls.Add(centro, 1, 1);
         raiz.Controls.Add(direita, 2, 1);
-        raiz.Controls.Add(rodape, 0, 2);
-        raiz.SetColumnSpan(rodape, 3);
         Controls.Add(raiz);
         AplicarLaterais();
 
@@ -1308,6 +1358,7 @@ sealed class MainForm : Form
         btnPresets.Click += (_, _) => AbrirEditor();
         _btnTema.Click += (_, _) => AlternarTema();
         _btnImprimir.Click += (_, _) => Imprimir();
+        _btnImprimirTopo.Click += (_, _) => Imprimir();
         _btnPreferencias.Click += (_, _) => AbrirPreferenciasDriver(this);
         _btnDriverPadrao.Click += (_, _) => RestaurarDriverPadrao();
         _cmbImpressora.SelectedIndexChanged += (_, _) =>
@@ -1727,7 +1778,7 @@ sealed class MainForm : Form
     private Panel _painelEsquerdo = null!, _painelDireito = null!;
     private Botao _btnLista = null!, _btnLateral = null!;
     private ToolTip _dicasLaterais = null!;
-    private const int LarguraLista = 304, LarguraLateral = 384, AlturaCabecalho = 62, AlturaRodape = 76;
+    private const int LarguraLista = 304, LarguraLateral = 384, AlturaCabecalho = 62;
     private bool _escalada;
     private bool _paginaCurta;
     /// <summary>Antes de a janela ir para a escala da tela, as medidas ainda são as de 100%.</summary>
@@ -1747,6 +1798,7 @@ sealed class MainForm : Form
         _raiz.ResumeLayout();
         _btnLista.Text = lista ? "«" : "»";
         _btnLateral.Text = lateral ? "»" : "«";
+        _btnImprimirTopo.Visible = !lateral && !_telaCheia; // o Imprimir da lateral sumiu junto: aparece em cima
         _dicasLaterais.SetToolTip(_btnLista, lista ? "Esconder a lista de imagens (prévia maior)" : "Mostrar a lista de imagens");
         _dicasLaterais.SetToolTip(_btnLateral, lateral ? "Esconder tamanhos e opções (prévia maior)" : "Mostrar tamanhos e opções");
     }
@@ -1754,8 +1806,9 @@ sealed class MainForm : Form
     private bool _telaCheia;
     private FormWindowState _estadoAntesTelaCheia;
     private Rectangle _limitesAntesTelaCheia;
-    private Panel _cabecalho = null!, _rodape = null!, _centro = null!, _barraCentro = null!;
-    private Control _barraZoom = null!;
+    private Panel _cabecalho = null!, _centro = null!, _barraCentro = null!;
+    private Control _barraZoom = null!, _barraPaginas = null!;
+    private Botao _btnImprimirTopo = null!;
     private Label? _avisoTelaCheia;
     private System.Windows.Forms.Timer? _timerAviso;
 
@@ -1789,9 +1842,8 @@ sealed class MainForm : Form
         }
         bool menus = !_telaCheia;
         _raiz.RowStyles[0].Height = menus ? Med(AlturaCabecalho) : 0;
-        _raiz.RowStyles[2].Height = menus ? Med(AlturaRodape) : 0;
-        _cabecalho.Visible = _rodape.Visible = _barraCentro.Visible = _barraZoom.Visible = menus;
-        _centro.Margin = menus ? Tema.E(new Padding(6, 12, 6, 0)) : Padding.Empty;
+        _cabecalho.Visible = _barraZoom.Visible = _barraPaginas.Visible = menus;
+        _centro.Margin = menus ? Tema.E(new Padding(6, 10, 6, 10)) : Padding.Empty;
         if (menus) AplicarLaterais();
         else
         {
@@ -2897,7 +2949,7 @@ sealed class MainForm : Form
                 var (item, plano, folha) = _folhasPoster[_paginaAtual];
                 _preview.Poster = new VisaoPoster(plano, folha, item, _visaoGeral, _swEmendas.Checked);
                 _preview.MensagemVazia = null;
-                _rotuloPagina.Text = $"Folha {_paginaAtual + 1} de {totalFolhas}  ·  {folha.Nome}";
+                _rotuloPagina.Text = _paginaCurta ? $"{_paginaAtual + 1} / {totalFolhas} · {folha.Nome}" : $"Folha {_paginaAtual + 1} de {totalFolhas}  ·  {folha.Nome}";
             }
             else
             {
@@ -2930,9 +2982,13 @@ sealed class MainForm : Form
     {
         if (_modoPoster) return; // o pôster escreve o dele
         int total = Math.Max(1, _paginas.Count);
-        _rotuloPagina.Text = _frenteVerso && _paginas.Count > 0
-            ? $"Folha {_paginaAtual / 2 + 1} de {total / 2}  ·  {(_paginaAtual % 2 == 0 ? "FRENTE" : "VERSO")}"
-            : _paginaCurta ? $"{_paginaAtual + 1} / {total}" : $"Página {_paginaAtual + 1} de {total}";
+        _rotuloPagina.Text = (_frenteVerso && _paginas.Count > 0, _paginaCurta) switch
+        {
+            (true, false) => $"Folha {_paginaAtual / 2 + 1} de {total / 2}  ·  {(_paginaAtual % 2 == 0 ? "FRENTE" : "VERSO")}",
+            (true, true) => $"{_paginaAtual / 2 + 1} / {total / 2} · {(_paginaAtual % 2 == 0 ? "Frente" : "Verso")}",
+            (false, false) => $"Página {_paginaAtual + 1} de {total}",
+            (false, true) => $"{_paginaAtual + 1} / {total}",
+        };
     }
 
     private void AtualizarResumo()

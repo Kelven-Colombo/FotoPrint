@@ -107,6 +107,124 @@ static class IntegracaoWindows
     [DllImport("shell32.dll")]
     private static extern void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);
 
+    // ---------------- Programa padrão para fotos e PDF ----------------
+    // O Windows não deixa um programa se pôr como padrão sozinho: o FotoPrint se registra como "programa capaz"
+    // (aparece em "Abrir com" e em Configurações → Aplicativos padrão) e abre aquela tela já nele, onde a pessoa escolhe.
+
+    private const string NomeRegistrado = "FotoPrint2";
+    private const string ChaveCapacidades = @"Software\FotoPrint2\Capabilities";
+    private const string ChaveRegistrados = @"Software\RegisteredApplications";
+    private const string TipoImagem = "FotoPrint2.Imagem", TipoPdf = "FotoPrint2.Pdf";
+
+    /// <summary>Extensões que o FotoPrint pode abrir como programa padrão.</summary>
+    public static readonly string[] ExtensoesPadrao = [".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".pdf"];
+
+    private static string TipoDa(string ext) => ext == ".pdf" ? TipoPdf : TipoImagem;
+
+    public static bool ProgramaPadraoRegistrado()
+    {
+        using var k = Registry.CurrentUser.OpenSubKey(ChaveRegistrados);
+        return k?.GetValue(NomeRegistrado) != null;
+    }
+
+    /// <summary>Quantas das extensões já abrem no FotoPrint (escolha da pessoa no Windows).</summary>
+    public static int ExtensoesNoFotoPrint() => ExtensoesPadrao.Count(ext =>
+    {
+        using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\" + ext + @"\UserChoice");
+        var tipo = k?.GetValue("ProgId") as string;
+        return tipo != null && (tipo.Equals(TipoDa(ext), StringComparison.OrdinalIgnoreCase)
+                                || tipo.Contains("FotoPrint", StringComparison.OrdinalIgnoreCase));
+    });
+
+    public static void RegistrarProgramaPadrao()
+    {
+        RegistrarTipo(TipoImagem, "Imagem (FotoPrint)");
+        RegistrarTipo(TipoPdf, "PDF (FotoPrint)");
+        using (var cap = Registry.CurrentUser.CreateSubKey(ChaveCapacidades))
+        {
+            cap.SetValue("ApplicationName", "FotoPrint");
+            cap.SetValue("ApplicationDescription", "Imprimir fotos e PDFs em tamanhos prontos, pôster e frente e verso.");
+            cap.SetValue("ApplicationIcon", $"\"{CaminhoExe}\",0");
+            using var assoc = cap.CreateSubKey("FileAssociations");
+            foreach (var ext in ExtensoesPadrao) assoc.SetValue(ext, TipoDa(ext));
+        }
+        using (var reg = Registry.CurrentUser.CreateSubKey(ChaveRegistrados))
+            reg.SetValue(NomeRegistrado, ChaveCapacidades);
+        // Também na lista "Abrir com" de cada tipo.
+        foreach (var ext in ExtensoesPadrao)
+        {
+            using var k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\" + ext + @"\OpenWithProgids");
+            k.SetValue(TipoDa(ext), Array.Empty<byte>(), RegistryValueKind.None);
+        }
+        AvisarExplorer();
+    }
+
+    private static void RegistrarTipo(string tipo, string descricao)
+    {
+        using var k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\" + tipo);
+        k.SetValue("", descricao);
+        k.SetValue("FriendlyTypeName", descricao);
+        using (var icone = k.CreateSubKey("DefaultIcon")) icone.SetValue("", $"\"{CaminhoExe}\",0");
+        using var abrir = k.CreateSubKey(@"shell\open");
+        abrir.SetValue("", "Abrir no FotoPrint");
+        // Várias fotos abertas juntas (Enter com várias selecionadas) chegam todas, mesmo mais de 15.
+        abrir.SetValue("MultiSelectModel", "Player");
+        using var comando = abrir.CreateSubKey("command");
+        comando.SetValue("", $"\"{CaminhoExe}\" \"%1\"");
+    }
+
+    public static void RemoverProgramaPadrao()
+    {
+        using (var reg = Registry.CurrentUser.OpenSubKey(ChaveRegistrados, writable: true))
+            reg?.DeleteValue(NomeRegistrado, throwOnMissingValue: false);
+        Registry.CurrentUser.DeleteSubKeyTree(@"Software\FotoPrint2", throwOnMissingSubKey: false);
+        foreach (var ext in ExtensoesPadrao)
+        {
+            var chave = @"Software\Classes\" + ext + @"\OpenWithProgids";
+            bool vazia;
+            using (var k = Registry.CurrentUser.OpenSubKey(chave, writable: true))
+            {
+                if (k == null) continue;
+                k.DeleteValue(TipoDa(ext), throwOnMissingValue: false);
+                vazia = k.ValueCount == 0 && k.SubKeyCount == 0;
+            }
+            // Só o FotoPrint estava ali: não deixa a chave vazia para trás (nem a da extensão, se ficou vazia).
+            if (vazia)
+            {
+                Registry.CurrentUser.DeleteSubKey(chave, throwOnMissingSubKey: false);
+                using var e = Registry.CurrentUser.OpenSubKey(@"Software\Classes\" + ext);
+                if (e != null && e.ValueCount == 0 && e.SubKeyCount == 0)
+                {
+                    e.Dispose();
+                    Registry.CurrentUser.DeleteSubKey(@"Software\Classes\" + ext, throwOnMissingSubKey: false);
+                }
+            }
+        }
+        Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\" + TipoImagem, throwOnMissingSubKey: false);
+        Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\" + TipoPdf, throwOnMissingSubKey: false);
+        AvisarExplorer();
+    }
+
+    /// <summary>Abre Configurações → Aplicativos padrão já na página do FotoPrint.</summary>
+    public static void AbrirAplicativosPadrao()
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                "ms-settings:defaultapps?registeredAppUser=" + NomeRegistrado) { UseShellExecute = true });
+        }
+        catch
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:defaultapps") { UseShellExecute = true });
+        }
+    }
+
+    private static string? ComandoDoTipoImagem()
+    {
+        using var k = Registry.CurrentUser.OpenSubKey(@"Software\Classes\" + TipoImagem + @"\shell\open\command");
+        return k?.GetValue("") as string;
+    }
+
     // ---------------- Enviar para ----------------
 
     public static bool EnviarParaInstalado() => File.Exists(AtalhoEnviarPara);
@@ -261,6 +379,8 @@ static class IntegracaoWindows
                 InstalarEnviarPara();
             if (ProjetoAssociado() && !string.Equals(ComandoDoProjeto(), esperado, StringComparison.OrdinalIgnoreCase))
                 AssociarProjeto();
+            if (ProgramaPadraoRegistrado() && !string.Equals(ComandoDoTipoImagem(), esperado, StringComparison.OrdinalIgnoreCase))
+                RegistrarProgramaPadrao();
         }
         catch { /* não impede o programa de abrir */ }
     }

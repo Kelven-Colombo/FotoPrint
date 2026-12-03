@@ -31,6 +31,8 @@
 >   `LivreTravada`). O botão "Altura pela proporção da foto" saiu (o cadeado faz isso).
 > - **Opções da impressão agrupadas:** "Foto no quadro", "Linhas de corte", "Espaços", cada opção numa linha com o
 >   nome à esquerda e a chave (e o valor em cm) à direita (`LinhaOpcao`, `GrupoOpcoes`); clicar no nome liga/desliga.
+> - **03/12/2026 (2):** uma faixa só em cima e sem rodapé (folha maior; impressão num cartão embaixo da lateral direita)
+>   e "Usar como programa padrão para fotos e PDF" em Configurações. Ver "Interface" e "Integração com o Windows".
 > - **03/12/2026:** recortar foto como no Word (duplo clique), abrir PDF (cada página vira foto, tamanho real) e
 >   contorno em volta das fotos desligado por padrão. Ver as seções "Recortar foto" e "PDF".
 > - **Padrão visual, etapa 1 (01/12/2026, skill `visual-padrao`):** cores do padrão nos dois temas, botões, campos, chaves e cards.
@@ -146,7 +148,7 @@ Recalcula ao trocar de tamanho e ao ligar/desligar "Cortar".
 - **Confirmar impressão** (`ConfirmarImpressaoForm`): resumo (impressora, tamanho, papel, folhas, peças, opções) + avisos
   (margem desligada, resolução baixa, folhas ajustadas à mão, última folha incompleta) + botão "Preferências da impressora"
   (o resumo é recalculado depois). Enter = Imprimir, Esc = Cancelar.
-  **Ctrl+P** abre (01/12/2026). A **impressora pode ser trocada ali** (lista suspensa; é a mesma escolha do rodapé e continua
+  **Ctrl+P** abre (01/12/2026). A **impressora pode ser trocada ali** (lista suspensa; é a mesma escolha do cartão de impressão e continua
   valendo se cancelar). Se a margem da outra impressora mudar a grade, os ajustes à mão somem com aviso e voltam ao escolher
   de novo uma com a mesma grade (`MainForm.ConfirmarImpressao`); se não couber, o Imprimir fica apagado.
 - **Zoom na prévia** (convenção do Canva): **Ctrl + rodinha** = zoom no cursor (até 8×); rodinha = rolar
@@ -324,23 +326,29 @@ O mesmo esquema do pôster: "Tamanho" com três botões **Prontos | Medida | Qua
 
 ## Interface (tela principal) — repaginada em 09/11/2026
 Inspirada no "Imprimir Imagens" do Windows. Prioridade: o funcionário consegue imprimir com 2 cliques e a prévia é grande.
-- **Cabeçalho (62 px):** marca, "📁 Arquivo ▾", ↶ ↷ (desfazer/refazer sempre à vista) | Gerenciar presets, Configurações,
-  tema (só ícone). Botões "fantasma" (sem borda).
+- **Mais espaço para a folha (03/12/2026, pedido do usuário: "2 camadas de cabeçalho + rodapé"):** uma faixa só em cima
+  e SEM rodapé. Na 1920 a prévia passou de ~795 para ~883 px de altura.
+- **Cabeçalho (62 px, faixa única):** marca, "📁 Arquivo ▾", ↶ ↷ | no meio (`_barraCentro`) « , Mover foto / Editar página /
+  Alinhar (ou Pôster inteiro | Folha a folha), » | Gerenciar presets, Configurações, tela cheia, tema e "Imprimir"
+  (`_btnImprimirTopo`, só quando a lateral direita está recolhida). `ConferirCabecalho` mede o que os textos inteiros
+  precisam; sem espaço (1366), presets/configurações viram só ícone e "MC Serviços" some.
 - **Esquerda (304 px):** lista das imagens (miniatura, nome, cópias, girar, remover, arrastar para reordenar, alerta de DPI).
   "Adicionar imagens" e drag-and-drop de arquivos; resumo e "Completar folha" embaixo.
-- **Centro:** barra fina com Mover foto / Editar página / Alinhar (ou Pôster inteiro | Folha a folha) à esquerda e
-  ◀ Página X de Y ▶ à direita ("1 / 3" quando falta espaço); prévia ocupando o resto. **Zoom flutua no canto inferior direito da prévia**
-  (`BarraFlutuante`); quando a folha chegaria nesse canto (folha deitada, pôster), a prévia deixa a faixa de baixo livre.
+- **Centro:** só a prévia. Flutuando embaixo (`BarraFlutuante`): **◀ Página X de Y ▶ à esquerda** (`_barraPaginas`) e o
+  **zoom à direita**. Prévia estreita (`_paginaCurta`): "1 / 3" e zoom sem o "100%". `PreviewPagina.LarguraFlutuantes`
+  diz quanto as pílulas ocupam; quando a folha chegaria nelas (folha deitada, pôster), a prévia deixa a faixa de baixo livre.
 - **Direita (384 px):** `Segmentado` Fotos | Pôster. Cada aba é UMA coluna com uma só barra de rolagem (`ColunaRolavel`,
   sem barra horizontal). Fotos: "Opções da impressão" que abre e fecha (`CabecalhoSecao`; fechada mostra um resumo, em
   amarelo se a margem estiver desligada; estado lembrado em `ConfigApp.OpcoesAbertas`) e "Tamanho" (Prontos | Medida |
   Quantidade). Cards compactos em **duas colunas** (80 px; nome, medida se diferente do nome, nº por folha; dica com a medida).
   Pôster: "Tamanho do pôster" (Nº de folhas | Tamanho em cm), opções e atalhos em duas colunas.
-- **Rodapé (76 px):** impressora, "⚙ Preferências" (• quando alteradas), ↺ padrão, papel, multiplicador, **Imprimir**.
+- **Cartão de impressão** (embaixo da lateral direita, fixo, fora da rolagem; no lugar do antigo rodapé): impressora,
+  "⚙ Preferências" (• quando alteradas), ↺ padrão, multiplicador, papel e **Imprimir**. Em tela baixa (lateral < 700 px)
+  a linha do papel some (o papel aparece na confirmação).
 - **Recolher laterais:** botões « » nas pontas da barra de cima da prévia escondem a lista de imagens e/ou a lateral de
   tamanhos (coluna vai a 0). Cada janela tem o seu estado; `ConfigApp.ListaRecolhida/LateralRecolhida` guarda como a
   próxima janela abre. Com as duas recolhidas a prévia vai de ~730 para ~1340 px de largura (1366).
-- **Tela cheia:** F11 ou botão ⛶ no cabeçalho. Mostra SÓ a folha (pedido do usuário): esconde cabeçalho, rodapé,
+- **Tela cheia:** F11 ou botão ⛶ no cabeçalho. Mostra SÓ a folha (pedido do usuário): esconde cabeçalho, cartão de impressão,
   laterais, barra de cima e zoom; sem borda, por cima da barra de tarefas. Aviso "F11 ou Esc para sair" por 2,5 s.
   F11 ou Esc volta (para o mesmo tamanho/posição). Rodinha troca de folha, Ctrl + rodinha dá zoom.
 - Controles próprios em `Controles.cs`: `Botao`, `Interruptor`, `Segmentado`, `CabecalhoSecao`, `BarraFlutuante`, cards.
@@ -384,7 +392,7 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - O DEVMODE pode ser salvo no preset (base64) e reaplicado ao selecioná-lo, se for a mesma impressora. (pendente)
 - Margens físicas (HardMarginX/Y) sempre lidas do driver atual, **com o DEVMODE escolhido aplicado**
   (assim "sem margens" na Epson zera a margem física e a chave de margem de segurança passa a importar).
-- Feito (`Driver.cs`): botão "Preferências da impressora" no rodapé; o DEVMODE fica lembrado **por impressora**
+- Feito (`Driver.cs`): botão "Preferências da impressora" no cartão de impressão; o DEVMODE fica lembrado **por impressora**
   em config.json (`DriverPorImpressora`); botão "↺ Padrão" volta ao padrão do driver.
 - Papel: se o papel escolhido no driver tem as medidas do papel do preset (±1 mm, ex.: "A4 sem margens"),
   ele é mantido; senão o FotoPrint usa o papel do preset e avisa. Orientação sempre retrato (o motor gira as peças).
@@ -406,6 +414,12 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
    a 1ª instância recebe os caminhos das demais, espera ~400 ms sem novos arquivos e abre uma janela só com todos.
    Se a janela já está aberta, novos arquivos são adicionados à lista.
 4. Tela de configurações com botões "Instalar/Remover do menu de contexto" e "Instalar/Remover do Enviar para".
+5. **Programa padrão para fotos e PDF (03/12/2026):** o Windows não deixa um programa se pôr como padrão sozinho. O botão
+   "Usar como padrão" em Configurações registra o FotoPrint como programa capaz (HKCU: tipos `FotoPrint2.Imagem` e
+   `FotoPrint2.Pdf` com `MultiSelectModel = Player`, `Software\FotoPrint2\Capabilities` com .jpg .jpeg .png .bmp .gif .tif
+   .tiff .pdf, `RegisteredApplications\FotoPrint2`, `OpenWithProgids` de cada extensão) e abre
+   `ms-settings:defaultapps?registeredAppUser=FotoPrint2`, onde a pessoa escolhe. O cartão mostra de quantos tipos ele é o
+   padrão (lê `UserChoice`); "Tirar da lista" desfaz o registro. Caminho do exe corrigido em `AtualizarCaminhoSeMudou`.
    Feito: `InstanciaUnica.cs` (Mutex + pipe com `CurrentUserOnly`), `IntegracaoWindows.cs`, `ConfiguracoesForm.cs`.
    O usuário ativa pelo botão "Configurações"; nada é instalado sozinho.
 

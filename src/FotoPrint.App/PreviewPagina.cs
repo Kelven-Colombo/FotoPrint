@@ -116,6 +116,9 @@ sealed class PreviewPagina : Control
         }
     }
 
+    /// <summary>Largura (px) das barrinhas que flutuam nos cantos de baixo (páginas e zoom): a folha desvia delas.</summary>
+    public int LarguraFlutuantes { get; set; }
+
     /// <summary>1 = folha inteira na tela.</summary>
     public float Zoom => _zoom;
 
@@ -180,7 +183,7 @@ sealed class PreviewPagina : Control
         int folga = Tema.E(24);
         // Espaço embaixo para a barrinha de zoom (fica no canto inferior direito).
         int reservaZoom = Tema.E(72);
-        int larguraZoom = Tema.E(206);
+        int larguraZoom = LarguraFlutuantes > 0 ? LarguraFlutuantes : Tema.E(206);
         float baseEsc = (float)Math.Min((Width - 2 * folga) / l, (Height - 2 * folga) / a);
         // A folha chegaria no canto da barrinha de zoom (folha deitada, pôster)? Então deixa a faixa de baixo livre.
         bool cobreZoom = (Width - l * baseEsc) / 2 < larguraZoom;
