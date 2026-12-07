@@ -156,6 +156,11 @@ sealed class ItemImagem : IDisposable
     public double ProntaAlturaMm { get; set; }
     public bool TemMedidaPronta => ProntaLarguraMm > 0 && ProntaAlturaMm > 0;
 
+    /// <summary>"Cortar para preencher" só desta foto (null = segue a chave geral da tela).</summary>
+    public Encaixe? EncaixeProprio { get; set; }
+    /// <summary>Encaixe desta foto: o dela, ou o geral.</summary>
+    public Encaixe EncaixeCom(Encaixe geral) => EncaixeProprio ?? geral;
+
     /// <summary>Resolução usada para a medida "natural" da foto (o tamanho em que ela sai com boa qualidade).</summary>
     public const double DpiNatural = 300;
 
@@ -327,6 +332,7 @@ sealed class ItemImagem : IDisposable
         ProporcaoTravada = ProporcaoTravada,
         ProntaLarguraMm = ProntaLarguraMm,
         ProntaAlturaMm = ProntaAlturaMm,
+        EncaixeProprio = EncaixeProprio,
         _compartilhada = true,
     };
 
@@ -441,11 +447,11 @@ sealed class ItemImagem : IDisposable
 /// <summary>Como uma foto estava na lista (para o Ctrl+Z e para abrir projetos).</summary>
 sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int Rotacao, double LarguraMm, double AlturaMm, bool Travada,
     Retangulo? Recorte, int FolhaFixa = -1, Retangulo MolduraFixa = default, double GiroFixo = 0, bool EspelharH = false, bool EspelharV = false,
-    double ProntaL = 0, double ProntaA = 0)
+    double ProntaL = 0, double ProntaA = 0, Encaixe? Encaixe = null)
 {
     public static FotoNaLista De(ItemImagem i) =>
         new(i, i.Copias, i.DeslocX, i.DeslocY, i.Rotacao, i.LarguraMm, i.AlturaMm, i.ProporcaoTravada, i.Recorte,
-            i.FolhaFixa, i.MolduraFixa, i.GiroFixo, i.EspelharH, i.EspelharV, i.ProntaLarguraMm, i.ProntaAlturaMm);
+            i.FolhaFixa, i.MolduraFixa, i.GiroFixo, i.EspelharH, i.EspelharV, i.ProntaLarguraMm, i.ProntaAlturaMm, i.EncaixeProprio);
 
     public void AplicarNoItem()
     {
@@ -458,6 +464,7 @@ sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int
         Item.ProporcaoTravada = Travada;
         Item.ProntaLarguraMm = ProntaL;
         Item.ProntaAlturaMm = ProntaA;
+        Item.EncaixeProprio = Encaixe;
         Item.Recorte = null; // espelho antes do recorte: senão o recorte guardado seria espelhado de novo
         Item.EspelharH = EspelharH;
         Item.EspelharV = EspelharV;

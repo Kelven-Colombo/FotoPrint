@@ -69,14 +69,14 @@ static class ExportarPdf
         int n = Math.Min(pecas.Count, celulas.Count);
         var contornosRetos = new List<Retangulo>(n);
         var contornosTortos = new List<(Retangulo Contorno, double Giro, double Cx, double Cy)>();
-        bool contornarFoto = preset.Encaixe == Encaixe.Ajustar && preset.Formato == Formato.Retangulo;
-
         for (int i = 0; i < n; i++)
         {
             var item = pecas[i];
             var moldura = celulas[i];
             double giro = Renderizador.GiroDaPeca(giros, i);
-            var (pos, rotacao) = EncaixeImagem.CalcularComRotacao(item.LarguraPx, item.AlturaPx, moldura, preset.Encaixe,
+            var encaixe = item.EncaixeCom(preset.Encaixe);
+            bool contornarFoto = encaixe == Encaixe.Ajustar && preset.Formato == Formato.Retangulo;
+            var (pos, rotacao) = EncaixeImagem.CalcularComRotacao(item.LarguraPx, item.AlturaPx, moldura, encaixe,
                 preset.GirarImagemAuto, item.Rotacao, item.DeslocX, item.DeslocY);
             double cx = moldura.X + moldura.Largura / 2, cy = moldura.Y + moldura.Altura / 2;
 

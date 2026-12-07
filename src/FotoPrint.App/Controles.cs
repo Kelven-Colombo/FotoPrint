@@ -855,8 +855,8 @@ sealed class LinhaImagem : UserControl
             Minimum = 1,
             Maximum = 999,
             Value = item.Copias,
-            Width = Tema.E(58),
-            Location = new Point(Tema.E(132), Tema.E(42)),
+            Width = Tema.E(50),
+            Location = new Point(Tema.E(126), Tema.E(42)),
         };
         copias.ValueChanged += (_, _) => { Item.Copias = (int)copias.Value; CopiasAlteradas?.Invoke(this, EventArgs.Empty); };
         _alerta = new Label
@@ -874,7 +874,7 @@ sealed class LinhaImagem : UserControl
         var remover = new Botao
         {
             Text = "✕",
-            Width = Tema.E(34),
+            Width = Tema.E(30),
             Height = Tema.E(36),
             Estilo = EstiloBotao.Fantasma,
             CorTexto = p => p.Perigo,
@@ -884,20 +884,30 @@ sealed class LinhaImagem : UserControl
         var girar = new Botao
         {
             Text = "⟳",
-            Width = Tema.E(34),
+            Width = Tema.E(30),
             Height = Tema.E(36),
             Estilo = EstiloBotao.Fantasma,
             Font = new Font(Font.FontFamily, 12f),
         };
         new ToolTip().SetToolTip(girar, "Girar a foto 90° dentro do quadro (todas as cópias)");
         girar.Click += (_, _) => GirarClicado?.Invoke(this, EventArgs.Empty);
+        var cortar = _cortar = new Botao { Text = "✂", Width = Tema.E(30), Height = Tema.E(36), Estilo = EstiloBotao.Fantasma };
+        cortar.Click += (_, _) =>
+        {
+            // Inverte só esta foto; se ficar igual ao geral, volta a seguir o geral.
+            var nova = Item.EncaixeCom(_encaixeGeral) == Encaixe.Preencher ? Encaixe.Ajustar : Encaixe.Preencher;
+            Item.EncaixeProprio = nova == _encaixeGeral ? null : nova;
+            MostrarCorte(_encaixeGeral);
+            CorteAlterado?.Invoke(this, EventArgs.Empty);
+        };
 
-        Controls.AddRange([foto, nome, rotulo, copias, girar, remover]);
+        Controls.AddRange([foto, nome, rotulo, copias, cortar, girar, remover]);
         MontarLinhaMedida();
         Resize += (_, _) =>
         {
-            remover.Location = new Point(ClientSize.Width - remover.Width - Tema.E(6), Tema.E(42));
+            remover.Location = new Point(ClientSize.Width - remover.Width - Tema.E(4), Tema.E(42));
             girar.Location = new Point(remover.Left - girar.Width, Tema.E(42));
+            cortar.Location = new Point(girar.Left - cortar.Width, Tema.E(42));
             nome.Width = ClientSize.Width - nome.Left - Tema.E(12);
         };
 
@@ -913,6 +923,24 @@ sealed class LinhaImagem : UserControl
     }
 
     private Point? _inicioArraste;
+    private readonly Botao _cortar;
+    private Encaixe _encaixeGeral = Encaixe.Preencher;
+
+    /// <summary>A pessoa ligou/desligou o "Cortar para preencher" só desta foto (o item já foi atualizado).</summary>
+    public event EventHandler? CorteAlterado;
+
+    /// <summary>Mostra o ✂ aceso se esta foto é cortada para preencher (a dela, ou o geral da tela).</summary>
+    public void MostrarCorte(Encaixe geral)
+    {
+        _encaixeGeral = geral;
+        bool corta = Item.EncaixeCom(geral) == Encaixe.Preencher;
+        bool propria = Item.EncaixeProprio != null;
+        _cortar.Estilo = corta ? EstiloBotao.Ligado : EstiloBotao.Fantasma;
+        _dicaAlerta.SetToolTip(_cortar, (corta ? "Esta foto é cortada para preencher a peça." : "Esta foto sai inteira, sem cortes.")
+            + (propria && Item.EncaixeProprio != geral ? "\nSó esta foto (a chave geral diz o contrário)." : "\nIgual à chave geral \"Cortar para preencher\".")
+            + "\nClique para trocar só nesta foto.");
+        _cortar.Invalidate();
+    }
     private readonly NumericUpDown _copias;
     private readonly Label _alerta;
     private readonly ToolTip _dicaAlerta = new();

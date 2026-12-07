@@ -556,7 +556,7 @@ sealed class MainForm : Form
     private ItemImagem VersoEfetivo(ItemImagem frente, ItemImagem verso)
     {
         var (_, rotFrente) = EncaixeImagem.CalcularComRotacao(frente.LarguraPx, frente.AlturaPx, _layout.Celulas[0],
-            _presetEfetivo.Encaixe, _presetEfetivo.GirarImagemAuto, frente.Rotacao);
+            frente.EncaixeCom(_presetEfetivo.Encaixe), _presetEfetivo.GirarImagemAuto, frente.Rotacao);
         bool girar = FrenteVerso.VersoPrecisaGirar180(rotFrente, _uniao) ^ _verso180Manual;
         if (!girar) return verso;
         if (!_versosGirados.TryGetValue(verso, out var copia))
@@ -1880,6 +1880,15 @@ sealed class MainForm : Form
             if (keyData == (Keys.Control | Keys.C)) { CopiarPecas(PecasPorFoto(_preview.Selecionadas), _preview.Selecionadas); return true; }
             if (keyData == (Keys.Control | Keys.X)) { RecortarPecas(_preview.Selecionadas); return true; }
             if (keyData == (Keys.Control | Keys.R)) { GirarPecasNaFolha(_preview.Selecionadas); return true; }
+            // Camadas (como no Canva/PowerPoint): Ctrl+PageUp/PageDown uma camada; com Shift, até a frente/o fundo.
+            // Ctrl+] / Ctrl+[ também (teclado americano).
+            switch (keyData)
+            {
+                case Keys.Control | Keys.PageUp: case Keys.Control | Keys.OemCloseBrackets: MudarCamada(_preview.Selecionadas, 1); return true;
+                case Keys.Control | Keys.PageDown: case Keys.Control | Keys.OemOpenBrackets: MudarCamada(_preview.Selecionadas, -1); return true;
+                case Keys.Control | Keys.Shift | Keys.PageUp: case Keys.Control | Keys.Alt | Keys.OemCloseBrackets: MudarCamada(_preview.Selecionadas, 2); return true;
+                case Keys.Control | Keys.Shift | Keys.PageDown: case Keys.Control | Keys.Alt | Keys.OemOpenBrackets: MudarCamada(_preview.Selecionadas, -2); return true;
+            }
         }
         // Colar vale na janela toda (menos digitando num campo): peças copiadas, arquivos ou imagem.
         if (!digitando && keyData == (Keys.Control | Keys.V)) { Colar(); return true; }
@@ -2881,6 +2890,29 @@ sealed class MainForm : Form
         if (temOutrasCopias) Item("⟳  Girar a foto no quadro (todas as cópias)", () => GirarPecas(alvo, todasAsCopias: true));
         Item("⇋  Espelhar na horizontal", () => EspelharPecas(indices, horizontal: true));
         Item("⇅  Espelhar na vertical", () => EspelharPecas(indices, horizontal: false));
+        // Cortar para preencher só destas fotos (a chave geral continua valendo para as outras).
+        var geral = _swCortar.Checked ? Encaixe.Preencher : Encaixe.Ajustar;
+        bool cortadas = alvo.All(a => a.Item.EncaixeCom(geral) == Encaixe.Preencher);
+        var miCortar = new ToolStripMenuItem("✂  Cortar para preencher (só " + (alvo.Count == 1 ? "esta foto)" : "estas fotos)"))
+            { Checked = cortadas, CheckOnClick = false };
+        miCortar.Click += (_, _) => DefinirCorteDasFotos(alvo.Select(a => a.Item), !cortadas);
+        menu.Items.Add(miCortar);
+        // Camadas: qual peça fica por cima quando uma passa por cima da outra.
+        if (!_modoPoster && PodeMexerEntreFolhas(avisar: false) && _preview.Pecas.Count > 1)
+        {
+            var camadas = new ToolStripMenuItem("☰  Camadas (ordem na folha)");
+            void Camada(string texto, int modo, string atalho)
+            {
+                var mi = new ToolStripMenuItem(texto) { ShortcutKeyDisplayString = atalho };
+                mi.Click += (_, _) => MudarCamada(indices, modo);
+                camadas.DropDownItems.Add(mi);
+            }
+            Camada("⇈  Trazer para a frente de todas", 2, "Ctrl+Shift+PgUp");
+            Camada("↑  Trazer uma para a frente", 1, "Ctrl+PgUp");
+            Camada("↓  Enviar uma para trás", -1, "Ctrl+PgDn");
+            Camada("⇊  Enviar para o fundo (atrás de todas)", -2, "Ctrl+Shift+PgDn");
+            menu.Items.Add(camadas);
+        }
         if (pecas == 1)
         {
             menu.Items.Add(new ToolStripSeparator());
@@ -3073,6 +3105,54 @@ sealed class MainForm : Form
         RecriarLinhas();
         Recalcular();
         IrParaPagina(Math.Min(p, Math.Max(0, _paginas.Count - 1)), rolar: true);
+    }
+
+    /// <summary>"Cortar para preencher" só destas fotos; igual ao geral = volta a seguir o geral.</summary>
+    private void DefinirCorteDasFotos(IEnumerable<ItemImagem> fotos, bool cortar)
+    {
+        var geral = _swCortar.Checked ? Encaixe.Preencher : Encaixe.Ajustar;
+        var novo = cortar ? Encaixe.Preencher : Encaixe.Ajustar;
+        foreach (var item in fotos) item.EncaixeProprio = novo == geral ? null : novo;
+        Recalcular();
+    }
+
+    /// <summary>
+    /// Camadas, como no Canva: muda qual peça fica por cima. A ordem das peças de uma folha é a ordem de desenho
+    /// (a última fica por cima), então as folhas ficam "manuais" (cada peça onde está) e só a ordem muda.
+    /// <paramref name="modo"/>: 1 = uma para a frente, -1 = uma para trás, 2 = à frente de todas, -2 = atrás de todas.
+    /// </summary>
+    private void MudarCamada(IReadOnlyList<int> indices, int modo)
+    {
+        if (_modoPoster || _paginas.Count == 0 || indices.Count == 0 || !PodeMexerEntreFolhas(avisar: true)) return;
+        _preview.CancelarRecorte();
+        int p = FolhaAtivaValida;
+        if (_paginas[p].Count < 2) return;
+        var mapa = FixarTodasAsFolhas();
+        var ordem = mapa.Where(kv => kv.Key.Pagina == p).OrderBy(kv => kv.Key.Indice).Select(kv => kv.Value).ToList();
+        var sel = indices.Where(i => mapa.ContainsKey((p, i))).Select(i => mapa[(p, i)]).ToHashSet();
+        var nova = modo switch
+        {
+            2 => [.. ordem.Where(i => !sel.Contains(i)), .. ordem.Where(sel.Contains)],
+            -2 => [.. ordem.Where(sel.Contains), .. ordem.Where(i => !sel.Contains(i))],
+            _ => ordem.ToList(),
+        };
+        if (modo == 1)
+            for (int k = nova.Count - 2; k >= 0; k--)
+                if (sel.Contains(nova[k]) && !sel.Contains(nova[k + 1])) (nova[k], nova[k + 1]) = (nova[k + 1], nova[k]);
+        if (modo == -1)
+            for (int k = 1; k < nova.Count; k++)
+                if (sel.Contains(nova[k]) && !sel.Contains(nova[k - 1])) (nova[k], nova[k - 1]) = (nova[k - 1], nova[k]);
+        // Na lista, as peças desta folha ocupam os mesmos lugares, na ordem nova (a de baixo da lista fica por cima).
+        var lugares = ordem.Select(i => _itens.IndexOf(i)).Where(i => i >= 0).Order().ToList();
+        for (int k = 0; k < lugares.Count && k < nova.Count; k++) _itens[lugares[k]] = nova[k];
+        RecriarLinhas();
+        Recalcular();
+        int pagina = _paginas.FindIndex(pg => pg.Any(sel.Contains));
+        if (pagina >= 0)
+        {
+            IrParaPagina(pagina);
+            _preview.Selecionar(_paginas[pagina].Select((it, k) => (it, k)).Where(t => sel.Contains(t.it)).Select(t => t.k));
+        }
     }
 
     /// <summary>"Enviar para a folha": como arrastar até a outra folha, mantendo o lugar na folha.</summary>
@@ -3571,6 +3651,7 @@ sealed class MainForm : Form
     {
         var linha = new LinhaImagem(item);
         linha.CopiasAlteradas += (_, _) => Recalcular();
+        linha.CorteAlterado += (_, _) => Recalcular();
         linha.MedidaAlterada += (_, _) =>
         {
             // Peça fixa numa folha manual: muda a moldura dela (o canto de cima fica no lugar).
@@ -3795,6 +3876,7 @@ sealed class MainForm : Form
         foreach (var l in linhas)
         {
             l.DefinirModoLivre(comMedida, pronto: !livre);
+            l.MostrarCorte(_swCortar.Checked ? Encaixe.Preencher : Encaixe.Ajustar);
             if (comMedida && _layout != null) { var (ml, ma) = TamanhoNaFolha(l.Item); l.MostrarMedida(ml, ma); }
         }
         _btnCompletar.Visible = !_modoPoster && !_soltas;
@@ -3824,7 +3906,7 @@ sealed class MainForm : Form
             if (celula is Retangulo cel)
             {
                 var (pos, _) = EncaixeImagem.CalcularComRotacao(linha.Item.LarguraPx, linha.Item.AlturaPx, cel,
-                    _presetEfetivo.Encaixe, _presetEfetivo.GirarImagemAuto, linha.Item.Rotacao);
+                    linha.Item.EncaixeCom(_presetEfetivo.Encaixe), _presetEfetivo.GirarImagemAuto, linha.Item.Rotacao);
                 double dpi = EncaixeImagem.DpiEfetivo(pos);
                 if (EncaixeImagem.ResolucaoBaixa(dpi)) alerta = dpi;
             }
@@ -4237,7 +4319,7 @@ sealed class MainForm : Form
             int folha = f.Folha is int n && n >= 0 && f.Moldura != null ? n : -1;
             itens.Add(new FotoNaLista(item, Math.Max(1, f.Copias), f.DeslocX, f.DeslocY, EncaixeImagem.Normalizar(f.Rotacao),
                 f.LarguraMm, f.AlturaMm, f.Travada, recorte, folha, moldura, folha >= 0 ? f.Giro : 0, f.EspelharH, f.EspelharV,
-                f.ProntaLarguraMm, f.ProntaAlturaMm));
+                f.ProntaLarguraMm, f.ProntaAlturaMm, f.Encaixe));
         }
         return (dados, itens);
     }

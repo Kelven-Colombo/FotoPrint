@@ -33,6 +33,8 @@ sealed class FotoProjeto
     /// <summary>Medida própria da foto num tamanho pronto (0 = a do tamanho escolhido).</summary>
     public double ProntaLarguraMm { get; set; }
     public double ProntaAlturaMm { get; set; }
+    /// <summary>"Cortar para preencher" só desta foto (null = segue o geral).</summary>
+    public Encaixe? Encaixe { get; set; }
 }
 
 /// <summary>Peça movida/redimensionada/girada à mão.</summary>
@@ -140,6 +142,7 @@ static class Projeto
                     EspelharV = item.EspelharV,
                     ProntaLarguraMm = item.ProntaLarguraMm,
                     ProntaAlturaMm = item.ProntaAlturaMm,
+                    Encaixe = item.EncaixeProprio,
                 });
             }
             var entrada = zip.CreateEntry(ArquivoDados, CompressionLevel.Optimal);

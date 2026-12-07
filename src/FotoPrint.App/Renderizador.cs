@@ -46,14 +46,15 @@ static class Renderizador
         var contornosRetos = new List<Retangulo>(n);                 // peças retas (0/90/180/270): linhas normais
         var contornosTortos = new List<(Retangulo Contorno, double Giro, double Cx, double Cy)>(); // outros ângulos
         var ocupado = new List<Retangulo>(n);                        // espaço que cada peça ocupa na folha
-        bool contornarFoto = preset.Encaixe == Encaixe.Ajustar && preset.Formato == Formato.Retangulo;
-
         for (int i = 0; i < n; i++)
         {
             var item = pecas[i];
             var moldura = celulas[i];
             double giro = GiroDaPeca(giros, i);
-            var (pos, rotacao) = EncaixeImagem.CalcularComRotacao(item.LarguraPx, item.AlturaPx, moldura, preset.Encaixe,
+            // Cada foto pode ter o seu "Cortar para preencher" (senão vale o geral).
+            var encaixe = item.EncaixeCom(preset.Encaixe);
+            bool contornarFoto = encaixe == Encaixe.Ajustar && preset.Formato == Formato.Retangulo;
+            var (pos, rotacao) = EncaixeImagem.CalcularComRotacao(item.LarguraPx, item.AlturaPx, moldura, encaixe,
                 preset.GirarImagemAuto, item.Rotacao, item.DeslocX, item.DeslocY);
             var img = obterImagem(item, rotacao, pos);
 

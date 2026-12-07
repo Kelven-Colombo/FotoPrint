@@ -541,6 +541,16 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - Folhas manuais/em branco são de um modo só (livre ou pronto): ao trocar, as do outro modo ficam guardadas
   (`TrocarModoDasFixas`, `_fixasGuardadas`) e voltam ao voltar para ele.
 
+### Cortar por foto e camadas (07/12/2026, pedido da loja)
+- **✂ em cada linha da lista** (e "✂ Cortar para preencher (só esta foto)" no menu da peça): liga/desliga o corte só
+  daquela foto (`ItemImagem.EncaixeProprio`, null = segue a chave geral; `EncaixeCom(geral)`). Aceso = cortada. Se ficar
+  igual ao geral, volta a seguir o geral. Vale na prévia, impressão, PDF e PNG/JPEG (`Renderizador`, `ExportarPdf`),
+  no DPI e no mover foto. No Ctrl+Z (`FotoNaLista.Encaixe`) e no projeto (`FotoProjeto.Encaixe`).
+- **Camadas** (menu da peça → "☰ Camadas"; Ctrl+PgUp/PgDn uma camada, Ctrl+Shift+PgUp/PgDn frente de todas/fundo;
+  Ctrl+] / Ctrl+[ no teclado americano): a ordem de desenho é a ordem das peças da folha (a última fica por cima), então
+  `MudarCamada` deixa as folhas manuais (`FixarTodasAsFolhas`; no pronto vira o modo "solto") e troca só a ordem das
+  peças daquela folha na lista, sem mexer na posição. A seleção acompanha. Bloqueado com multiplicador > ×1 e no frente e verso.
+
 ### Arrastar e soltar (adiantado da Fase 6)
 - Arrastar arquivos ou pastas do Explorer para qualquer parte da janela. Pastas: as imagens de dentro (sem subpastas), por nome.
 - Arrastar uma linha da lista (pela foto ou pelo nome) muda a ordem; a ordem das peças na folha segue a lista.

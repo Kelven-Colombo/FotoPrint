@@ -186,6 +186,15 @@ sealed class PreviewPagina : Control
         Invalidate();
     }
 
+    /// <summary>Seleciona estas peças (ex.: depois de mudar a ordem delas, que muda os índices).</summary>
+    public void Selecionar(IEnumerable<int> indices)
+    {
+        _selecao.Clear();
+        if (_modo == ModoEdicao.Layout)
+            foreach (var i in indices) if (i >= 0 && i < Ocupadas) _selecao.Add(i);
+        Invalidate();
+    }
+
     public void LimparSelecao()
     {
         _selecao.Clear();
@@ -553,7 +562,7 @@ sealed class PreviewPagina : Control
                 double ax = mx * Math.Cos(rad) + my * Math.Sin(rad);
                 double ay = -mx * Math.Sin(rad) + my * Math.Cos(rad);
                 (item.DeslocX, item.DeslocY) = EncaixeImagem.DeslocarComRotacao(item.LarguraPx, item.AlturaPx,
-                    CelulasAtuais[_indiceFoto], Preset.Encaixe, Preset.GirarImagemAuto, item.Rotacao,
+                    CelulasAtuais[_indiceFoto], item.EncaixeCom(Preset.Encaixe), Preset.GirarImagemAuto, item.Rotacao,
                     item.DeslocX, item.DeslocY, ax, ay);
                 Invalidate();
                 break;
@@ -881,7 +890,7 @@ sealed class PreviewPagina : Control
         if (Poster != null || Preset == null || i < 0 || i >= Ocupadas) return;
         var item = Pecas[i];
         var celula = CelulasAtuais[i];
-        var (pos, rot) = EncaixeImagem.CalcularComRotacao(item.LarguraPx, item.AlturaPx, celula, Preset.Encaixe,
+        var (pos, rot) = EncaixeImagem.CalcularComRotacao(item.LarguraPx, item.AlturaPx, celula, item.EncaixeCom(Preset.Encaixe),
             Preset.GirarImagemAuto, item.Rotacao, item.DeslocX, item.DeslocY);
         if (pos.Origem.Largura <= 0 || pos.Destino.Largura <= 0) return;
         double s = pos.Destino.Largura / pos.Origem.Largura; // mm por pixel da foto
