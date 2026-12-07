@@ -30,6 +30,9 @@ sealed class FotoProjeto
     /// <summary>Foto espelhada (antes do recorte).</summary>
     public bool EspelharH { get; set; }
     public bool EspelharV { get; set; }
+    /// <summary>Medida própria da foto num tamanho pronto (0 = a do tamanho escolhido).</summary>
+    public double ProntaLarguraMm { get; set; }
+    public double ProntaAlturaMm { get; set; }
 }
 
 /// <summary>Peça movida/redimensionada/girada à mão.</summary>
@@ -135,6 +138,8 @@ static class Projeto
                     Giro = item.Fixa ? item.GiroFixo : 0,
                     EspelharH = item.EspelharH,
                     EspelharV = item.EspelharV,
+                    ProntaLarguraMm = item.ProntaLarguraMm,
+                    ProntaAlturaMm = item.ProntaAlturaMm,
                 });
             }
             var entrada = zip.CreateEntry(ArquivoDados, CompressionLevel.Optimal);

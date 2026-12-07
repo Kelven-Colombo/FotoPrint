@@ -526,6 +526,21 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   → `ColarNaFolhaAtiva`), num passo só do Ctrl+Z. Com folhas manuais/em branco, colar deixa tudo manual e põe no lugar
   livre mais perto.
 
+### Tamanho pronto com medida por foto e folha em branco (07/12/2026, pedido da loja)
+- Nos tamanhos prontos (Prontos, Medida, Por folha; fora do frente e verso e do pôster) cada linha da lista também mostra
+  "[L] × [A] cm 🔒", com a medida do tamanho escolhido. Digitar muda **só aquela foto** (`ItemImagem.ProntaLarguraMm/
+  ProntaAlturaMm`, separada da medida do modo livre); **↺** volta ao tamanho escolhido. Trocar de tamanho pronto não mexe
+  na medida própria. No Ctrl+Z (`FotoNaLista.ProntaL/A`) e no projeto (`FotoProjeto.ProntaLarguraMm/AlturaMm`).
+- **Folha em branco** (＋, Ctrl+Enter, botão direito no papel) também no pronto.
+- Como funciona: com alguma foto de medida própria, ou com folhas manuais/em branco, o pronto passa a montar as folhas
+  como o livre (`_soltas`; `MontarFolhasLivres(..., grade)` com `TamanhoPronto`: a medida própria ou a peça da grade, já
+  deitada/em pé). Peças iguais saem na mesma grade (a última linha incompleta fica centralizada). Sem nada disso, a grade
+  de sempre. Nas folhas manuais do pronto a peça segue o tamanho (muda junto ao trocar de tamanho, mesmo centro:
+  `NoTamanho`); redimensionar à mão numa folha manual vira a medida própria (`GravarMolduraFixa`). "Completar folha"
+  some quando está assim.
+- Folhas manuais/em branco são de um modo só (livre ou pronto): ao trocar, as do outro modo ficam guardadas
+  (`TrocarModoDasFixas`, `_fixasGuardadas`) e voltam ao voltar para ele.
+
 ### Arrastar e soltar (adiantado da Fase 6)
 - Arrastar arquivos ou pastas do Explorer para qualquer parte da janela. Pastas: as imagens de dentro (sem subpastas), por nome.
 - Arrastar uma linha da lista (pela foto ou pelo nome) muda a ordem; a ordem das peças na folha segue a lista.

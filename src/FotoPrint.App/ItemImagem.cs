@@ -148,6 +148,14 @@ sealed class ItemImagem : IDisposable
     /// <summary>Cadeado: mudar a largura muda a altura na proporção (e vice-versa).</summary>
     public bool ProporcaoTravada { get; set; } = true;
 
+    /// <summary>
+    /// Tamanho pronto (10×15, 3×4...): medida própria desta foto, digitada na lista (0 = a do tamanho escolhido).
+    /// Separada da medida do modo livre para uma não mexer na outra.
+    /// </summary>
+    public double ProntaLarguraMm { get; set; }
+    public double ProntaAlturaMm { get; set; }
+    public bool TemMedidaPronta => ProntaLarguraMm > 0 && ProntaAlturaMm > 0;
+
     /// <summary>Resolução usada para a medida "natural" da foto (o tamanho em que ela sai com boa qualidade).</summary>
     public const double DpiNatural = 300;
 
@@ -317,6 +325,8 @@ sealed class ItemImagem : IDisposable
         LarguraMm = LarguraMm,
         AlturaMm = AlturaMm,
         ProporcaoTravada = ProporcaoTravada,
+        ProntaLarguraMm = ProntaLarguraMm,
+        ProntaAlturaMm = ProntaAlturaMm,
         _compartilhada = true,
     };
 
@@ -430,11 +440,12 @@ sealed class ItemImagem : IDisposable
 
 /// <summary>Como uma foto estava na lista (para o Ctrl+Z e para abrir projetos).</summary>
 sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int Rotacao, double LarguraMm, double AlturaMm, bool Travada,
-    Retangulo? Recorte, int FolhaFixa = -1, Retangulo MolduraFixa = default, double GiroFixo = 0, bool EspelharH = false, bool EspelharV = false)
+    Retangulo? Recorte, int FolhaFixa = -1, Retangulo MolduraFixa = default, double GiroFixo = 0, bool EspelharH = false, bool EspelharV = false,
+    double ProntaL = 0, double ProntaA = 0)
 {
     public static FotoNaLista De(ItemImagem i) =>
         new(i, i.Copias, i.DeslocX, i.DeslocY, i.Rotacao, i.LarguraMm, i.AlturaMm, i.ProporcaoTravada, i.Recorte,
-            i.FolhaFixa, i.MolduraFixa, i.GiroFixo, i.EspelharH, i.EspelharV);
+            i.FolhaFixa, i.MolduraFixa, i.GiroFixo, i.EspelharH, i.EspelharV, i.ProntaLarguraMm, i.ProntaAlturaMm);
 
     public void AplicarNoItem()
     {
@@ -445,6 +456,8 @@ sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int
         Item.LarguraMm = LarguraMm;
         Item.AlturaMm = AlturaMm;
         Item.ProporcaoTravada = Travada;
+        Item.ProntaLarguraMm = ProntaL;
+        Item.ProntaAlturaMm = ProntaA;
         Item.Recorte = null; // espelho antes do recorte: senão o recorte guardado seria espelhado de novo
         Item.EspelharH = EspelharH;
         Item.EspelharV = EspelharV;

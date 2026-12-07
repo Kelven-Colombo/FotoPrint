@@ -709,18 +709,33 @@ sealed class LinhaImagem : UserControl
     private FlowLayoutPanel _linhaMedida = null!;
     private NumericUpDown _numL = null!, _numA = null!;
     private Botao _cadeado = null!;
+    private Botao _voltarMedida = null!;
     private bool _mostrandoMedida;
+    /// <summary>Tamanho pronto: a medida digitada vira a medida própria da foto (<see cref="ItemImagem.ProntaLarguraMm"/>).</summary>
+    private bool _pronto;
+    /// <summary>Medida que está nos campos (base do cadeado no tamanho pronto).</summary>
+    private (double L, double A) _mostrada;
     public static int AlturaNormal => Tema.E(92);
     public static int AlturaComMedida => Tema.E(138);
     protected override bool ScaleChildren => false; // já nasce na escala da tela
     protected override void ScaleControl(SizeF factor, BoundsSpecified specified) { }
 
-    /// <summary>Modo livre liga a linha da medida (a linha fica mais alta).</summary>
-    public void DefinirModoLivre(bool livre)
+    /// <summary>
+    /// Liga a linha da medida (a linha fica mais alta). <paramref name="pronto"/>: num tamanho pronto, a medida
+    /// digitada vale só para esta foto (↺ volta ao tamanho escolhido).
+    /// </summary>
+    public void DefinirModoLivre(bool mostrar, bool pronto = false)
     {
-        if (_linhaMedida.Visible == livre && Height == (livre ? AlturaComMedida : AlturaNormal)) return;
-        _linhaMedida.Visible = livre;
-        Height = livre ? AlturaComMedida : AlturaNormal;
+        if (_pronto != pronto)
+        {
+            _pronto = pronto;
+            _dicaAlerta.SetToolTip(_numL, pronto ? "Largura desta foto na folha (cm). Só esta foto muda; as outras seguem o tamanho escolhido." : "Largura da foto na folha (cm)");
+            _dicaAlerta.SetToolTip(_numA, pronto ? "Altura desta foto na folha (cm). Só esta foto muda; as outras seguem o tamanho escolhido." : "Altura da foto na folha (cm)");
+        }
+        _voltarMedida.Visible = pronto && Item.TemMedidaPronta;
+        if (_linhaMedida.Visible == mostrar && Height == (mostrar ? AlturaComMedida : AlturaNormal)) return;
+        _linhaMedida.Visible = mostrar;
+        Height = mostrar ? AlturaComMedida : AlturaNormal;
     }
 
     /// <summary>Mostra a medida atual do elemento (sem disparar <see cref="MedidaAlterada"/>).</summary>
@@ -728,9 +743,11 @@ sealed class LinhaImagem : UserControl
     {
         if (_numL.Focused || _numA.Focused) return; // não atrapalha quem está digitando
         _mostrandoMedida = true;
+        _mostrada = (larguraMm, alturaMm);
         _numL.Value = Math.Clamp((decimal)Math.Round(larguraMm / 10, 2), _numL.Minimum, _numL.Maximum);
         _numA.Value = Math.Clamp((decimal)Math.Round(alturaMm / 10, 2), _numA.Minimum, _numA.Maximum);
         AtualizarCadeado();
+        _voltarMedida.Visible = _pronto && Item.TemMedidaPronta;
         _mostrandoMedida = false;
     }
 
@@ -747,26 +764,38 @@ sealed class LinhaImagem : UserControl
     {
         if (_mostrandoMedida) return;
         double l = (double)_numL.Value * 10, a = (double)_numA.Value * 10;
-        if (Item.ProporcaoTravada && Item.LarguraMm > 0 && Item.AlturaMm > 0)
+        // Base do cadeado: a medida atual (no pronto, a própria da foto ou a do tamanho escolhido).
+        var (bl, ba) = _pronto ? _mostrada : (Item.LarguraMm, Item.AlturaMm);
+        if (Item.ProporcaoTravada && bl > 0 && ba > 0)
         {
-            double proporcao = Item.AlturaMm / Item.LarguraMm;
+            double proporcao = ba / bl;
             if (mudouLargura) a = l * proporcao; else l = a / proporcao;
             _mostrandoMedida = true;
             _numL.Value = Math.Clamp((decimal)Math.Round(l / 10, 2), _numL.Minimum, _numL.Maximum);
             _numA.Value = Math.Clamp((decimal)Math.Round(a / 10, 2), _numA.Minimum, _numA.Maximum);
             _mostrandoMedida = false;
         }
-        Item.LarguraMm = l;
-        Item.AlturaMm = a;
+        _mostrada = (l, a);
+        if (_pronto)
+        {
+            Item.ProntaLarguraMm = l;
+            Item.ProntaAlturaMm = a;
+            _voltarMedida.Visible = true;
+        }
+        else
+        {
+            Item.LarguraMm = l;
+            Item.AlturaMm = a;
+        }
         MedidaAlterada?.Invoke(this, EventArgs.Empty);
     }
 
     private void MontarLinhaMedida()
     {
-        NumericUpDown Num() => new() { Minimum = 0.5m, Maximum = 100m, DecimalPlaces = 2, Increment = 0.5m, Width = Tema.E(70), Margin = Padding.Empty };
+        NumericUpDown Num() => new() { Minimum = 0.5m, Maximum = 100m, DecimalPlaces = 2, Increment = 0.5m, Width = Tema.E(64), Margin = Padding.Empty };
         _numL = Num();
         _numA = Num();
-        _cadeado = new Botao { Width = Tema.E(38), Height = Tema.E(36), Margin = Tema.E(new Padding(8, 0, 0, 0)) };
+        _cadeado = new Botao { Width = Tema.E(34), Height = Tema.E(36), Margin = Tema.E(new Padding(6, 0, 0, 0)) };
         _numL.ValueChanged += (_, _) => MedidaDigitada(true);
         _numA.ValueChanged += (_, _) => MedidaDigitada(false);
         _cadeado.Click += (_, _) =>
@@ -775,6 +804,14 @@ sealed class LinhaImagem : UserControl
             AtualizarCadeado();
             MedidaAlterada?.Invoke(this, EventArgs.Empty);
         };
+        _voltarMedida = new Botao { Text = "↺", Estilo = EstiloBotao.Fantasma, Width = Tema.E(30), Height = Tema.E(36), Margin = Tema.E(new Padding(2, 0, 0, 0)), Visible = false };
+        _voltarMedida.Click += (_, _) =>
+        {
+            Item.ProntaLarguraMm = Item.ProntaAlturaMm = 0;
+            _voltarMedida.Visible = false;
+            MedidaAlterada?.Invoke(this, EventArgs.Empty);
+        };
+        _dicaAlerta.SetToolTip(_voltarMedida, "Voltar ao tamanho escolhido (como as outras fotos)");
         _dicaAlerta.SetToolTip(_numL, "Largura da foto na folha (cm)");
         _dicaAlerta.SetToolTip(_numA, "Altura da foto na folha (cm)");
         _linhaMedida = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Location = new Point(Tema.E(12), Tema.E(86)), Visible = false, Margin = Padding.Empty };
@@ -784,6 +821,7 @@ sealed class LinhaImagem : UserControl
             _numA,
             new Label { Text = "cm", AutoSize = true, Tag = "secundario", Margin = Tema.E(new Padding(3, 8, 0, 0)) },
             _cadeado,
+            _voltarMedida,
         ]);
         Controls.Add(_linhaMedida);
     }
