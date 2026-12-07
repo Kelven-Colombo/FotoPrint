@@ -173,11 +173,11 @@ static class ExportarPdf
         public (XImage Img, int L, int A) Obter(ItemImagem item)
         {
             // A mesma foto pode estar na lista com recortes diferentes.
-            string chave = item.Caminho + "|" + item.Recorte;
+            string chave = item.Caminho + "|" + item.Recorte + "|" + item.EspelharH + item.EspelharV;
             if (_cache.TryGetValue(chave, out var pronto)) return pronto;
             MemoryStream fluxo;
             string ext = Path.GetExtension(item.Caminho).ToLowerInvariant();
-            if (ext is ".jpg" or ".jpeg" && item.Recorte == null && ItemImagem.OrientacaoExif(item.Caminho) == 1)
+            if (ext is ".jpg" or ".jpeg" && item.Recorte == null && !item.Espelhada && ItemImagem.OrientacaoExif(item.Caminho) == 1)
             {
                 // O JPG original, byte a byte (o PDFsharp exige o buffer "visível" para ler a imagem).
                 var bytes = File.ReadAllBytes(item.Caminho);

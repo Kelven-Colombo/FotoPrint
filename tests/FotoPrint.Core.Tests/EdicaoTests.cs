@@ -278,6 +278,50 @@ public class EdicaoTests
     }
 
     [Fact]
+    public void AlinharEntreSi_Esquerda_TodasNaBordaDaPecaMaisAEsquerda()
+    {
+        var sel = new[] { new Retangulo(20, 10, 30, 30), new Retangulo(45, 60, 40, 30), new Retangulo(80, 120, 10, 10) };
+        var r = EdicaoPagina.AlinharEntreSi(sel, Alinhamento.Esquerda, AreaA4, [])!;
+        Assert.All(r, p => Assert.Equal(20, p.X, Prec));
+        Assert.Equal(60, r[1].Y, Prec); // o outro eixo não muda
+    }
+
+    [Fact]
+    public void AlinharEntreSi_CentroEBase_PelaSelecaoENaoPelaFolha()
+    {
+        var sel = new[] { new Retangulo(20, 10, 30, 30), new Retangulo(60, 30, 20, 50) };
+        // Envolvente: x 20..80 (centro 50), y 10..80.
+        var c = EdicaoPagina.AlinharEntreSi(sel, Alinhamento.CentroHorizontal, AreaA4, [], permitirSobrepor: true)!;
+        Assert.Equal(35, c[0].X, Prec);
+        Assert.Equal(40, c[1].X, Prec);
+        var b = EdicaoPagina.AlinharEntreSi(sel, Alinhamento.Base, AreaA4, [])!;
+        Assert.Equal(80, b[0].Inferior, Prec);
+        Assert.Equal(80, b[1].Inferior, Prec);
+    }
+
+    [Fact]
+    public void AlinharEntreSi_QueSobreporia_SoComPermissao()
+    {
+        // Lado a lado: alinhar à esquerda empilharia uma sobre a outra.
+        var sel = new[] { new Retangulo(10, 10, 30, 30), new Retangulo(50, 10, 30, 30) };
+        Assert.Null(EdicaoPagina.AlinharEntreSi(sel, Alinhamento.Esquerda, AreaA4, []));
+        Assert.NotNull(EdicaoPagina.AlinharEntreSi(sel, Alinhamento.Esquerda, AreaA4, [], permitirSobrepor: true));
+        Assert.NotNull(EdicaoPagina.Alinhar([new Retangulo(100, 60, 30, 30)], Alinhamento.Topo, AreaA4, Papel.A4,
+            [new Retangulo(100, 10, 30, 30)], permitirSobrepor: true));
+    }
+
+    [Fact]
+    public void DistribuirEntreSi_PontasFicamEOMeioGanhaEspacosIguais()
+    {
+        // 10..30, 35..55, 110..130: entre a 1ª e a última sobram 120 − 60 = 60 → 30 mm entre cada uma.
+        var sel = new[] { new Retangulo(10, 10, 20, 20), new Retangulo(110, 10, 20, 20), new Retangulo(35, 10, 20, 20) };
+        var r = EdicaoPagina.AlinharEntreSi(sel, Alinhamento.DistribuirHorizontal, AreaA4, [])!;
+        Assert.Equal(10, r[0].X, Prec);
+        Assert.Equal(110, r[1].X, Prec);
+        Assert.Equal(60, r[2].X, Prec);
+    }
+
+    [Fact]
     public void Alinhar_QueCobririaOutraPeca_NaoAplica()
     {
         var fixa = new Retangulo(100, 10, 30, 30);

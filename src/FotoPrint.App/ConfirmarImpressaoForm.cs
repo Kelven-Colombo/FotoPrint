@@ -13,10 +13,15 @@ sealed class ConfirmarImpressaoForm : Form
     private readonly Func<string?> _impressoraAtual;
     private readonly Func<bool> _preferenciasAlteradas;
     private readonly Botao _btnPreferencias, _btnPadrao;
+    private readonly SeletorFolhas _folhas;
+    private bool _podeImprimir = true;
+
+    /// <summary>Folhas escolhidas (a partir de 0; no frente e verso, folhas de papel), ou null = todas.</summary>
+    public List<int>? Folhas => _folhas.Todas ? null : _folhas.Folhas;
 
     public ConfirmarImpressaoForm(Func<ResumoImpressao> obterResumo, Action<IWin32Window?> abrirPreferencias,
         Action restaurarPadrao, Func<bool> preferenciasAlteradas,
-        string[] impressoras, Func<string?> impressoraAtual, Action<string> trocarImpressora)
+        string[] impressoras, Func<string?> impressoraAtual, Action<string> trocarImpressora, int totalFolhas = 1)
     {
         _preferenciasAlteradas = preferenciasAlteradas;
         _impressoraAtual = impressoraAtual;
@@ -110,6 +115,13 @@ sealed class ConfirmarImpressaoForm : Form
         _tabela.RowCount = 1;
         _tabela.Controls.Add(new Label { Text = "Impressora", AutoSize = true, Tag = "secundario", Margin = Tema.E(new Padding(0, 11, 8, 6)) }, 0, 0);
         _tabela.Controls.Add(_cmbImpressora, 1, 0);
+        // Quais folhas (como no Canva): vazio = todas; "1-3, 5" = só essas.
+        _folhas = new SeletorFolhas(Tema.E(200)) { Total = totalFolhas };
+        _folhas.Mudou += (_, _) => btnImprimir.Enabled = _podeImprimir && _folhas.Valido;
+        _tabela.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _tabela.RowCount = 2;
+        _tabela.Controls.Add(new Label { Text = "Quais folhas", AutoSize = true, Tag = "secundario", Margin = Tema.E(new Padding(0, 11, 8, 6)) }, 0, 1);
+        _tabela.Controls.Add(_folhas, 1, 1);
         Preencher();
     }
 
@@ -125,8 +137,8 @@ sealed class ConfirmarImpressaoForm : Form
         SuspendLayout();
 
         _cmbImpressora.SelectedItem = _impressoraAtual();
-        foreach (var c in _tabela.Controls.Cast<Control>().Where(c => _tabela.GetRow(c) > 0).ToList()) c.Dispose();
-        _tabela.RowCount = 1;
+        foreach (var c in _tabela.Controls.Cast<Control>().Where(c => _tabela.GetRow(c) > 1).ToList()) c.Dispose();
+        _tabela.RowCount = 2;
         foreach (var (rotulo, valor) in resumo.Linhas)
         {
             int linha = _tabela.RowCount++;
@@ -154,7 +166,8 @@ sealed class ConfirmarImpressaoForm : Form
                 Margin = Tema.E(new Padding(0, 0, 0, 6)),
             });
 
-        _btnImprimir.Enabled = resumo.PodeImprimir;
+        _podeImprimir = resumo.PodeImprimir;
+        _btnImprimir.Enabled = resumo.PodeImprimir && _folhas.Valido;
         bool alteradas = _preferenciasAlteradas();
         _btnPreferencias.Text = alteradas ? "⚙  Preferências •" : "⚙  Preferências";
         _btnPadrao.Enabled = alteradas;

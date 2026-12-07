@@ -53,6 +53,68 @@ sealed class ItemImagem : IDisposable
         }
     }
 
+    private bool _espelharH, _espelharV;
+    /// <summary>
+    /// Foto espelhada (como no Canva): vale para a foto ANTES do recorte e do giro escolhido, como se o arquivo fosse
+    /// assim. Por isso o recorte é espelhado junto (continua mostrando o mesmo pedaço). Vale para todas as cópias.
+    /// </summary>
+    public bool EspelharH
+    {
+        get => _espelharH;
+        set
+        {
+            if (value == _espelharH) return;
+            _espelharH = value;
+            if (_recorte is Retangulo r) _recorte = r with { X = 1 - r.X - r.Largura };
+            LimparVersoes();
+            LimparInteiras();
+        }
+    }
+
+    public bool EspelharV
+    {
+        get => _espelharV;
+        set
+        {
+            if (value == _espelharV) return;
+            _espelharV = value;
+            if (_recorte is Retangulo r) _recorte = r with { Y = 1 - r.Y - r.Altura };
+            LimparVersoes();
+            LimparInteiras();
+        }
+    }
+
+    public bool Espelhada => _espelharH || _espelharV;
+
+    private RotateFlipType TipoEspelho => (_espelharH, _espelharV) switch
+    {
+        (true, true) => RotateFlipType.RotateNoneFlipXY,
+        (true, false) => RotateFlipType.RotateNoneFlipX,
+        (false, true) => RotateFlipType.RotateNoneFlipY,
+        _ => RotateFlipType.RotateNoneFlipNone,
+    };
+
+    private Bitmap? _previewEspelhada, _miniaturaEspelhada;
+    /// <summary>A foto inteira reduzida, já espelhada (a <see cref="Preview"/> é a do arquivo e é dividida entre as cópias).</summary>
+    private Bitmap PreviewBase => !Espelhada ? Preview : _previewEspelhada ??= Espelhar(Preview);
+    private Bitmap MiniaturaBase => !Espelhada ? Miniatura : _miniaturaEspelhada ??= Espelhar(Miniatura);
+
+    private Bitmap Espelhar(Bitmap origem)
+    {
+        var bmp = (Bitmap)origem.Clone();
+        bmp.RotateFlip(TipoEspelho);
+        return bmp;
+    }
+
+    private void LimparInteiras()
+    {
+        foreach (var b in _previewsInteiras.Values) b.Dispose();
+        _previewsInteiras.Clear();
+        _previewEspelhada?.Dispose();
+        _miniaturaEspelhada?.Dispose();
+        _previewEspelhada = _miniaturaEspelhada = null;
+    }
+
     /// <summary>O recorte em pixels da foto original.</summary>
     public (int X, int Y, int Largura, int Altura) RecortePx =>
         Core.Recorte.EmPixels(_recorte ?? Core.Recorte.Inteira, LarguraTotalPx, AlturaTotalPx);
@@ -113,10 +175,10 @@ sealed class ItemImagem : IDisposable
 
     private readonly Dictionary<int, Bitmap> _previewsInteiras = [];
     /// <summary>Preview da foto INTEIRA (sem o recorte), girada: o modo de recorte mostra o que ficou de fora.</summary>
-    public Bitmap ObterPreviewInteira(int rotacao) => Girada(Preview, rotacao, _previewsInteiras);
+    public Bitmap ObterPreviewInteira(int rotacao) => Girada(PreviewBase, rotacao, _previewsInteiras);
 
     private Bitmap? _previewRecortada, _miniaturaRecortada;
-    private Bitmap PreviewRecortada => _recorte == null ? Preview : _previewRecortada ??= PreviewDoRecorte();
+    private Bitmap PreviewRecortada => _recorte == null ? PreviewBase : _previewRecortada ??= PreviewDoRecorte();
 
     /// <summary>
     /// Prévia do recorte. Recorte pequeno tirado da prévia da foto inteira ficaria com poucos pixels (borrado no zoom):
@@ -124,7 +186,7 @@ sealed class ItemImagem : IDisposable
     /// </summary>
     private Bitmap PreviewDoRecorte()
     {
-        var doPreview = Recortar(Preview);
+        var doPreview = Recortar(PreviewBase);
         var (_, _, l, a) = RecortePx;
         if (Math.Max(doPreview.Width, doPreview.Height) >= LadoPreview * 0.9 || Math.Max(l, a) <= Math.Max(doPreview.Width, doPreview.Height) * 1.2)
             return doPreview;
@@ -137,7 +199,7 @@ sealed class ItemImagem : IDisposable
         }
         catch { return doPreview; } // arquivo sumiu: fica com a do preview
     }
-    private Bitmap MiniaturaRecortada => _recorte == null ? Miniatura : _miniaturaRecortada ??= Reduzir(PreviewRecortada, LadoMiniatura);
+    private Bitmap MiniaturaRecortada => _recorte == null ? MiniaturaBase : _miniaturaRecortada ??= Reduzir(PreviewRecortada, LadoMiniatura);
 
     /// <summary>Recorta uma versão reduzida da foto inteira (a fração é a mesma).</summary>
     private Bitmap Recortar(Bitmap inteira)
@@ -243,6 +305,8 @@ sealed class ItemImagem : IDisposable
         AlturaTotalPx = AlturaTotalPx,
         Preview = Preview,
         Miniatura = Miniatura,
+        _espelharH = EspelharH,
+        _espelharV = EspelharV,
         Recorte = Recorte,
         DpiDaMedida = DpiDaMedida,
         PaginaPdf = PaginaPdf,
@@ -277,10 +341,11 @@ sealed class ItemImagem : IDisposable
         return bmp;
     }
 
-    /// <summary>A foto em resolução total, já recortada (para imprimir e exportar).</summary>
+    /// <summary>A foto em resolução total, já espelhada e recortada (para imprimir e exportar).</summary>
     public Bitmap CarregarParaImprimir(bool transparente = false)
     {
         var completa = CarregarCompleta(Caminho, transparente);
+        if (Espelhada) completa.RotateFlip(TipoEspelho);
         if (_recorte == null) return completa;
         try
         {
@@ -359,17 +424,17 @@ sealed class ItemImagem : IDisposable
             Miniatura.Dispose();
         }
         LimparVersoes();
-        foreach (var b in _previewsInteiras.Values) b.Dispose();
+        LimparInteiras();
     }
 }
 
 /// <summary>Como uma foto estava na lista (para o Ctrl+Z e para abrir projetos).</summary>
 sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int Rotacao, double LarguraMm, double AlturaMm, bool Travada,
-    Retangulo? Recorte, int FolhaFixa = -1, Retangulo MolduraFixa = default, double GiroFixo = 0)
+    Retangulo? Recorte, int FolhaFixa = -1, Retangulo MolduraFixa = default, double GiroFixo = 0, bool EspelharH = false, bool EspelharV = false)
 {
     public static FotoNaLista De(ItemImagem i) =>
         new(i, i.Copias, i.DeslocX, i.DeslocY, i.Rotacao, i.LarguraMm, i.AlturaMm, i.ProporcaoTravada, i.Recorte,
-            i.FolhaFixa, i.MolduraFixa, i.GiroFixo);
+            i.FolhaFixa, i.MolduraFixa, i.GiroFixo, i.EspelharH, i.EspelharV);
 
     public void AplicarNoItem()
     {
@@ -380,6 +445,9 @@ sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int
         Item.LarguraMm = LarguraMm;
         Item.AlturaMm = AlturaMm;
         Item.ProporcaoTravada = Travada;
+        Item.Recorte = null; // espelho antes do recorte: senão o recorte guardado seria espelhado de novo
+        Item.EspelharH = EspelharH;
+        Item.EspelharV = EspelharV;
         Item.Recorte = Recorte;
         Item.FolhaFixa = FolhaFixa;
         Item.MolduraFixa = MolduraFixa;

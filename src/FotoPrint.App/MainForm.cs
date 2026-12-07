@@ -27,6 +27,7 @@ sealed class MainForm : Form
     private readonly PreviewPagina _preview;
     private readonly Label _rotuloPagina;
     private readonly Botao _btnAnterior, _btnProxima, _btnImprimir, _btnTema;
+    private Botao _btnNovaFolha = null!, _btnDuplicarFolha = null!;
     private FlowLayoutPanel _painelPresets = null!;
     private readonly ComboBox _cmbImpressora;
     private Interruptor _swCortar = null!, _swEspaco = null!, _swMargem = null!, _swContorno = null!;
@@ -603,15 +604,22 @@ sealed class MainForm : Form
         _moldurasLivres = [];
         _paginaManual = [];
         int novaFolha = 0;
-        foreach (var grupo in _itens.Where(i => i.Fixa && i.Copias > 0).GroupBy(i => i.FolhaFixa).OrderBy(g => g.Key))
+        // Folhas manuais: as que têm peças fixas e as em branco ("Nova folha"), na ordem do número.
+        var fixas = _itens.Where(i => i.Fixa && i.Copias > 0).ToList();
+        var grupos = fixas.Select(i => i.FolhaFixa).Concat(_folhasEmBranco).Distinct().Order()
+            .Select(k => fixas.Where(i => i.FolhaFixa == k).ToList()).ToList();
+        var brancas = new HashSet<int>();
+        foreach (var grupo in grupos)
         {
-            // Numera as folhas manuais sem buracos (uma que ficou vazia some).
+            // Numera as folhas manuais sem buracos (uma que ficou vazia some, menos as em branco de propósito).
             foreach (var item in grupo) item.FolhaFixa = novaFolha;
+            if (grupo.Count == 0) brancas.Add(novaFolha);
             novaFolha++;
-            _paginas.Add([.. grupo]);
+            _paginas.Add(grupo);
             _moldurasLivres.Add(grupo.Select(i => FixaNaArea(i.MolduraFixa, area)).ToList());
             _paginaManual.Add(true);
         }
+        _folhasEmBranco = brancas;
         foreach (var f in folhas)
         {
             _paginas.Add(f.Indices.Select(k => fila[k]).ToList());
@@ -651,6 +659,8 @@ sealed class MainForm : Form
     private List<IReadOnlyList<Retangulo>> _moldurasLivres = [];
     /// <summary>Modo livre: folha manual (peças fixas, como no Canva) ou arrumada pelo motor.</summary>
     private List<bool> _paginaManual = [];
+    /// <summary>Modo livre: folhas manuais em branco (pelo número da folha), criadas com "Nova folha em branco".</summary>
+    private HashSet<int> _folhasEmBranco = [];
 
     private bool PaginaManual(int pagina) => ModoLivreElementos && pagina >= 0 && pagina < _paginaManual.Count && _paginaManual[pagina];
 
@@ -991,7 +1001,7 @@ sealed class MainForm : Form
 
     private ContextMenuStrip MontarMenuAlinhar()
     {
-        var menu = new ContextMenuStrip { ShowImageMargin = false, Font = Tema.Fonte(10) };
+        var menu = new ContextMenuStrip { ShowImageMargin = false, ShowCheckMargin = true, Font = Tema.Fonte(10) };
         var aviso = new ToolStripMenuItem("Selecione uma ou mais peças") { Enabled = false };
         var itens = new List<(ToolStripMenuItem Item, Alinhamento Modo)>
         {
@@ -1004,12 +1014,41 @@ sealed class MainForm : Form
             (new("⋯  Distribuir na horizontal"), Alinhamento.DistribuirHorizontal),
             (new("⋮  Distribuir na vertical"), Alinhamento.DistribuirVertical),
         };
+        // Referência: a folha ou as próprias peças (com 2 ou mais selecionadas, como no Canva).
+        var refFolha = new ToolStripMenuItem("Em relação à folha");
+        var refPecas = new ToolStripMenuItem("Entre as peças selecionadas");
+        // Escolher a referência não fecha o menu (escolhe e já clica no alinhamento).
+        bool manterAberto = false;
+        menu.ItemClicked += (_, e) =>
+        {
+            if (e.ClickedItem != refFolha && e.ClickedItem != refPecas) return;
+            _alinharEntrePecas = e.ClickedItem == refPecas;
+            refPecas.Checked = _alinharEntrePecas;
+            refFolha.Checked = !_alinharEntrePecas;
+            manterAberto = true;
+        };
+        menu.Closing += (_, e) =>
+        {
+            if (manterAberto && e.CloseReason == ToolStripDropDownCloseReason.ItemClicked) e.Cancel = true;
+            manterAberto = false;
+        };
+        var sobrepor = new ToolStripMenuItem("Peças podem ficar uma por cima da outra") { CheckOnClick = true };
+        sobrepor.CheckedChanged += (_, _) =>
+        {
+            if (_preview.PermitirSobrepor == sobrepor.Checked) return;
+            _preview.PermitirSobrepor = _config.PermitirSobrepor = sobrepor.Checked;
+            SalvarConfig();
+        };
         var desfazerFolha = new ToolStripMenuItem("↺  Voltar a folha ao original");
         desfazerFolha.Click += (_, _) => DesfazerEdicao();
         var soltarTudo = new ToolStripMenuItem("⟲  Arrumar todas as folhas sozinho");
         soltarTudo.Click += (_, _) => SoltarFolhasManuais();
 
         menu.Items.Add(aviso);
+        menu.Items.Add(refPecas);
+        menu.Items.Add(refFolha);
+        var sepRef = new ToolStripSeparator();
+        menu.Items.Add(sepRef);
         for (int i = 0; i < itens.Count; i++)
         {
             if (i is 3 or 6) menu.Items.Add(new ToolStripSeparator());
@@ -1018,6 +1057,8 @@ sealed class MainForm : Form
             menu.Items.Add(item);
         }
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(sobrepor);
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(desfazerFolha);
         menu.Items.Add(soltarTudo);
 
@@ -1025,6 +1066,11 @@ sealed class MainForm : Form
         {
             int n = _preview.QuantidadeSelecionada;
             aviso.Visible = n == 0;
+            bool entre = _alinharEntrePecas && n >= 2;
+            refPecas.Visible = refFolha.Visible = sepRef.Visible = n >= 2;
+            refPecas.Checked = entre;
+            refFolha.Checked = !entre;
+            sobrepor.Checked = _preview.PermitirSobrepor;
             foreach (var (item, modo) in itens)
                 item.Enabled = modo is Alinhamento.DistribuirHorizontal or Alinhamento.DistribuirVertical ? n >= 3 : n >= 1;
             desfazerFolha.Enabled = PaginaTemAjustes(_paginaAtual);
@@ -1039,12 +1085,16 @@ sealed class MainForm : Form
         return menu;
     }
 
+    /// <summary>Alinhar com várias peças selecionadas: umas com as outras (padrão, como no Canva) ou com a folha.</summary>
+    private bool _alinharEntrePecas = true;
+
     private void AlinharSelecao(Alinhamento modo)
     {
-        if (!_preview.AlinharSelecao(modo))
+        bool entre = _alinharEntrePecas && _preview.QuantidadeSelecionada >= 2;
+        if (!_preview.AlinharSelecao(modo, entre))
             MessageBox.Show(this,
                 "Não dá para alinhar assim: as peças ficariam umas por cima das outras.\n" +
-                "Afaste ou diminua alguma peça e tente de novo.",
+                "Afaste ou diminua alguma peça, ou ligue \"Peças podem ficar uma por cima da outra\" no menu Alinhar.",
                 "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
@@ -1058,7 +1108,7 @@ sealed class MainForm : Form
         bool Cortar, bool Contorno, bool Espaco, decimal EspacoCm, bool LinhasBorda, bool Margem, decimal MargemCm, decimal Multiplicador,
         Dictionary<(int Pagina, int Celula), Retangulo> Ajustes, Dictionary<(int Pagina, int Celula), double> Giros, string ChaveLayout,
         bool ModoPoster, decimal Colunas, decimal Linhas, bool PorTamanho, decimal LarguraFinal, bool PosterCortar, bool Emendas,
-        ConfigLivre Livre, bool FrenteVersoLigado, bool MargemCurta, bool Verso180);
+        ConfigLivre Livre, bool FrenteVersoLigado, bool MargemCurta, bool Verso180, int[]? Brancas = null);
 
     private const int LimiteHistorico = 80;
     private readonly List<EstadoTela> _historico = [];
@@ -1308,7 +1358,7 @@ sealed class MainForm : Form
 
         // ---------- Centro: só a prévia; páginas (canto esquerdo) e zoom (canto direito) flutuam embaixo ----------
         var centro = _centro = new Panel { Dock = DockStyle.Fill, Margin = new Padding(6, 10, 6, 10) };
-        _preview = new PreviewPagina { Dock = DockStyle.Fill };
+        _preview = new PreviewPagina { Dock = DockStyle.Fill, PermitirSobrepor = _config.PermitirSobrepor };
 
         var barraPaginas = _barraPaginas = new BarraFlutuante();
         _btnAnterior = new Botao { Text = "◀", Width = 36, Height = 36, Estilo = EstiloBotao.Fantasma, Margin = Padding.Empty };
@@ -1318,7 +1368,14 @@ sealed class MainForm : Form
         dicas.SetToolTip(_btnProxima, "Próxima folha (rodinha do mouse)");
         _btnAnterior.Click += (_, _) => IrParaPagina(PaginaNaTela - 1, rolar: true);
         _btnProxima.Click += (_, _) => IrParaPagina(PaginaNaTela + 1, rolar: true);
-        barraPaginas.Controls.AddRange([_btnAnterior, _rotuloPagina, _btnProxima]);
+        // Como no Canva: folha nova em branco e duplicar a folha, ao lado da troca de folhas.
+        _btnNovaFolha = new Botao { Text = "＋", Width = 36, Height = 36, Estilo = EstiloBotao.Fantasma, Margin = new Padding(6, 0, 0, 0) };
+        _btnDuplicarFolha = new Botao { Text = "⧉", Width = 36, Height = 36, Estilo = EstiloBotao.Fantasma, Margin = Padding.Empty };
+        dicas.SetToolTip(_btnNovaFolha, "Nova folha em branco abaixo desta (Ctrl+Enter) — no modo Livre");
+        dicas.SetToolTip(_btnDuplicarFolha, "Duplicar esta folha (Ctrl+Shift+D)");
+        _btnNovaFolha.Click += (_, _) => NovaFolhaEmBranco();
+        _btnDuplicarFolha.Click += (_, _) => DuplicarFolha();
+        barraPaginas.Controls.AddRange([_btnAnterior, _rotuloPagina, _btnProxima, _btnNovaFolha, _btnDuplicarFolha]);
         _preview.Controls.Add(barraPaginas);
 
         // Zoom: barrinha flutuando no canto da prévia (não gasta altura da tela).
@@ -1339,7 +1396,7 @@ sealed class MainForm : Form
         {
             int folga = Tema.E(14);
             // Prévia estreita: "1 / 3" no lugar de "Página 1 de 3" e o zoom sem o "100%", para as duas caberem.
-            bool curta = _preview.Width < Tema.E(230 + 230) + 3 * folga;
+            bool curta = _preview.Width < Tema.E(300 + 230) + 3 * folga;
             if (curta != _paginaCurta && _escalada)
             {
                 _paginaCurta = curta;
@@ -1397,6 +1454,9 @@ sealed class MainForm : Form
         raiz.Controls.Add(centro, 1, 1);
         raiz.Controls.Add(direita, 2, 1);
         Controls.Add(raiz);
+        if (_config.LarguraLista > 0) _larguraLista = Math.Clamp(_config.LarguraLista, ListaMin, ListaMax);
+        if (_config.LarguraLateral > 0) _larguraLateral = Math.Clamp(_config.LarguraLateral, LateralMin, LateralMax);
+        PrepararDivisorasLaterais();
         AplicarLaterais();
 
         // ---------- Estado inicial ----------
@@ -1436,6 +1496,8 @@ sealed class MainForm : Form
         };
         _swMoverFoto.CheckedChanged += (_, _) => { if (_swMoverFoto.Checked) _swEditar.Checked = false; AtualizarModo(); };
         _swEditar.CheckedChanged += (_, _) => { if (_swEditar.Checked) _swMoverFoto.Checked = false; AtualizarModo(); };
+        // Abre editando a página (pedido da loja): clicar já seleciona, arrastar já move.
+        _swEditar.Checked = true;
         _btnAcaoEdicao.Click += (_, _) => DesfazerEdicao();
         _btnDesfazer.Click += (_, _) => Desfazer();
         _btnRefazer.Click += (_, _) => Refazer();
@@ -1460,6 +1522,7 @@ sealed class MainForm : Form
         _preview.PaginaVisivelMudou += _ => AtualizarRotuloPagina();
         _preview.MoverParaFolha += MoverEntreFolhas;
         _preview.MenuPeca += (indices, ponto) => MostrarMenuPeca(indices, ponto);
+        _preview.MenuFolha += MostrarMenuFolha;
         _preview.GiroAlterado += (indice, giro, moldura) =>
         {
             DefinirGiro(_paginaAtual, indice, giro, moldura);
@@ -1614,10 +1677,12 @@ sealed class MainForm : Form
         _multiplicador.Value,
         new Dictionary<(int, int), Retangulo>(_ajustes), new Dictionary<(int, int), double>(_girosPeca), _chaveLayout,
         _modoPoster, _numColunas.Value, _numLinhas.Value, _posterPorTamanho, _numLarguraFinal.Value,
-        _swPosterCortar.Checked, _swEmendas.Checked, LivreAtual(), _frenteVerso, _uniao == UniaoMargem.Curta, _verso180Manual);
+        _swPosterCortar.Checked, _swEmendas.Checked, LivreAtual(), _frenteVerso, _uniao == UniaoMargem.Curta, _verso180Manual,
+        [.. _folhasEmBranco.Order()]);
 
     private static bool Iguais(EstadoTela a, EstadoTela b) =>
         a.Itens.SequenceEqual(b.Itens)
+        && (a.Brancas ?? []).SequenceEqual(b.Brancas ?? [])
         // Tamanho livre: o preset é refeito a cada mudança; vale comparar as opções dele.
         && a.Livre == b.Livre
         && (a.FrenteVersoLigado, a.MargemCurta, a.Verso180) == (b.FrenteVersoLigado, b.MargemCurta, b.Verso180)
@@ -1690,6 +1755,7 @@ sealed class MainForm : Form
             _numMargem.Value = e.MargemCm;
             _numMargem.Enabled = e.Margem;
             _multiplicador.Value = e.Multiplicador;
+            _folhasEmBranco = [.. e.Brancas ?? []];
 
             _ajustes.Clear();
             foreach (var (chave, r) in e.Ajustes) _ajustes[chave] = r;
@@ -1748,6 +1814,9 @@ sealed class MainForm : Form
         }
         // Colar vale na janela toda (menos digitando num campo): peças copiadas, arquivos ou imagem.
         if (!digitando && keyData == (Keys.Control | Keys.V)) { Colar(); return true; }
+        // Folhas (como no Canva): Ctrl+Enter = nova folha em branco abaixo; Ctrl+Shift+D = duplicar a folha.
+        if (!digitando && !_modoPoster && keyData == (Keys.Control | Keys.Enter)) { NovaFolhaEmBranco(); return true; }
+        if (!digitando && !_modoPoster && keyData == (Keys.Control | Keys.Shift | Keys.D)) { DuplicarFolha(); return true; }
 
         // Arquivo
         switch (keyData)
@@ -1765,7 +1834,8 @@ sealed class MainForm : Form
                 for (var c = foco; c != null; c = c.Parent) if (c is NumericUpDown n) _ = n.Value;
                 if (_btnImprimir.Enabled) Imprimir();
                 return true;
-            case Keys.Control | Keys.Shift | Keys.E: ExportarPngDialogo(); return true;
+            case Keys.Control | Keys.Shift | Keys.E: ExportarImagemDialogo(jpeg: false); return true;
+            case Keys.Control | Keys.Shift | Keys.J: ExportarImagemDialogo(jpeg: true); return true;
         }
 
         if (!digitando)
@@ -1854,6 +1924,69 @@ sealed class MainForm : Form
     private Botao _btnLista = null!, _btnLateral = null!;
     private ToolTip _dicasLaterais = null!;
     private const int LarguraLista = 304, LarguraLateral = 384, AlturaCabecalho = 62;
+    /// <summary>Larguras (a 100%) das laterais, puxadas com o mouse na divisa com a prévia; lembradas no config.</summary>
+    private int _larguraLista = LarguraLista, _larguraLateral = LarguraLateral;
+    private const int ListaMin = 240, ListaMax = 560, LateralMin = 330, LateralMax = 640;
+
+    /// <summary>
+    /// Puxar a divisa entre a prévia e uma lateral (o vão entre as colunas) muda a largura dela, como num divisor.
+    /// Duplo clique na divisa volta à largura padrão.
+    /// </summary>
+    private void PrepararDivisorasLaterais()
+    {
+        int arrastando = -1, inicioX = 0, inicioLargura = 0;
+        int Divisa(Point p)
+        {
+            if (p.Y < _raiz.GetRowHeights()[0]) return -1;
+            var colunas = _raiz.GetColumnWidths();
+            int folga = Tema.E(10);
+            if (_listaAberta && Math.Abs(p.X - colunas[0]) <= folga) return 0;
+            if (_lateralAberta && Math.Abs(p.X - (colunas[0] + colunas[1])) <= folga) return 2;
+            return -1;
+        }
+        void Aplicar(int coluna, int largura100)
+        {
+            if (coluna == 0) _larguraLista = Math.Clamp(largura100, ListaMin, ListaMax);
+            else _larguraLateral = Math.Clamp(largura100, LateralMin, LateralMax);
+            AplicarLaterais();
+        }
+        _raiz.MouseDown += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left || (arrastando = Divisa(e.Location)) < 0) return;
+            inicioX = e.X;
+            inicioLargura = arrastando == 0 ? _larguraLista : _larguraLateral;
+            _raiz.Capture = true;
+        };
+        _raiz.MouseMove += (_, e) =>
+        {
+            if (arrastando < 0)
+            {
+                _raiz.Cursor = Divisa(e.Location) >= 0 ? Cursors.VSplit : Cursors.Default;
+                return;
+            }
+            int dx = (int)Math.Round((e.X - inicioX) / Tema.Esc);
+            Aplicar(arrastando, arrastando == 0 ? inicioLargura + dx : inicioLargura - dx);
+        };
+        _raiz.MouseUp += (_, _) =>
+        {
+            if (arrastando < 0) return;
+            arrastando = -1;
+            _raiz.Capture = false;
+            _config.LarguraLista = _larguraLista == LarguraLista ? 0 : _larguraLista;
+            _config.LarguraLateral = _larguraLateral == LarguraLateral ? 0 : _larguraLateral;
+            SalvarConfig();
+        };
+        _raiz.MouseLeave += (_, _) => { if (arrastando < 0) _raiz.Cursor = Cursors.Default; };
+        _raiz.MouseDoubleClick += (_, e) =>
+        {
+            int coluna = Divisa(e.Location);
+            if (coluna < 0) return;
+            Aplicar(coluna, coluna == 0 ? LarguraLista : LarguraLateral);
+            _config.LarguraLista = coluna == 0 ? 0 : _config.LarguraLista;
+            _config.LarguraLateral = coluna == 2 ? 0 : _config.LarguraLateral;
+            SalvarConfig();
+        };
+    }
     private bool _escalada;
     private bool _paginaCurta;
     /// <summary>Antes de a janela ir para a escala da tela, as medidas ainda são as de 100%.</summary>
@@ -1866,8 +1999,8 @@ sealed class MainForm : Form
     {
         bool lista = _listaAberta, lateral = _lateralAberta;
         _raiz.SuspendLayout();
-        _raiz.ColumnStyles[0].Width = lista ? Med(LarguraLista) : 0;
-        _raiz.ColumnStyles[2].Width = lateral ? Med(LarguraLateral) : 0;
+        _raiz.ColumnStyles[0].Width = lista ? Med(_larguraLista) : 0;
+        _raiz.ColumnStyles[2].Width = lateral ? Med(_larguraLateral) : 0;
         _painelEsquerdo.Visible = lista;
         _painelDireito.Visible = lateral;
         _raiz.ResumeLayout();
@@ -2677,6 +2810,8 @@ sealed class MainForm : Form
             else GirarPecas(alvo, todasAsCopias: false);
         });
         if (temOutrasCopias) Item("⟳  Girar a foto no quadro (todas as cópias)", () => GirarPecas(alvo, todasAsCopias: true));
+        Item("⇋  Espelhar na horizontal", () => EspelharPecas(indices, horizontal: true));
+        Item("⇅  Espelhar na vertical", () => EspelharPecas(indices, horizontal: false));
         if (pecas == 1)
         {
             menu.Items.Add(new ToolStripSeparator());
@@ -2689,30 +2824,259 @@ sealed class MainForm : Form
         Item(pecas == 1 ? "⎘  Copiar" : $"⎘  Copiar {pecas} peças", () => CopiarPecas(alvo, indices), "Ctrl+C");
         Item(pecas == 1 ? "⇄  Recortar (para colar em outra folha)" : $"⇄  Recortar {pecas} peças", () => RecortarPecas(indices), "Ctrl+X");
         if (PodeColar()) Item("📋  Colar", Colar, "Ctrl+V");
+        // Enviar para outra folha (sem arrastar): folhas que existem e, no modo livre, uma folha nova no fim.
+        if (!_modoPoster && PodeMexerEntreFolhas(avisar: false) && (_paginas.Count > 1 || ModoLivreElementos))
+        {
+            var enviar = new ToolStripMenuItem(pecas == 1 ? "➜  Enviar para a folha" : $"➜  Enviar {pecas} peças para a folha");
+            for (int f = 0; f < _paginas.Count; f++)
+            {
+                if (f == _paginaAtual) continue;
+                int destino = f;
+                var sub = new ToolStripMenuItem($"Folha {f + 1}");
+                sub.Click += (_, _) => EnviarParaFolha(indices, destino);
+                enviar.DropDownItems.Add(sub);
+            }
+            if (ModoLivreElementos)
+            {
+                var nova = new ToolStripMenuItem("Nova folha (no fim)");
+                nova.Click += (_, _) => EnviarParaFolha(indices, _paginas.Count);
+                enviar.DropDownItems.Add(nova);
+            }
+            if (enviar.DropDownItems.Count > 0) menu.Items.Add(enviar);
+        }
         menu.Items.Add(new ToolStripSeparator());
         Item(pecas == 1 ? "✕  Remover da folha" : $"✕  Remover {pecas} peças", () => RemoverPecas(alvo), "Delete");
+        MostrarMenu(menu, _preview, ponto);
+    }
 
+    /// <summary>Cores do tema no menu e descarte ao fechar.</summary>
+    private static void MostrarMenu(ContextMenuStrip menu, Control onde, Point ponto)
+    {
         var p = Tema.Atual;
         menu.BackColor = p.Superficie;
         foreach (ToolStripItem i in menu.Items) { i.BackColor = p.Superficie; i.ForeColor = p.Texto; }
-        menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
-        menu.Show(_preview, ponto);
+        foreach (var sub in menu.Items.OfType<ToolStripMenuItem>().SelectMany(m => m.DropDownItems.Cast<ToolStripItem>()))
+        {
+            sub.BackColor = p.Superficie;
+            sub.ForeColor = p.Texto;
+        }
+        menu.Closed += (_, _) => onde.BeginInvoke(menu.Dispose);
+        menu.Show(onde, ponto);
+    }
+
+    /// <summary>Botão direito no papel (fora das peças): colar e mexer na folha (nova, duplicar, excluir).</summary>
+    private void MostrarMenuFolha(Point ponto)
+    {
+        if (_modoPoster) return;
+        var menu = new ContextMenuStrip { ShowImageMargin = false, Font = Tema.Fonte(10) };
+        void Item(string texto, Action acao, string? atalho = null, bool ativo = true)
+        {
+            var mi = new ToolStripMenuItem(texto) { ShortcutKeyDisplayString = atalho, Enabled = ativo };
+            mi.Click += (_, _) => acao();
+            menu.Items.Add(mi);
+        }
+        Item("📋  Colar nesta folha", () => Colar(), "Ctrl+V", PodeColar());
+        menu.Items.Add(new ToolStripSeparator());
+        Item("＋  Nova folha em branco abaixo", NovaFolhaEmBranco, "Ctrl+Enter", ModoLivreElementos);
+        Item("⧉  Duplicar esta folha", DuplicarFolha, "Ctrl+Shift+D", _paginas.Count > 0);
+        Item("🗑  Excluir esta folha", ExcluirFolha, null, _paginas.Count > 0);
+        if (_swEditar.Checked && _preview.Pecas.Count > 0)
+        {
+            menu.Items.Add(new ToolStripSeparator());
+            Item("Selecionar tudo", () => _preview.SelecionarTudo(), "Ctrl+A");
+        }
+        MostrarMenu(menu, _preview, ponto);
+    }
+
+    // ---------------- Folhas: nova, duplicar, excluir (como no Canva) ----------------
+
+    /// <summary>A folha ativa, dentro das que existem.</summary>
+    private int FolhaAtivaValida => Math.Clamp(_paginaAtual, 0, Math.Max(0, _paginas.Count - 1));
+
+    /// <summary>Modo livre: muda o número das folhas manuais depois de <paramref name="depoisDe"/> (peças e em branco).</summary>
+    private void DeslocarFolhasManuais(int depoisDe, int delta)
+    {
+        foreach (var item in _itens.Where(i => i.Fixa && i.FolhaFixa > depoisDe)) item.FolhaFixa += delta;
+        _folhasEmBranco = _folhasEmBranco.Select(f => f > depoisDe ? f + delta : f).ToHashSet();
+    }
+
+    /// <summary>Tamanho pronto: os ajustes à mão andam junto com as folhas (folha nova no meio, ou uma folha a menos).</summary>
+    private void DeslocarAjustes(int depoisDe, int delta, bool copiarParaAProxima = false)
+    {
+        Dictionary<(int, int), T> Mover<T>(Dictionary<(int Pagina, int Celula), T> origem)
+        {
+            var novo = new Dictionary<(int, int), T>();
+            foreach (var ((p, c), v) in origem)
+            {
+                if (delta < 0 && p == depoisDe + 1) continue; // a folha excluída
+                if (p > depoisDe) novo[(p + delta, c)] = v;
+                else novo[(p, c)] = v;
+                if (copiarParaAProxima && p == depoisDe) novo[(p + 1, c)] = v;
+            }
+            return novo;
+        }
+        var ajustes = Mover(_ajustes);
+        var giros = Mover(_girosPeca);
+        _ajustes.Clear();
+        foreach (var (k, v) in ajustes) _ajustes[k] = v;
+        _girosPeca.Clear();
+        foreach (var (k, v) in giros) _girosPeca[k] = v;
+    }
+
+    /// <summary>Ctrl+Enter: folha em branco logo abaixo da ativa (só no modo livre, onde as peças ficam soltas).</summary>
+    private void NovaFolhaEmBranco()
+    {
+        if (_modoPoster) return;
+        if (!ModoLivreElementos)
+        {
+            MessageBox.Show(this, "Folha em branco só no modo Livre (em \"Tamanho\", escolha Livre).\n" +
+                "Nos tamanhos prontos as folhas vêm da lista de fotos; use \"Duplicar esta folha\".",
+                "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        if (!PodeMexerEntreFolhas(avisar: true)) return;
+        _preview.CancelarRecorte();
+        int nova = _paginas.Count == 0 ? 0 : FolhaAtivaValida + 1;
+        FixarTodasAsFolhas();
+        DeslocarFolhasManuais(nova - 1, +1);
+        _folhasEmBranco.Add(nova);
+        RecriarLinhas();
+        Recalcular();
+        IrParaPagina(nova, rolar: true);
+    }
+
+    /// <summary>Ctrl+Shift+D: repete a folha ativa logo abaixo dela (no pronto, as mesmas fotos de novo).</summary>
+    private void DuplicarFolha()
+    {
+        if (_modoPoster || _paginas.Count == 0 || !PodeMexerEntreFolhas(avisar: true)) return;
+        _preview.CancelarRecorte();
+        int p = FolhaAtivaValida;
+        if (ModoLivreElementos)
+        {
+            var mapa = FixarTodasAsFolhas();
+            var pecas = mapa.Where(kv => kv.Key.Pagina == p).OrderBy(kv => kv.Key.Indice).Select(kv => kv.Value).ToList();
+            DeslocarFolhasManuais(p, +1);
+            if (pecas.Count == 0) _folhasEmBranco.Add(p + 1);
+            foreach (var item in pecas)
+            {
+                var copia = item.CriarCopia();
+                copia.Copias = 1;
+                copia.FolhaFixa = p + 1;
+                copia.MolduraFixa = item.MolduraFixa;
+                copia.GiroFixo = item.GiroFixo;
+                _itens.Add(copia);
+            }
+        }
+        else
+        {
+            int porFolha = Math.Max(1, _layout.PorFolha);
+            var fila = Fila.Montar(_itens.Select(i => (i, i.Copias)), 1);
+            int ini = Math.Min(p * porFolha, fila.Count), fim = Math.Min(fila.Count, ini + porFolha);
+            fila.InsertRange(fim, fila.GetRange(ini, fim - ini));
+            // Folha cheia: a cópia é uma folha nova, com os mesmos ajustes; as de depois andam uma folha.
+            if (fim - ini == porFolha) DeslocarAjustes(p, +1, copiarParaAProxima: true);
+            ListaPelaFila(fila);
+        }
+        RecriarLinhas();
+        Recalcular();
+        IrParaPagina(Math.Min(p + 1, _paginas.Count - 1), rolar: true);
+    }
+
+    /// <summary>Tira a folha ativa com as peças dela (o Ctrl+Z traz de volta).</summary>
+    private void ExcluirFolha()
+    {
+        if (_modoPoster || _paginas.Count == 0 || !PodeMexerEntreFolhas(avisar: true)) return;
+        _preview.CancelarRecorte();
+        _preview.LimparSelecao();
+        int p = FolhaAtivaValida;
+        if (ModoLivreElementos)
+        {
+            var mapa = FixarTodasAsFolhas();
+            foreach (var (chave, item) in mapa) if (chave.Pagina == p) _itens.Remove(item);
+            _folhasEmBranco.Remove(p);
+            DeslocarFolhasManuais(p, -1);
+        }
+        else
+        {
+            int porFolha = Math.Max(1, _layout.PorFolha);
+            var fila = Fila.Montar(_itens.Select(i => (i, i.Copias)), 1);
+            int ini = Math.Min(p * porFolha, fila.Count), fim = Math.Min(fila.Count, ini + porFolha);
+            fila.RemoveRange(ini, fim - ini);
+            DeslocarAjustes(p - 1, -1);
+            ListaPelaFila(fila);
+        }
+        RecriarLinhas();
+        Recalcular();
+        IrParaPagina(Math.Min(p, Math.Max(0, _paginas.Count - 1)), rolar: true);
+    }
+
+    /// <summary>"Enviar para a folha": como arrastar até a outra folha, mantendo o lugar na folha.</summary>
+    private void EnviarParaFolha(IReadOnlyList<int> indices, int destino)
+    {
+        var celulas = CelulasDaPagina(_paginaAtual);
+        var validos = indices.Where(i => i >= 0 && i < celulas.Count).ToList();
+        if (validos.Count == 0) return;
+        MoverEntreFolhas(validos, destino, validos.Select(i => celulas[i]).ToList());
+        IrParaPagina(_paginaAtual, rolar: true);
+    }
+
+    /// <summary>
+    /// Espelha a foto das peças (todas as cópias, como o ⟳). A foto é espelhada antes do giro: com ela deitada na tela
+    /// (90° ou 270°), espelhar "na horizontal" da tela é espelhar na vertical da foto.
+    /// </summary>
+    private void EspelharPecas(IReadOnlyList<int> indices, bool horizontal)
+    {
+        var celulas = CelulasDaPagina(_paginaAtual);
+        var feitas = new HashSet<ItemImagem>();
+        foreach (var i in indices)
+        {
+            if (i < 0 || i >= _preview.Pecas.Count || i >= celulas.Count) continue;
+            var item = _preview.Pecas[i];
+            if (!feitas.Add(item)) continue;
+            int rot = EncaixeImagem.RotacaoTotal(item.LarguraPx, item.AlturaPx, celulas[i], _preview.Preset?.GirarImagemAuto ?? false, item.Rotacao);
+            if (horizontal == (rot % 180 == 0)) item.EspelharH = !item.EspelharH;
+            else item.EspelharV = !item.EspelharV;
+        }
+        RecriarLinhas();
+        Recalcular();
     }
 
     /// <summary>
     /// Recorte confirmado na prévia (vale para todas as cópias da foto). No modo livre, a peça fica do tamanho
     /// do recorte, como no Word (a foto não muda de escala); num tamanho pronto, a peça continua do mesmo tamanho.
     /// </summary>
-    private void AplicarRecorte(int indice, Retangulo recorte, Retangulo naFolha, int rotacaoUsuario)
+    private void AplicarRecorte(int indice, Retangulo recorte, Retangulo naFolha, int rotacaoUsuario, double giro)
     {
         if (indice < 0 || indice >= _preview.Pecas.Count) return;
+        int pagina = _paginaAtual;
         var item = _preview.Pecas[indice];
         bool livre = ModoLivreElementos;
+        giro = ((giro % 360) + 360) % 360;
+        if (giro < 0.01 || giro > 359.99) giro = 0;
+        var giros = GiroDasPecas(pagina);
+        double giroAntes = giros != null && indice < giros.Count ? giros[indice] : 0;
+
+        // Modo livre com peças arrumadas à mão (movidas ou giradas): o recorte muda o tamanho da peça e o motor
+        // arrumaria as folhas de novo, desfazendo o que foi feito. Então as folhas ficam como estão (manuais).
+        if (livre && !PaginaManual(pagina) && (_ajustes.Count > 0 || _girosPeca.Count > 0 || giro != 0)
+            && PodeMexerEntreFolhas(avisar: false) && FixarTodasAsFolhas().TryGetValue((pagina, indice), out var fixa))
+            item = fixa;
+
         item.Recorte = recorte;
         item.Rotacao = rotacaoUsuario;
         item.DeslocX = item.DeslocY = 0;
         if (livre) (item.LarguraMm, item.AlturaMm) = (naFolha.Largura, naFolha.Altura);
-        if (livre && PaginaManual(_paginaAtual) && item.Fixa) item.MolduraFixa = naFolha;
+        if (livre && item.Fixa)
+        {
+            item.MolduraFixa = giro == 0 ? naFolha : EdicaoPagina.CaberGirado(naFolha, giro, _layout.AreaUtil);
+            item.GiroFixo = giro;
+        }
+        else if (!livre && Math.Abs(giro - giroAntes) > 0.01)
+        {
+            // Tamanho pronto: a casa não muda de tamanho com o recorte; só o giro feito na alça ↻ do recorte.
+            var celulas = CelulasDaPagina(pagina);
+            if (indice < celulas.Count) DefinirGiro(pagina, indice, giro, EdicaoPagina.CaberGirado(celulas[indice], giro, _layout.AreaUtil));
+        }
         RecriarLinhas();
         Recalcular();
     }
@@ -2832,7 +3196,7 @@ sealed class MainForm : Form
             if (Clipboard.ContainsData(FormatoPecas) && _copiadas.Count > 0) { ColarPecas(); return; }
             if (Clipboard.ContainsFileDropList())
             {
-                await AdicionarArquivos(Clipboard.GetFileDropList().Cast<string>().ToList());
+                await AdicionarNaFolhaAtiva(Clipboard.GetFileDropList().Cast<string>().ToList());
                 return;
             }
             if (Clipboard.ContainsImage())
@@ -2844,13 +3208,51 @@ sealed class MainForm : Form
                     Directory.CreateDirectory(pasta);
                     var arquivo = Path.Combine(pasta, $"colada-{DateTime.Now:yyyyMMdd-HHmmss}.png");
                     imagem.Save(arquivo, System.Drawing.Imaging.ImageFormat.Png);
-                    await AdicionarArquivos([arquivo]);
+                    await AdicionarNaFolhaAtiva([arquivo]);
                     return;
                 }
             }
         }
         catch (System.Runtime.InteropServices.ExternalException) { /* área de transferência ocupada */ }
         if (_copiadas.Count > 0) ColarPecas();
+    }
+
+    /// <summary>
+    /// Colar arquivos ou imagem de fora (Ctrl+V ou botão direito na folha): as fotos entram na folha ATIVA, como as
+    /// peças copiadas aqui. Sem folha ainda (ou no pôster / frente e verso), só entram na lista. Um passo no Ctrl+Z.
+    /// </summary>
+    private async Task AdicionarNaFolhaAtiva(List<string> arquivos)
+    {
+        var antes = _itens.ToHashSet();
+        int pagina = _paginaAtual;
+        bool tinhaFolhas = _paginas.Count > 0 && _itens.Count > 0 || _folhasEmBranco.Count > 0;
+        _historicoSuspenso++;
+        try
+        {
+            await AdicionarArquivos(arquivos);
+            if (IsDisposed) return;
+            var novos = _itens.Where(i => !antes.Contains(i)).ToList();
+            if (!tinhaFolhas || novos.Count == 0 || _modoPoster || !PodeMexerEntreFolhas(avisar: false)) return;
+            _itens.RemoveAll(novos.Contains);
+            RecriarLinhas();
+            Recalcular();
+            var (copiadas, posicoes) = (_copiadas, _posicoesCopiadas);
+            _copiadas = novos.Select(i => (i, i.Copias)).ToList();
+            _posicoesCopiadas = [];
+            _paginaAtual = Math.Clamp(pagina, 0, Math.Max(0, _paginas.Count - 1));
+            if (!ColarNaFolhaAtiva())
+            {
+                _itens.AddRange(novos);
+                RecriarLinhas();
+                Recalcular();
+            }
+            (_copiadas, _posicoesCopiadas) = (copiadas, posicoes);
+        }
+        finally
+        {
+            _historicoSuspenso--;
+            if (!IsDisposed) RegistrarEstado();
+        }
     }
 
     /// <summary>Ctrl+X: copia e tira as peças; o Ctrl+V põe na folha que estiver ativa (para levar de uma folha a outra).</summary>
@@ -2909,7 +3311,9 @@ sealed class MainForm : Form
     private void MoverEntreFolhas(IReadOnlyList<int> indices, int destino, IReadOnlyList<Retangulo> molduras)
     {
         int origem = _paginaAtual;
-        if (origem < 0 || origem >= _paginas.Count || destino < 0 || destino >= _paginas.Count) return;
+        // Modo livre aceita uma folha a mais (nova, no fim: "Enviar para a folha" → "Nova folha").
+        if (origem < 0 || origem >= _paginas.Count || destino < 0 || destino > _paginas.Count
+            || (destino == _paginas.Count && !ModoLivreElementos)) return;
         var validos = indices.Select((i, k) => (i, k)).Where(t => t.i >= 0 && t.i < _paginas[origem].Count).ToList();
         if (validos.Count == 0 || !PodeMexerEntreFolhas(avisar: true)) { Recalcular(); return; }
 
@@ -3020,10 +3424,19 @@ sealed class MainForm : Form
         var novas = _copiadas.SelectMany(c => Enumerable.Repeat(c.Item, Math.Max(0, c.Copias))).ToList();
         if (novas.Count == 0) return false;
 
-        if (ModoLivreElementos && PaginaManual(pagina))
+        bool manual = ModoLivreElementos && PaginaManual(pagina);
+        // Modo livre com folhas manuais (ou em branco): todas ficam manuais e as peças entram na folha ativa.
+        if (ModoLivreElementos && !manual && (_itens.Any(i => i.Fixa) || _folhasEmBranco.Count > 0))
+        {
+            FixarTodasAsFolhas();
+            manual = true;
+        }
+        if (manual)
         {
             var area = _layout.AreaUtil;
-            var ocupadas = _paginas[pagina].Select(i => EdicaoPagina.EnvolventeGirado(i.MolduraFixa, i.GiroFixo)).ToList();
+            var usadas = new HashSet<ItemImagem>(_itens);
+            var ocupadas = _itens.Where(i => i.Fixa && i.FolhaFixa == pagina)
+                .Select(i => EdicaoPagina.EnvolventeGirado(i.MolduraFixa, i.GiroFixo)).ToList();
             for (int k = 0; k < novas.Count; k++)
             {
                 var origem = novas[k];
@@ -3036,7 +3449,8 @@ sealed class MainForm : Form
                     caixa = livre;
                 }
                 ocupadas.Add(caixa);
-                var nova = origem.CriarCopia();
+                // Foto que não está na lista (colada de fora, ou recortada com Ctrl+X) entra ela mesma na 1ª vez.
+                var nova = usadas.Add(origem) ? origem : origem.CriarCopia();
                 nova.Copias = 1;
                 nova.FolhaFixa = pagina;
                 nova.MolduraFixa = moldura;
@@ -3044,7 +3458,6 @@ sealed class MainForm : Form
                 _itens.Add(nova);
             }
         }
-        else if (ModoLivreElementos && _itens.Any(i => i.Fixa)) return false; // folhas novas (depois das manuais): vai para o fim
         else
         {
             // Grade ou modo livre automático: entram logo depois da última peça da folha ativa.
@@ -3240,6 +3653,7 @@ sealed class MainForm : Form
             _preview.Invalidate();
             _btnAnterior.Enabled = _paginaAtual > 0;
             _btnProxima.Enabled = _paginaAtual < totalFolhas - 1;
+            _btnNovaFolha.Visible = _btnDuplicarFolha.Visible = false;
             return;
         }
 
@@ -3274,6 +3688,9 @@ sealed class MainForm : Form
         };
         _btnAnterior.Enabled = pagina > 0;
         _btnProxima.Enabled = pagina < total - 1;
+        _btnNovaFolha.Visible = _btnDuplicarFolha.Visible = !_frenteVerso;
+        _btnNovaFolha.Enabled = ModoLivreElementos;
+        _btnDuplicarFolha.Enabled = _paginas.Count > 0 && _itens.Count + _folhasEmBranco.Count > 0;
     }
 
     private void AtualizarResumo()
@@ -3347,6 +3764,20 @@ sealed class MainForm : Form
     // ---------------- Impressão ----------------
 
     private ConfirmarImpressaoForm? _confirmacao;
+    /// <summary>Folhas escolhidas na confirmação da impressão (a partir de 0), ou null = todas.</summary>
+    private List<int>? _folhasEscolhidas;
+
+    /// <summary>Folhas que a pessoa vê numeradas: no frente e verso, folhas de papel (frente + verso = 1).</summary>
+    private int TotalFolhasParaEscolher => _modoPoster ? _folhasPoster.Count : _frenteVerso ? _paginas.Count / 2 : _paginas.Count;
+
+    /// <summary>Páginas (índices em <c>_paginas</c>) das folhas escolhidas; no frente e verso, a frente e o verso de cada uma.</summary>
+    private List<int> PaginasDasFolhas(List<int>? folhas)
+    {
+        if (folhas == null) return Enumerable.Range(0, _paginas.Count).ToList();
+        return _frenteVerso
+            ? folhas.SelectMany(f => new[] { 2 * f, 2 * f + 1 }).Where(p => p < _paginas.Count).ToList()
+            : folhas.Where(p => p < _paginas.Count).ToList();
+    }
 
     /// <summary>Confirmação: resumo, preferências e troca de impressora (a mesma escolha do rodapé).</summary>
     private bool ConfirmarImpressao()
@@ -3380,9 +3811,14 @@ sealed class MainForm : Form
         }
 
         using var confirmar = new ConfirmarImpressaoForm(Resumo, AbrirPreferenciasDriver, RestaurarDriverPadrao, () => DevmodeAtual() != null,
-            [.. _cmbImpressora.Items.Cast<string>()], () => ImpressoraSelecionada, Trocar);
+            [.. _cmbImpressora.Items.Cast<string>()], () => ImpressoraSelecionada, Trocar, TotalFolhasParaEscolher);
         _confirmacao = confirmar;
-        try { return confirmar.ShowDialog(this) == DialogResult.OK; }
+        try
+        {
+            bool ok = confirmar.ShowDialog(this) == DialogResult.OK;
+            _folhasEscolhidas = confirmar.Folhas;
+            return ok;
+        }
         finally { _confirmacao = null; }
     }
 
@@ -3415,15 +3851,19 @@ sealed class MainForm : Form
         Cursor = Cursors.WaitCursor;
         try
         {
+            var escolhidas = _folhasEscolhidas;
             if (_modoPoster)
-                Impressao.ImprimirPoster(impressora, Papel.A4, _folhasPoster.ToList(), _swEmendas.Checked, DevmodeAtual());
+                Impressao.ImprimirPoster(impressora, Papel.A4,
+                    _folhasPoster.Where((_, i) => escolhidas == null || escolhidas.Contains(i)).ToList(), _swEmendas.Checked, DevmodeAtual());
             else
             {
+                // Só as folhas escolhidas ("1-3, 5"); cada uma com as suas peças, ajustes e giros.
+                var idx = PaginasDasFolhas(escolhidas);
                 // Frente e verso: as folhas do verso saem deslocadas pela calibração desta impressora.
                 var ajuste = _frenteVerso ? AjusteVersoAtual : null;
-                Impressao.Imprimir(impressora, _layout.Papel, _presetEfetivo, _paginas,
-                    CelulasDaPagina, _swLinhasBorda.Checked, DevmodeAtual(), GiroDasPecas,
-                    ajuste is AjusteVerso a ? p => p % 2 == 1 ? (a.XMm, a.YMm) : (0, 0) : null);
+                Impressao.Imprimir(impressora, _layout.Papel, _presetEfetivo, idx.Select(i => _paginas[i]).ToList(),
+                    j => CelulasDaPagina(idx[j]), _swLinhasBorda.Checked, DevmodeAtual(), j => GiroDasPecas(idx[j]),
+                    ajuste is AjusteVerso a ? j => idx[j] % 2 == 1 ? (a.XMm, a.YMm) : (0, 0) : null);
             }
         }
         catch (Exception ex)
@@ -3555,7 +3995,8 @@ sealed class MainForm : Form
         Item("💾  Salvar projeto como…", "Ctrl+Shift+S", () => SalvarProjeto(comoNovo: true));
         menu.Items.Add(new ToolStripSeparator());
         Item("📄  Exportar PDF (qualidade máxima)…", "Ctrl+E", ExportarPdfDialogo);
-        Item("🖼  Exportar PNG (fundo transparente)…", "Ctrl+Shift+E", ExportarPngDialogo);
+        Item("🖼  Exportar PNG (fundo transparente)…", "Ctrl+Shift+E", () => ExportarImagemDialogo(jpeg: false));
+        Item("🖼  Exportar JPEG (alta qualidade)…", "Ctrl+Shift+J", () => ExportarImagemDialogo(jpeg: true));
         menu.Opening += (_, _) =>
         {
             var p = Tema.Atual;
@@ -3672,6 +4113,7 @@ sealed class MainForm : Form
         LivreAltura = _medidaA,
         LivreTravada = _medidaTravada,
         LivreJuntar = _swJuntar.Checked,
+        FolhasEmBranco = _folhasEmBranco.Count > 0 ? [.. _folhasEmBranco.Order()] : null,
         LivreQuantidade = _numLivreQtd.Value,
         LivreRedondo = _segFormatoLivre.Selecionado == 1,
         FrenteVerso = _frenteVerso,
@@ -3721,7 +4163,7 @@ sealed class MainForm : Form
             var moldura = f.Moldura is [var mx, var my, var ml, var ma] ? new Retangulo(mx, my, ml, ma) : default;
             int folha = f.Folha is int n && n >= 0 && f.Moldura != null ? n : -1;
             itens.Add(new FotoNaLista(item, Math.Max(1, f.Copias), f.DeslocX, f.DeslocY, EncaixeImagem.Normalizar(f.Rotacao),
-                f.LarguraMm, f.AlturaMm, f.Travada, recorte, folha, moldura, folha >= 0 ? f.Giro : 0));
+                f.LarguraMm, f.AlturaMm, f.Travada, recorte, folha, moldura, folha >= 0 ? f.Giro : 0, f.EspelharH, f.EspelharV));
         }
         return (dados, itens);
     }
@@ -3764,7 +4206,7 @@ sealed class MainForm : Form
                 dados.ModoPoster, Limitar(_numColunas, dados.Colunas), Limitar(_numLinhas, dados.Linhas), dados.PorTamanho,
                 Limitar(_numLarguraFinal, dados.LarguraFinal), dados.PosterCortar, dados.Emendas,
                 new ConfigLivre(Math.Clamp(dados.LivreModo, 0, 3), dados.LivreLargura, dados.LivreAltura, dados.LivreQuantidade, dados.LivreRedondo, dados.LivreTravada, dados.LivreJuntar),
-                dados.FrenteVerso, dados.MargemCurta, dados.Verso180);
+                dados.FrenteVerso, dados.MargemCurta, dados.Verso180, dados.FolhasEmBranco);
             Restaurar(estado);
             // O Restaurar recalcula a grade (pode ter apagado os ajustes): devolve as peças para onde estavam.
             foreach (var (chave, r) in ajustes) _ajustes[chave] = r;
@@ -3789,6 +4231,7 @@ sealed class MainForm : Form
             return;
         }
         if (_modoPoster ? _folhasPoster.Count == 0 : _layout.PorFolha == 0) return;
+        if (!EscolherFolhas("Exportar PDF", out var escolhidas)) return;
         var nomeBase = _arquivoProjeto != null ? Path.GetFileNameWithoutExtension(_arquivoProjeto) : $"FotoPrint {DateTime.Now:dd-MM-yyyy HHmm}";
         using var dlg = new SaveFileDialog
         {
@@ -3806,13 +4249,16 @@ sealed class MainForm : Form
         {
             if (_modoPoster)
             {
-                ExportarPdf.Poster(dlg.FileName, _folhasPoster.ToList(), _swEmendas.Checked);
-                paginas = _folhasPoster.Count;
+                var folhas = _folhasPoster.Where((_, i) => escolhidas == null || escolhidas.Contains(i)).ToList();
+                ExportarPdf.Poster(dlg.FileName, folhas, _swEmendas.Checked);
+                paginas = folhas.Count;
             }
             else
             {
-                ExportarPdf.Fotos(dlg.FileName, _layout.Papel, _presetEfetivo, _paginas, CelulasDaPagina, GiroDasPecas, _swLinhasBorda.Checked);
-                paginas = _paginas.Count;
+                var idx = PaginasDasFolhas(escolhidas);
+                ExportarPdf.Fotos(dlg.FileName, _layout.Papel, _presetEfetivo, idx.Select(i => _paginas[i]).ToList(),
+                    j => CelulasDaPagina(idx[j]), j => GiroDasPecas(idx[j]), _swLinhasBorda.Checked);
+                paginas = idx.Count;
             }
         }
         catch (Exception ex)
@@ -3830,8 +4276,54 @@ sealed class MainForm : Form
         }
     }
 
-    /// <summary>Cada folha vira um PNG com fundo transparente, 300 DPI, no tamanho exato do papel.</summary>
-    private async void ExportarPngDialogo()
+    /// <summary>
+    /// Pergunta quais folhas (como no Canva: todas, ou "1-3, 5"). Com uma folha só, nem pergunta.
+    /// False = cancelou. <paramref name="folhas"/> null = todas (números da tela, a partir de 0).
+    /// </summary>
+    private bool EscolherFolhas(string titulo, out List<int>? folhas)
+    {
+        folhas = null;
+        int total = TotalFolhasParaEscolher;
+        if (total <= 1) return true;
+        using var f = new Form
+        {
+            Text = titulo + " — FotoPrint",
+            Font = Tema.Fonte(10),
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            StartPosition = FormStartPosition.CenterParent,
+            ShowInTaskbar = false,
+            MinimizeBox = false,
+            MaximizeBox = false,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        };
+        var raiz = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(22, 18, 22, 16) };
+        raiz.Controls.Add(new Label { Text = titulo, AutoSize = true, Font = Tema.Fonte(14, FontStyle.Bold), Margin = new Padding(0, 0, 0, 10) });
+        raiz.Controls.Add(new Label { Text = "Quais folhas? Deixe vazio para todas, ou digite, por exemplo, 1-3, 5, 8.", AutoSize = true, Tag = "secundario", Margin = new Padding(0, 0, 0, 4) });
+        var seletor = new SeletorFolhas(300) { Total = total };
+        raiz.Controls.Add(seletor);
+        var botoes = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Width = 420, Margin = new Padding(0, 10, 0, 0) };
+        var ok = new Botao { Text = "Continuar", Width = 150, Height = 44, Estilo = EstiloBotao.Primario, DialogResult = DialogResult.OK };
+        var cancelar = new Botao { Text = "Cancelar", Width = 116, Height = 44, DialogResult = DialogResult.Cancel, Margin = new Padding(0, 0, 8, 0) };
+        botoes.Controls.AddRange([ok, cancelar]);
+        raiz.Controls.Add(botoes);
+        f.Controls.Add(raiz);
+        f.AcceptButton = ok;
+        f.CancelButton = cancelar;
+        seletor.Mudou += (_, _) => ok.Enabled = seletor.Valido;
+        f.Shown += (_, _) => seletor.Focar();
+        Tema.Escalar(f);
+        Tema.Aplicar(f);
+        if (f.ShowDialog(this) != DialogResult.OK || !seletor.Valido) return false;
+        folhas = seletor.Todas ? null : seletor.Folhas;
+        return true;
+    }
+
+    /// <summary>
+    /// Cada folha vira uma imagem a 600 DPI no tamanho exato do papel: PNG com fundo transparente, ou JPEG em alta
+    /// qualidade (qualidade 100, papel branco).
+    /// </summary>
+    private async void ExportarImagemDialogo(bool jpeg)
     {
         if (_itens.Count == 0)
         {
@@ -3839,42 +4331,50 @@ sealed class MainForm : Form
             return;
         }
         if (_modoPoster ? _folhasPoster.Count == 0 : _layout.PorFolha == 0) return;
-        int folhas = _modoPoster ? _folhasPoster.Count : _paginas.Count;
+        string formato = jpeg ? "JPEG" : "PNG", ext = jpeg ? ".jpg" : ".png";
+        if (!EscolherFolhas("Exportar " + formato, out var escolhidas)) return;
+        // Números das folhas (a partir de 0) como aparecem na tela: o arquivo leva o número dela ("folha 03").
+        var numeros = escolhidas ?? Enumerable.Range(0, TotalFolhasParaEscolher).ToList();
+        int folhas = _modoPoster ? numeros.Count : PaginasDasFolhas(escolhidas).Count;
         var nomeBase = _arquivoProjeto != null ? Path.GetFileNameWithoutExtension(_arquivoProjeto) : $"FotoPrint {DateTime.Now:dd-MM-yyyy HHmm}";
         using var dlg = new SaveFileDialog
         {
-            Title = folhas > 1 ? $"Exportar PNG ({folhas} folhas: um arquivo por folha)" : "Exportar PNG",
-            Filter = "Imagem PNG (*.png)|*.png",
-            FileName = nomeBase + ".png",
+            Title = folhas > 1 ? $"Exportar {formato} ({folhas} folhas: um arquivo por folha)" : "Exportar " + formato,
+            Filter = jpeg ? "Imagem JPEG (*.jpg)|*.jpg;*.jpeg" : "Imagem PNG (*.png)|*.png",
+            FileName = nomeBase + ext,
             AddExtension = true,
-            DefaultExt = ".png",
+            DefaultExt = ext,
         };
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
 
         // Tudo que a exportação precisa é copiado aqui; o desenho roda fora da tela (folhas grandes demoram).
         var arquivo = dlg.FileName;
         bool emendas = _swEmendas.Checked, linhasBorda = _swLinhasBorda.Checked;
-        var folhasPoster = _folhasPoster.ToList();
+        var folhasPoster = _folhasPoster.Where((_, i) => numeros.Contains(i)).ToList();
         var papel = _layout.Papel;
         var preset = _presetEfetivo;
-        var paginas = _paginas.Select(p => p.ToList()).ToList();
-        var celulas = Enumerable.Range(0, paginas.Count).Select(CelulasDaPagina).ToList();
-        var giros = Enumerable.Range(0, paginas.Count).Select(GiroDasPecas).ToList();
+        var idx = _modoPoster ? [] : PaginasDasFolhas(escolhidas);
+        var paginas = idx.Select(i => _paginas[i].ToList()).ToList();
+        var celulas = idx.Select(CelulasDaPagina).ToList();
+        var giros = idx.Select(GiroDasPecas).ToList();
         bool poster = _modoPoster;
+        // Nome de cada arquivo com o número da folha na tela (no frente e verso, a página: frente 1 = 1, verso 1 = 2...).
+        var numerosArquivo = poster ? numeros : idx;
+        int totalNumeros = poster ? _folhasPoster.Count : _paginas.Count;
 
         Cursor = Cursors.WaitCursor;
-        _resumoLista.Text = $"Exportando {folhas} folha(s) em PNG...";
+        _resumoLista.Text = $"Exportando {folhas} folha(s) em {formato}...";
         List<string> criados;
         try
         {
             criados = await Task.Run(() => poster
-                ? ExportarPng.Poster(arquivo, folhasPoster, emendas)
-                : ExportarPng.Fotos(arquivo, papel, preset, paginas, celulas, giros, linhasBorda));
+                ? ExportarPng.Poster(arquivo, folhasPoster, emendas, jpeg, numerosArquivo, totalNumeros)
+                : ExportarPng.Fotos(arquivo, papel, preset, paginas, celulas, giros, linhasBorda, jpeg, numerosArquivo, totalNumeros));
         }
         catch (Exception ex)
         {
-            Registro.Erro("Exportar PNG", ex);
-            MessageBox.Show(this, "Não foi possível criar o PNG:\n\n" + ex.Message, "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Registro.Erro("Exportar " + formato, ex);
+            MessageBox.Show(this, $"Não foi possível criar o {formato}:\n\n" + ex.Message, "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
         finally
@@ -3884,7 +4384,8 @@ sealed class MainForm : Form
         }
 
         string onde = criados.Count == 1 ? criados[0] : $"{criados.Count} arquivos em {Path.GetDirectoryName(arquivo)}\n({Path.GetFileName(criados[0])}, ...)";
-        if (MessageBox.Show(this, $"PNG com fundo transparente ({ExportarPng.Dpi} DPI) salvo:\n{onde}\n\nAbrir a pasta?",
+        string descricao = jpeg ? $"JPEG em alta qualidade ({ExportarPng.Dpi} DPI)" : $"PNG com fundo transparente ({ExportarPng.Dpi} DPI)";
+        if (MessageBox.Show(this, $"{descricao} salvo:\n{onde}\n\nAbrir a pasta?",
                 "FotoPrint", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
         {
             try { System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{criados[0]}\""); }

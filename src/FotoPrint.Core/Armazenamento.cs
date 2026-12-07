@@ -29,6 +29,11 @@ public sealed class ConfigApp
     /// <summary>Laterais recolhidas (botões « » em cima da prévia), para a prévia ficar maior.</summary>
     public bool ListaRecolhida { get; set; }
     public bool LateralRecolhida { get; set; }
+    /// <summary>Largura (px a 100%) da lista de fotos e da lateral de tamanhos, puxadas com o mouse; 0 = padrão.</summary>
+    public int LarguraLista { get; set; }
+    public int LarguraLateral { get; set; }
+    /// <summary>"Editar a página": peças podem ficar uma por cima da outra (padrão, como no Canva).</summary>
+    public bool PermitirSobrepor { get; set; } = true;
     /// <summary>
     /// Fotos que chegam pelo Windows (botão direito, Enviar para, duplo clique) quando a janela já tem um trabalho:
     /// null = perguntar, "nova" = abrir em janela nova, "juntar" = juntar ao trabalho aberto.

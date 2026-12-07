@@ -27,6 +27,9 @@ sealed class FotoProjeto
     public int? Folha { get; set; }
     public double[]? Moldura { get; set; }
     public double Giro { get; set; }
+    /// <summary>Foto espelhada (antes do recorte).</summary>
+    public bool EspelharH { get; set; }
+    public bool EspelharV { get; set; }
 }
 
 /// <summary>Peça movida/redimensionada/girada à mão.</summary>
@@ -74,6 +77,8 @@ sealed class ProjetoDados
     public bool LivreTravada { get; set; } = true;
     /// <summary>Modo livre: juntar as páginas de PDF com as fotos na mesma folha.</summary>
     public bool LivreJuntar { get; set; }
+    /// <summary>Modo livre: folhas em branco (adicionadas com "Nova folha"), pelo número da folha manual.</summary>
+    public int[]? FolhasEmBranco { get; set; }
     /// <summary>Aba Frente e verso (pares frente/verso na lista) e como a folha vira.</summary>
     public bool FrenteVerso { get; set; }
     public bool MargemCurta { get; set; }
@@ -128,6 +133,8 @@ static class Projeto
                     Folha = item.Fixa ? item.FolhaFixa : null,
                     Moldura = item.Fixa ? [item.MolduraFixa.X, item.MolduraFixa.Y, item.MolduraFixa.Largura, item.MolduraFixa.Altura] : null,
                     Giro = item.Fixa ? item.GiroFixo : 0,
+                    EspelharH = item.EspelharH,
+                    EspelharV = item.EspelharV,
                 });
             }
             var entrada = zip.CreateEntry(ArquivoDados, CompressionLevel.Optimal);

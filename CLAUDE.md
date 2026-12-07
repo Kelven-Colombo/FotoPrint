@@ -31,6 +31,11 @@
 >   `LivreTravada`). O botão "Altura pela proporção da foto" saiu (o cadeado faz isso).
 > - **Opções da impressão agrupadas:** "Foto no quadro", "Linhas de corte", "Espaços", cada opção numa linha com o
 >   nome à esquerda e a chave (e o valor em cm) à direita (`LinhaOpcao`, `GrupoOpcoes`); clicar no nome liga/desliga.
+> - **07/12/2026, mais Canva:** abre com "Editar página" LIGADA; peças podem se sobrepor (opção no menu Alinhar, padrão
+>   ligada, imã continua); alinhar entre as peças; espelhar foto; enviar peça para outra folha; folha em branco
+>   (Ctrl+Enter, só no livre), duplicar (Ctrl+Shift+D) e excluir folha (botão direito no papel e ＋ ⧉ na barra das páginas);
+>   colar no botão direito do papel (imagens de fora entram na folha ativa); laterais com largura puxada pelo mouse;
+>   recorte de peça girada continua girado e ganha a alça ↻. Ver "Novidades de 07/12/2026".
 > - **03/12/2026 (3), estilo Canva:** folhas uma embaixo da outra (rolagem contínua), arrastar peças de uma folha para
 >   outra, Ctrl+X / Ctrl+V entre folhas, páginas de PDF cada uma na sua folha (chave "Juntar tudo na mesma folha") e
 >   cartão de impressão só com impressora + Imprimir. Ver "Folhas contínuas e entre folhas".
@@ -188,12 +193,14 @@ Recalcula ao trocar de tamanho e ao ligar/desligar "Cortar".
   (salva em %TEMP%\FotoPrint\colada-*.png e entra na lista). Testes não devem mexer na área de transferência do usuário.
   Desde 03/12/2026 as peças coladas entram na **folha ativa** (ver "Folhas contínuas e entre folhas"); com multiplicador,
   frente e verso ou pôster, continua somando cópias. **Ctrl+X** (ou "Recortar" no menu da peça) = copiar + remover.
-- **Editar a página** (chave, sempre começa desligada): clicar seleciona, arrastar move, alças nos cantos redimensionam
+- **Editar a página** (chave, **começa LIGADA** desde 07/12/2026, pedido do usuário): clicar seleciona, arrastar move, alças nos cantos redimensionam
   mantendo a proporção; setas = 0,5 mm (Shift = 5 mm). Nunca sai da área útil (`EdicaoPagina`, mínimo 5 mm).
   **Seleção múltipla**: Ctrl + clique soma/tira; arrastar no fundo faz laço (pega o que o laço tocar); Ctrl+A; Esc limpa.
   O grupo move junto e redimensiona como um bloco (alças no retângulo que envolve todos).
-  **Sem sobreposição**: a peça encosta e para; arrastando na diagonal, desliza rente à peça do caminho
-  (`MoverGrupoSemSobrepor`, `SemSobrepor`). Só encostar não conta como sobrepor.
+  **Sobreposição (07/12/2026):** por padrão as peças PODEM ficar uma por cima da outra, como no Canva
+  (`PreviewPagina.PermitirSobrepor`, `ConfigApp.PermitirSobrepor`, chave no menu Alinhar). Desligada: a peça encosta e
+  para; arrastando na diagonal, desliza rente à peça do caminho (`MoverGrupoSemSobrepor`, `SemSobrepor`).
+  Nos dois casos o imã das guias gruda a borda de uma na borda da outra.
   **Livre na folha**: só casas COM FOTO são peças. As casas vazias da grade (tracejadas) não se selecionam, não
   bloqueiam o caminho nem servem de guia (`PreviewPagina.Ocupadas`); casa vazia coberta por uma foto movida não é
   desenhada. (Erro corrigido em 07/11/2026: as vazias bloqueavam e as peças pareciam presas à grade.)
@@ -201,7 +208,10 @@ Recalcula ao trocar de tamanho e ao ligar/desligar "Cortar".
 - **Guias de alinhamento** (como no Canva): ao mover, borda/centro da peça (ou do grupo) gruda na borda/centro das
   outras peças com foto, nas bordas da área útil e no centro da folha, a até 5 px na tela; linhas rosa.
   Segurar **Alt** move livre. Lógica em `Guias.Alinhar` (Core, com testes); a guia é aplicada antes do "sem sobreposição".
-- **Alinhar ▾** (botão na barra, com "Editar a página" ligado): **sempre em relação à folha** — esquerda/direita/topo/base
+- **Alinhar ▾** (botão na barra, com "Editar a página" ligado). Com 2+ peças selecionadas o menu escolhe a referência
+  (não fecha ao escolher): **"Entre as peças selecionadas"** (padrão; `EdicaoPagina.AlinharEntreSi`: bordas/centros do
+  retângulo que envolve a seleção; distribuir = pontas ficam, as do meio com espaços iguais) ou **"Em relação à folha"**
+  — esquerda/direita/topo/base
   = bordas da área útil; centros = centro do papel. Várias peças vão juntas como um bloco (a formação não muda).
   Distribuir = espaços iguais entre as peças e até as bordas da área útil. Se sobreporia uma peça não selecionada ou
   não cabe, não aplica e avisa (`EdicaoPagina.Alinhar`). O menu tem também "Voltar a folha ao original".
@@ -350,6 +360,9 @@ Inspirada no "Imprimir Imagens" do Windows. Prioridade: o funcionário consegue 
 - **Cartão de impressão** (embaixo da lateral direita, fixo, fora da rolagem): **só a impressora e o Imprimir** (pedido do
   usuário, 03/12/2026). "⚙ Preferências" (• quando alteradas) e ↺ padrão ficam na **confirmação da impressão**; o papel
   aparece no resumo dela. **"Multiplicar a lista ×"** fica embaixo da lista de fotos (esquerda), acima do Completar folha.
+- **Largura das laterais (07/12/2026):** puxar o vão entre a prévia e a lista (ou a lateral) muda a largura (cursor ↔;
+  duplo clique volta ao padrão). Lista 240–560, lateral 330–640 (a 100%); lembradas em `ConfigApp.LarguraLista/LarguraLateral`
+  (0 = padrão). `PrepararDivisorasLaterais` no `_raiz`.
 - **Recolher laterais:** botões « » nas pontas da barra de cima da prévia escondem a lista de imagens e/ou a lateral de
   tamanhos (coluna vai a 0). Cada janela tem o seu estado; `ConfigApp.ListaRecolhida/LateralRecolhida` guarda como a
   próxima janela abre. Com as duas recolhidas a prévia vai de ~730 para ~1340 px de largura (1366).
@@ -445,6 +458,10 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   de recorte: a foto INTEIRA aparece apagada e o recorte aceso, com alças pretas em "L" nos cantos e traços no meio dos
   lados. Arrastar alça = mexe o lado (Shift num canto mantém a proporção); arrastar dentro = move o recorte.
   **Enter, duplo clique ou clique fora da foto** aplicam; **Esc** (ou Ctrl+Z) cancela. "Tirar o recorte" no menu.
+  **Peça girada na folha (07/12/2026):** o recorte trabalha no sistema da peça (`_recCentro`, `_recAngulo`; o mouse é
+  girado ao contrário em `Local`) e é desenhado girado. Alça **↻** embaixo do recorte gira a peça na mesma tela
+  (imã de 3° em 45°, Shift 15°); Enter aplica recorte + giro (`RecorteAplicado` leva o ângulo). No modo livre com peças
+  movidas/giradas à mão, aplicar o recorte deixa as folhas manuais (`FixarTodasAsFolhas`) para nada sair do lugar.
 - Vale para **todas as cópias** da foto. Guardado em `ItemImagem.Recorte` (fração 0–1 da foto SEM o giro escolhido,
   já com EXIF; `Core.Recorte` com testes: girar/desgirar, alças, pixels). `LarguraPx/AlturaPx` já são do recorte
   (`LarguraTotalPx/AlturaTotalPx` = foto inteira), então encaixe, DPI, pôster e medida natural seguem sozinhos.
@@ -490,6 +507,25 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - **Ctrl+X / Ctrl+V:** recortar tira as peças e guarda a posição delas; colar põe na folha ativa: grade/livre automático =
   logo depois da última peça dela; folha manual = no mesmo lugar de onde veio (ou no livre mais perto).
 
+### Novidades de 07/12/2026 (pedidos da loja)
+- **Espelhar** (menu da peça: "⇋ na horizontal" / "⇅ na vertical"): `ItemImagem.EspelharH/V`, vale para todas as cópias.
+  A foto é espelhada ANTES do recorte e do giro, como se o arquivo fosse assim (`PreviewBase`, `CarregarParaImprimir`), então
+  prévia, impressão, PDF (sem o atalho do JPG original) e PNG seguem sozinhos; ao espelhar, o recorte é espelhado junto.
+  Com a foto deitada na tela (giro total 90/270), "horizontal" da tela troca a vertical da foto (`EspelharPecas`).
+  No Ctrl+Z (`FotoNaLista`) e no projeto (`FotoProjeto.EspelharH/V`).
+- **Enviar para a folha ▸** (menu da peça): folhas que existem e, no livre, "Nova folha (no fim)". Usa `MoverEntreFolhas`
+  (mesmo lugar na folha; no livre aceita `destino == _paginas.Count`).
+- **Botão direito no papel** (fora das peças, `PreviewPagina.MenuFolha` → `MostrarMenuFolha`): Colar nesta folha, Nova
+  folha em branco abaixo, Duplicar esta folha, Excluir esta folha, Selecionar tudo. Na barra das páginas: **＋** e **⧉**.
+- **Folha em branco** (Ctrl+Enter, só no modo livre): deixa todas as folhas manuais e guarda o número em `_folhasEmBranco`
+  (folha manual sem peças; em `MontarFolhasLivres` entra na numeração e não some). No Ctrl+Z (`EstadoTela.Brancas`) e no
+  projeto (`ProjetoDados.FolhasEmBranco`). **Duplicar** (Ctrl+Shift+D): livre = cópias fixas das peças na folha de baixo;
+  pronto = repete as peças daquela folha na fila (folha cheia leva os ajustes junto: `DeslocarAjustes`). **Excluir**: tira
+  as peças da folha (Ctrl+Z traz). Tudo bloqueado com multiplicador > ×1 e no frente e verso (`PodeMexerEntreFolhas`).
+- **Colar de fora** (arquivos/imagem, Ctrl+V ou botão direito): as fotos entram na **folha ativa** (`AdicionarNaFolhaAtiva`
+  → `ColarNaFolhaAtiva`), num passo só do Ctrl+Z. Com folhas manuais/em branco, colar deixa tudo manual e põe no lugar
+  livre mais perto.
+
 ### Arrastar e soltar (adiantado da Fase 6)
 - Arrastar arquivos ou pastas do Explorer para qualquer parte da janela. Pastas: as imagens de dentro (sem subpastas), por nome.
 - Arrastar uma linha da lista (pela foto ou pelo nome) muda a ordem; a ordem das peças na folha segue a lista.
@@ -516,6 +552,15 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   O papel fica transparente; só fotos e linhas de corte (se ligadas). Fotos PNG sem fundo continuam sem fundo
   (`CarregarCompleta(transparente: true)`; na impressão continuam sobre branco). Pôster: uma imagem por folha
   (folha deitada = imagem deitada). O desenho roda fora da tela (`Task.Run`) com tudo copiado antes.
+- **JPEG em alta qualidade** (07/12/2026; menu Arquivo / Ctrl+Shift+J): o mesmo do PNG (600 DPI, um arquivo por folha),
+  papel BRANCO, 24 bits, qualidade 100 (`ExportarPng.Fotos/Poster(..., jpeg: true)`).
+- **Escolher as folhas, como no Canva (07/12/2026):** imprimir, PDF, PNG e JPEG perguntam quais folhas: vazio = todas,
+  "1-3, 5, 8", ";" também separa, "5-" = da 5 ao fim, "-3", ao contrário ("5-3") (`Core.SelecaoFolhas.Ler/Descrever`,
+  com testes; campo `SeletorFolhas` com a linha que diz "2 de 8 folhas: 1, 3" ou o erro). Na impressão o campo fica na
+  confirmação ("Quais folhas"; com erro, Imprimir apagado; vale só para aquela impressão). Nas exportações, uma janela
+  antes de salvar (`EscolherFolhas`; com 1 folha nem aparece). Frente e verso: o número é da FOLHA de papel (frente +
+  verso; `PaginasDasFolhas`); pôster: folhas do pôster. Os arquivos PNG/JPEG levam o número da folha na tela
+  ("folha 03"). Ajustes, giros e correção do verso seguem a página original (`idx[j]`).
 - Erros vão para `%TEMP%\FotoPrint\erros.log` (`Registro.Erro`).
 
 ## Fases

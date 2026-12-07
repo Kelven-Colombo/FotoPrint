@@ -243,7 +243,7 @@ public static class EdicaoPagina
     /// Devolve null se o resultado deixaria peças umas sobre as outras (aí não se aplica nada).
     /// </summary>
     public static List<Retangulo>? Alinhar(IReadOnlyList<Retangulo> selecao, Alinhamento modo, Retangulo area,
-        Papel papel, IReadOnlyList<Retangulo> fixos)
+        Papel papel, IReadOnlyList<Retangulo> fixos, bool permitirSobrepor = false)
     {
         if (selecao.Count == 0) return null;
         var env = Envolvente(selecao);
@@ -263,11 +263,65 @@ public static class EdicaoPagina
         };
         if (resultado == null) return null;
         resultado = MoverGrupo(resultado, 0, 0, area); // nunca passa da área útil
+        return permitirSobrepor || SemSobreposicaoEntreSi(resultado, fixos) ? resultado : null;
+    }
 
+    private static bool SemSobreposicaoEntreSi(List<Retangulo> resultado, IReadOnlyList<Retangulo> fixos)
+    {
         for (int i = 0; i < resultado.Count; i++)
             for (int j = i + 1; j < resultado.Count; j++)
-                if (Sobrepoe(resultado[i], resultado[j])) return null;
-        return SemSobreposicao(resultado, fixos) ? resultado : null;
+                if (Sobrepoe(resultado[i], resultado[j])) return false;
+        return SemSobreposicao(resultado, fixos);
+    }
+
+    /// <summary>
+    /// Alinha as peças <b>umas com as outras</b> (como no Canva com várias selecionadas): a referência é o retângulo
+    /// que envolve a seleção. Esquerda = todas na borda esquerda dele; centros = no centro dele; etc.
+    /// Distribuir: a primeira e a última ficam onde estão e as do meio ganham espaços iguais entre si.
+    /// Null se ficariam umas sobre as outras (e isso não é permitido).
+    /// </summary>
+    public static List<Retangulo>? AlinharEntreSi(IReadOnlyList<Retangulo> selecao, Alinhamento modo, Retangulo area,
+        IReadOnlyList<Retangulo> fixos, bool permitirSobrepor = false)
+    {
+        if (selecao.Count == 0) return null;
+        var env = Envolvente(selecao);
+        double cx = env.X + env.Largura / 2, cy = env.Y + env.Altura / 2;
+        var resultado = modo switch
+        {
+            Alinhamento.Esquerda => selecao.Select(s => s with { X = env.X }).ToList(),
+            Alinhamento.CentroHorizontal => selecao.Select(s => s with { X = cx - s.Largura / 2 }).ToList(),
+            Alinhamento.Direita => selecao.Select(s => s with { X = env.Direita - s.Largura }).ToList(),
+            Alinhamento.Topo => selecao.Select(s => s with { Y = env.Y }).ToList(),
+            Alinhamento.Meio => selecao.Select(s => s with { Y = cy - s.Altura / 2 }).ToList(),
+            Alinhamento.Base => selecao.Select(s => s with { Y = env.Inferior - s.Altura }).ToList(),
+            Alinhamento.DistribuirHorizontal => DistribuirEntreSi(selecao, horizontal: true),
+            _ => DistribuirEntreSi(selecao, horizontal: false),
+        };
+        resultado = resultado.Select(r => Mover(r, 0, 0, area)).ToList();
+        return permitirSobrepor || SemSobreposicaoEntreSi(resultado, fixos) ? resultado : null;
+    }
+
+    /// <summary>Espaços iguais entre as peças, sem mexer na primeira e na última (na ordem em que estão).</summary>
+    private static List<Retangulo> DistribuirEntreSi(IReadOnlyList<Retangulo> selecao, bool horizontal)
+    {
+        var resultado = selecao.ToList();
+        if (selecao.Count < 3) return resultado;
+        var ordem = Enumerable.Range(0, selecao.Count)
+            .OrderBy(i => horizontal ? selecao[i].X + selecao[i].Largura / 2 : selecao[i].Y + selecao[i].Altura / 2).ToList();
+        var primeira = selecao[ordem[0]];
+        var ultima = selecao[ordem[^1]];
+        double inicio = horizontal ? primeira.X : primeira.Y;
+        double fim = horizontal ? ultima.Direita : ultima.Inferior;
+        double soma = selecao.Sum(r => horizontal ? r.Largura : r.Altura);
+        double espaco = (fim - inicio - soma) / (selecao.Count - 1);
+        double pos = inicio;
+        foreach (var i in ordem)
+        {
+            var r = selecao[i];
+            resultado[i] = horizontal ? r with { X = pos } : r with { Y = pos };
+            pos += (horizontal ? r.Largura : r.Altura) + espaco;
+        }
+        return resultado;
     }
 
     /// <summary>Espaços iguais entre as peças e até as bordas da área útil (na ordem em que estão). Null se não cabem.</summary>
