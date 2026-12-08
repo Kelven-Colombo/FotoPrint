@@ -571,6 +571,21 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   `_pontoColar`); fora das folhas, só entram na lista. **Botão direito no papel → "Colar aqui"** cola no ponto clicado
   (peças copiadas vão em grupo, sem desmanchar a formação).
 
+- **Ctrl+D repete o padrão (como no Canva):** duplicou, levou a cópia para outro lugar e deu Ctrl+D de novo nela = a
+  próxima cópia anda a mesma distância (original → cópia), para fazer fileiras com espaço igual
+  (`_ultimaDuplicacao`; sem mexer, repete os 0,5 cm). Não passa da área útil.
+- **Esticar / deformar (como no Word ou o Ctrl+T do Photoshop):** com peças retas (0/90/180/270) selecionadas, aparecem
+  alças nos MEIOS dos lados (barrinhas); puxar estica só aquele lado. **Shift + canto** estica sem manter a proporção.
+  Os cantos sem Shift continuam mantendo a proporção. A foto INTEIRA vai esticada até a peça: `Encaixe.Esticar`
+  (guardado em `ItemImagem.EncaixeProprio`, então Ctrl+Z, projeto e cópias levam junto); foto esticada não gira sozinha
+  (`CalcularComRotacao` ignora o giro automático e a MainForm grava o giro que estava em `Rotacao`). Enquanto arrasta, a
+  prévia já mostra esticada (`Renderizador.DesenharPagina(..., esticando)`). Ao soltar (`PreviewPagina.Esticou` →
+  `MarcarEsticadas`), as folhas ficam manuais (cada peça uma entrada) e, no livre, o cadeado da linha destrava.
+  Menu da peça: "⤢ Esticar a foto na peça (deformar)" liga/desliga; o ✂ da linha (ou desmarcar) volta a cortar.
+  Lógica em `EdicaoPagina.Esticar/EsticarGrupo/MolduraPelaCaixaEsticada` (Core, com testes); PDF desenha com escala
+  diferente em X e Y; o recorte (duplo clique) funciona na foto esticada. Fora do pôster, frente e verso e ×N.
+  `FixarTodasAsFolhas` usa `GravarMolduraFixa`, então peça redimensionada no pronto não volta ao tamanho da grade.
+
 ### Arrastar e soltar (adiantado da Fase 6)
 - Arrastar arquivos ou pastas do Explorer para qualquer parte da janela. Pastas: as imagens de dentro (sem subpastas), por nome.
 - Arrastar uma linha da lista (pela foto ou pelo nome) muda a ordem; a ordem das peças na folha segue a lista.

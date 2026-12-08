@@ -1005,6 +1005,13 @@ sealed class LinhaImagem : UserControl
         bool corta = Item.EncaixeCom(geral) == Encaixe.Preencher;
         bool propria = Item.EncaixeProprio != null;
         _cortar.Estilo = corta ? EstiloBotao.Ligado : EstiloBotao.Fantasma;
+        if (Item.EncaixeProprio == Encaixe.Esticar)
+        {
+            _dicaAlerta.SetToolTip(_cortar, "Esta foto está esticada (deformada) para ocupar a peça. " +
+                "Clique para voltar a cortar para preencher.");
+            _cortar.Invalidate();
+            return;
+        }
         _dicaAlerta.SetToolTip(_cortar, (corta ? "Esta foto é cortada para preencher a peça." : "Esta foto sai inteira, sem cortes.")
             + (propria && Item.EncaixeProprio != geral ? "\nSó esta foto (a chave geral diz o contrário)." : "\nIgual à chave geral \"Cortar para preencher\".")
             + "\nClique para trocar só nesta foto.");

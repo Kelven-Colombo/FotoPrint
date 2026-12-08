@@ -2,6 +2,10 @@ namespace FotoPrint.Core;
 
 public enum Canto { SuperiorEsquerdo, SuperiorDireito, InferiorEsquerdo, InferiorDireito }
 
+/// <summary>Bordas puxadas ao esticar uma peça (um lado, ou duas num canto).</summary>
+[Flags]
+public enum Bordas { Nenhuma = 0, Esquerda = 1, Direita = 2, Cima = 4, Baixo = 8 }
+
 public enum Alinhamento
 {
     Esquerda, CentroHorizontal, Direita,
@@ -134,6 +138,56 @@ public static class EdicaoPagina
         double l = r.Largura * escala, a = r.Altura * escala;
         return new Retangulo(direita ? ancoraX : ancoraX - l, baixo ? ancoraY : ancoraY - a, l, a);
     }
+
+    // ---------------- Esticar (deformar), como as alças dos lados no Word ----------------
+
+    /// <summary>
+    /// Puxa as <paramref name="bordas"/> até o ponteiro (mm), SEM manter a proporção; as outras bordas ficam paradas.
+    /// Não fica menor que 5 mm nem sai da área útil.
+    /// </summary>
+    public static Retangulo Esticar(Retangulo r, Bordas bordas, double ponteiroX, double ponteiroY, Retangulo area,
+        double minimo = TamanhoMinimoMm)
+    {
+        double x0 = r.X, x1 = r.Direita, y0 = r.Y, y1 = r.Inferior;
+        if (bordas.HasFlag(Bordas.Esquerda)) x0 = Math.Clamp(ponteiroX, Math.Min(area.X, x1 - minimo), x1 - minimo);
+        if (bordas.HasFlag(Bordas.Direita)) x1 = Math.Clamp(ponteiroX, x0 + minimo, Math.Max(area.Direita, x0 + minimo));
+        if (bordas.HasFlag(Bordas.Cima)) y0 = Math.Clamp(ponteiroY, Math.Min(area.Y, y1 - minimo), y1 - minimo);
+        if (bordas.HasFlag(Bordas.Baixo)) y1 = Math.Clamp(ponteiroY, y0 + minimo, Math.Max(area.Inferior, y0 + minimo));
+        return new Retangulo(x0, y0, x1 - x0, y1 - y0);
+    }
+
+    /// <summary>Estica o grupo como um bloco: cada peça muda de largura e altura na mesma escala do bloco.</summary>
+    public static List<Retangulo> EsticarGrupo(IReadOnlyList<Retangulo> grupo, Bordas bordas,
+        double ponteiroX, double ponteiroY, Retangulo area)
+    {
+        var env = Envolvente(grupo);
+        // O bloco não deixa nenhuma peça com lado menor que 5 mm.
+        double minL = env.Largura * TamanhoMinimoMm / grupo.Min(r => r.Largura);
+        double minA = env.Altura * TamanhoMinimoMm / grupo.Min(r => r.Altura);
+        var novo = Esticar(env, bordas, ponteiroX, ponteiroY, area, Math.Max(minL, minA));
+        if (!bordas.HasFlag(Bordas.Esquerda) && !bordas.HasFlag(Bordas.Direita)) novo = novo with { X = env.X, Largura = env.Largura };
+        if (!bordas.HasFlag(Bordas.Cima) && !bordas.HasFlag(Bordas.Baixo)) novo = novo with { Y = env.Y, Altura = env.Altura };
+        double sx = novo.Largura / env.Largura, sy = novo.Altura / env.Altura;
+        return grupo.Select(r => new Retangulo(
+            novo.X + (r.X - env.X) * sx, novo.Y + (r.Y - env.Y) * sy, r.Largura * sx, r.Altura * sy)).ToList();
+    }
+
+    /// <summary>
+    /// Moldura (reta, sem o giro) de uma peça cuja caixa na folha foi esticada. Peça girada 90/270: a largura dela
+    /// está na vertical da folha. Só para peças retas (0/90/180/270).
+    /// </summary>
+    public static Retangulo MolduraPelaCaixaEsticada(Retangulo moldura, double graus, Retangulo caixaAntiga, Retangulo caixaNova)
+    {
+        double sx = caixaAntiga.Largura > 0 ? caixaNova.Largura / caixaAntiga.Largura : 1;
+        double sy = caixaAntiga.Altura > 0 ? caixaNova.Altura / caixaAntiga.Altura : 1;
+        bool deitada = Math.Abs(Math.Round(graus / 90)) % 2 == 1;
+        double l = moldura.Largura * (deitada ? sy : sx), a = moldura.Altura * (deitada ? sx : sy);
+        double cx = caixaNova.X + caixaNova.Largura / 2, cy = caixaNova.Y + caixaNova.Altura / 2;
+        return new Retangulo(cx - l / 2, cy - a / 2, l, a);
+    }
+
+    /// <summary>Peça reta (0/90/180/270): só essas se esticam pelos lados.</summary>
+    public static bool Reta(double graus) => Math.Abs(graus / 90 - Math.Round(graus / 90)) < 1e-6;
 
     // ---------------- Grupo (seleção múltipla) e sobreposição ----------------
 

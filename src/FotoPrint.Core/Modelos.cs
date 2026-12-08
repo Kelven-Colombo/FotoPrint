@@ -10,6 +10,8 @@ public enum Encaixe
     Preencher,
     /// <summary>A imagem aparece inteira, na proporção original; sobra branco.</summary>
     Ajustar,
+    /// <summary>A imagem inteira é esticada até a peça (deformada, como puxar o lado de uma foto no Word).</summary>
+    Esticar,
 }
 
 public enum Orientacao

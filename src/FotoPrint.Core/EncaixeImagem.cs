@@ -36,6 +36,9 @@ public static class EncaixeImagem
         if (w <= 0 || h <= 0 || celula.Largura <= 0 || celula.Altura <= 0)
             return new PosicaoImagem(girar, new Retangulo(0, 0, w, h), celula);
 
+        if (encaixe == Encaixe.Esticar)
+            return new PosicaoImagem(girar, new Retangulo(0, 0, w, h), celula); // foto inteira na peça inteira
+
         if (encaixe == Encaixe.Preencher)
         {
             // A imagem cobre a peça inteira; corta o excesso (centralizado, ou onde o usuário arrastou).
@@ -103,7 +106,8 @@ public static class EncaixeImagem
     public static (PosicaoImagem Pos, int Rotacao) CalcularComRotacao(int larguraPx, int alturaPx, Retangulo celula,
         Encaixe encaixe, bool girarAuto, int rotacaoUsuario, double deslocX = 0, double deslocY = 0)
     {
-        int rot = RotacaoTotal(larguraPx, alturaPx, celula, girarAuto, rotacaoUsuario);
+        // Esticada: a foto nunca gira sozinha (puxar a peça para deitada não pode virar a foto).
+        int rot = RotacaoTotal(larguraPx, alturaPx, celula, girarAuto && encaixe != Encaixe.Esticar, rotacaoUsuario);
         var (l, a) = Girado(larguraPx, alturaPx, rot);
         return (Calcular(l, a, celula, encaixe, girarAuto: false, deslocX, deslocY), rot);
     }

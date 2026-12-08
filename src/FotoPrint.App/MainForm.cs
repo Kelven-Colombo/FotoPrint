@@ -1589,6 +1589,7 @@ sealed class MainForm : Form
                         && _listaImagens.Controls.OfType<LinhaImagem>().FirstOrDefault(l => l.Item == _preview.Pecas[indice]) is { } linha)
                         linha.MostrarMedida(r.Largura, r.Altura);
         };
+        _preview.Esticou += esticadas => _esticadas = (_paginaAtual, esticadas);
         _preview.EdicaoConcluida += AoConcluirEdicao;
         _preview.SelecaoMudou += () => { MarcarLinhasSelecionadas(); MostrarLinhaSelecionada(); };
         _preview.RolarPagina += direcao => IrParaPagina(_paginaAtual + direcao);
@@ -2924,6 +2925,19 @@ sealed class MainForm : Form
             { Checked = cortadas, CheckOnClick = false };
         miCortar.Click += (_, _) => DefinirCorteDasFotos(alvo.Select(a => a.Item), !cortadas);
         menu.Items.Add(miCortar);
+        // Esticar (deformar) a foto até a peça, como puxar o lado de uma imagem no Word. Desmarcar = volta a cortar.
+        bool esticadas = indices.Where(i => i < _preview.Pecas.Count).All(i => _preview.Pecas[i].EncaixeProprio == Encaixe.Esticar);
+        if (esticadas || _preview.PermitirEsticar)
+        {
+            var miEsticar = new ToolStripMenuItem("⤢  Esticar a foto na peça (deformar)") { Checked = esticadas };
+            miEsticar.ToolTipText = "Puxe as alças dos lados (ou Shift + canto) para esticar à vontade.";
+            miEsticar.Click += (_, _) =>
+            {
+                if (esticadas) DefinirCorteDasFotos(alvo.Select(a => a.Item), cortar: true);
+                else EsticarPecas(indices);
+            };
+            menu.Items.Add(miEsticar);
+        }
         // Camadas: qual peça fica por cima quando uma passa por cima da outra.
         if (!_modoPoster && PodeMexerEntreFolhas(avisar: false) && _preview.Pecas.Count > 1)
         {
@@ -3135,6 +3149,21 @@ sealed class MainForm : Form
     }
 
     /// <summary>"Cortar para preencher" só destas fotos; igual ao geral = volta a seguir o geral.</summary>
+    /// <summary>"Esticar a foto na peça" do menu: a foto inteira passa a ocupar a peça inteira (deformada).</summary>
+    private void EsticarPecas(IReadOnlyList<int> indices)
+    {
+        if (_presetEfetivo == null) return;
+        var celulas = CelulasDaPagina(_paginaAtual);
+        var mapa = new Dictionary<int, int>();
+        foreach (int i in indices.Where(i => i < _preview.Pecas.Count && i < celulas.Count))
+        {
+            var item = _preview.Pecas[i];
+            mapa[i] = EncaixeImagem.CalcularComRotacao(item.LarguraPx, item.AlturaPx, celulas[i],
+                item.EncaixeCom(_presetEfetivo.Encaixe), _presetEfetivo.GirarImagemAuto, item.Rotacao).Rotacao;
+        }
+        if (mapa.Count > 0) MarcarEsticadas(_paginaAtual, mapa);
+    }
+
     private void DefinirCorteDasFotos(IEnumerable<ItemImagem> fotos, bool cortar)
     {
         var geral = _swCortar.Checked ? Encaixe.Preencher : Encaixe.Ajustar;
@@ -3582,8 +3611,8 @@ sealed class MainForm : Form
                     _itens.Insert(_itens.IndexOf(item) + 1, fixa);
                 }
                 fixa.FolhaFixa = p;
-                fixa.MolduraFixa = celulas[c];
-                if (ModoLivreElementos) (fixa.LarguraMm, fixa.AlturaMm) = (celulas[c].Largura, celulas[c].Altura);
+                // Tamanho mudado à mão vira a medida da peça (no pronto, a medida própria; senão voltaria à da grade).
+                GravarMolduraFixa(fixa, celulas[c]);
                 fixa.GiroFixo = giros != null && c < giros.Count ? giros[c] : 0;
                 mapa[(p, c)] = fixa;
             }
@@ -3700,6 +3729,13 @@ sealed class MainForm : Form
     private void AoConcluirEdicao()
     {
         int p = _paginaAtual;
+        if (_esticadas is var (pe, esticadas) && pe == p)
+        {
+            _esticadas = null;
+            MarcarEsticadas(p, esticadas);
+            return;
+        }
+        _esticadas = null;
         bool mexida = _ajustes.Keys.Any(k => k.Pagina == p) || _girosPeca.Keys.Any(k => k.Pagina == p);
         if (!_soltas || _modoPoster || PaginaManual(p) || !mexida || !PodeMexerEntreFolhas(avisar: false))
         {
@@ -3709,6 +3745,33 @@ sealed class MainForm : Form
         var selecionadas = _preview.Selecionadas;
         var mapa = FixarTodasAsFolhas();
         var itens = selecionadas.Where(i => mapa.ContainsKey((p, i))).Select(i => mapa[(p, i)]).ToList();
+        RecriarLinhas();
+        Recalcular();
+        SelecionarItensNaFolha(itens);
+    }
+
+    /// <summary>Peças esticadas pela alça do lado (folha, peça → giro da foto), esperando o fim da edição.</summary>
+    private (int Pagina, IReadOnlyDictionary<int, int> Pecas)? _esticadas;
+
+    /// <summary>
+    /// Terminou de esticar: como no Word, a foto fica deformada (esticada até a peça). As folhas ficam manuais (cada
+    /// peça uma entrada) para só aquelas peças mudarem; a foto não gira sozinha depois disso.
+    /// </summary>
+    private void MarcarEsticadas(int p, IReadOnlyDictionary<int, int> esticadas)
+    {
+        var selecionadas = _preview.Selecionadas;
+        var mapa = PaginaManual(p) ? null : FixarTodasAsFolhas();
+        ItemImagem? Peca(int i) => mapa != null ? mapa.GetValueOrDefault((p, i))
+            : p < _paginas.Count && i < _paginas[p].Count ? _paginas[p][i] : null;
+        foreach (var (i, rot) in esticadas)
+        {
+            if (Peca(i) is not { } item) continue;
+            item.EncaixeProprio = Encaixe.Esticar;
+            item.Rotacao = rot;
+            item.DeslocX = item.DeslocY = 0;
+            if (ModoLivreElementos) item.ProporcaoTravada = false;
+        }
+        var itens = selecionadas.Select(Peca).OfType<ItemImagem>().ToList();
         RecriarLinhas();
         Recalcular();
         SelecionarItensNaFolha(itens);
@@ -3767,8 +3830,23 @@ sealed class MainForm : Form
         var originais = indices.Order().Where(i => mapa.ContainsKey((p, i))).Select(i => mapa[(p, i)]).ToList();
         if (originais.Count == 0) { Recalcular(); return; }
         // O grupo anda junto (a formação não muda).
-        var envolvente = EdicaoPagina.Envolvente(originais.Select(o => EdicaoPagina.EnvolventeGirado(o.MolduraFixa, o.GiroFixo)).ToList());
+        Retangulo Caixa(IEnumerable<ItemImagem> its) =>
+            EdicaoPagina.Envolvente(its.Select(o => EdicaoPagina.EnvolventeGirado(o.MolduraFixa, o.GiroFixo)).ToList());
+        var envolvente = Caixa(originais);
         var (dx, dy) = DeslocamentoCopia(envolvente, area);
+        // Como no Canva: duplicou, levou a cópia para outro lugar e duplicou de novo = a próxima cópia repete o
+        // mesmo movimento (a distância entre a original e a cópia), para fazer fileiras com espaço igual.
+        if (_ultimaDuplicacao is var (origens, copias) && copias.Count == originais.Count && copias.All(originais.Contains)
+            && origens.All(o => _itens.Contains(o) && o.Fixa && o.FolhaFixa == p))
+        {
+            var antes = Caixa(origens);
+            double mx = envolvente.X - antes.X, my = envolvente.Y - antes.Y;
+            if (Math.Abs(mx) > 0.01 || Math.Abs(my) > 0.01)
+            {
+                var destino = EdicaoPagina.Mover(envolvente, mx, my, area);
+                (dx, dy) = (destino.X - envolvente.X, destino.Y - envolvente.Y);
+            }
+        }
         var novos = new List<ItemImagem>();
         foreach (var orig in originais)
         {
@@ -3780,10 +3858,14 @@ sealed class MainForm : Form
             _itens.Add(copia);
             novos.Add(copia);
         }
+        _ultimaDuplicacao = (originais, novos);
         RecriarLinhas();
         Recalcular();
         SelecionarItensNaFolha(novos);
     }
+
+    /// <summary>Última duplicação (originais → cópias): o próximo Ctrl+D nas cópias repete o movimento.</summary>
+    private (List<ItemImagem> Origens, List<ItemImagem> Copias)? _ultimaDuplicacao;
 
     /// <summary>
     /// Delete / Remover. Folhas soltas: tira só estas peças e nada mais se mexe (a folha fica, mesmo vazia, como no
@@ -3954,6 +4036,8 @@ sealed class MainForm : Form
             _girosPeca.Clear();
         }
         _preview.LinhasAteBorda = _swLinhasBorda.Checked;
+        // Esticar (deformar) deixa as folhas manuais: só onde dá para mexer entre folhas (não no frente e verso/×N).
+        _preview.PermitirEsticar = !_modoPoster && (ModoLivreElementos || ProntoSimples) && PodeMexerEntreFolhas(avisar: false);
 
         foreach (var card in _cards)
         {

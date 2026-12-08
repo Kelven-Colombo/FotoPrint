@@ -128,12 +128,16 @@ static class ExportarPdf
     private static void DesenharFoto(XGraphics gfx, XImage img, int larguraPx, int alturaPx, int rotacao, PosicaoImagem pos)
     {
         var (w, h) = EncaixeImagem.Girado(larguraPx, alturaPx, rotacao);
-        double s = pos.Destino.Largura / pos.Origem.Largura; // mm por pixel
-        double fx = pos.Destino.X - pos.Origem.X * s, fy = pos.Destino.Y - pos.Origem.Y * s;
-        var centro = new XPoint(fx + w * s / 2, fy + h * s / 2);
+        // mm por pixel em cada eixo (diferentes quando a foto está esticada/deformada)
+        double sx = pos.Destino.Largura / pos.Origem.Largura, sy = pos.Destino.Altura / pos.Origem.Altura;
+        double fx = pos.Destino.X - pos.Origem.X * sx, fy = pos.Destino.Y - pos.Origem.Y * sy;
+        var centro = new XPoint(fx + w * sx / 2, fy + h * sy / 2);
         var estado = gfx.Save();
         if (rotacao != 0) gfx.RotateAtTransform(rotacao, centro);
-        gfx.DrawImage(img, centro.X - larguraPx * s / 2, centro.Y - alturaPx * s / 2, larguraPx * s, alturaPx * s);
+        // Girada 90/270: a largura do bitmap fica na vertical da folha.
+        bool deitada = rotacao % 180 != 0;
+        double dl = larguraPx * (deitada ? sy : sx), da = alturaPx * (deitada ? sx : sy);
+        gfx.DrawImage(img, centro.X - dl / 2, centro.Y - da / 2, dl, da);
         gfx.Restore(estado);
     }
 

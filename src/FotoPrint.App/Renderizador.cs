@@ -33,7 +33,8 @@ static class Renderizador
         float larguraLinhaCorteMm,
         bool linhasAteBorda,
         bool mostrarCelulasVazias,
-        IReadOnlyList<double>? giros = null)
+        IReadOnlyList<double>? giros = null,
+        IReadOnlyDictionary<int, int>? esticando = null)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
@@ -53,9 +54,12 @@ static class Renderizador
             double giro = GiroDaPeca(giros, i);
             // Cada foto pode ter o seu "Cortar para preencher" (senão vale o geral).
             var encaixe = item.EncaixeCom(preset.Encaixe);
+            int rotUsuario = item.Rotacao;
+            // Na tela, enquanto se puxa a alça do lado: a foto já aparece esticada, com o giro que tinha ao começar.
+            if (esticando != null && esticando.TryGetValue(i, out int rotEsticando)) (encaixe, rotUsuario) = (Encaixe.Esticar, rotEsticando);
             bool contornarFoto = encaixe == Encaixe.Ajustar && preset.Formato == Formato.Retangulo;
             var (pos, rotacao) = EncaixeImagem.CalcularComRotacao(item.LarguraPx, item.AlturaPx, moldura, encaixe,
-                preset.GirarImagemAuto, item.Rotacao, item.DeslocX, item.DeslocY);
+                preset.GirarImagemAuto, rotUsuario, item.DeslocX, item.DeslocY);
             var img = obterImagem(item, rotacao, pos);
 
             // O bitmap pode ser uma versão reduzida: converte a origem (px da original girada) para px do bitmap.

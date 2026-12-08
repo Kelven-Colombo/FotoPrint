@@ -106,7 +106,20 @@ sealed class PreviewPagina : Control
     private readonly SortedSet<int> _selecao = [];
 
     // Arraste em andamento
-    private enum Acao { Nenhuma, Pan, Foto, Mover, Redimensionar, Laco, Girar, RecorteAlca, RecorteMover, RecorteGirar }
+    private enum Acao { Nenhuma, Pan, Foto, Mover, Redimensionar, Esticar, Laco, Girar, RecorteAlca, RecorteMover, RecorteGirar }
+    // Esticar (deformar) pelas alças dos lados, ou Shift num canto
+    private Bordas _bordas;
+    /// <summary>Peças sendo esticadas → giro da foto ao começar (a foto aparece esticada enquanto arrasta).</summary>
+    private readonly Dictionary<int, int> _esticando = [];
+
+    /// <summary>Alças nos lados (e Shift nos cantos) esticam a peça e deformam a foto, como no Word.</summary>
+    public bool PermitirEsticar { get; set; }
+    /// <summary>Terminou de esticar: peça → giro da foto (a MainForm marca a foto como esticada).</summary>
+    public event Action<IReadOnlyDictionary<int, int>>? Esticou;
+
+    /// <summary>Esticar vale para a seleção: todas as peças retas (0/90/180/270).</summary>
+    private bool PodeEsticar => PermitirEsticar && _selecao.Count > 0 && Preset?.Formato != Formato.Circulo
+        && _selecao.Where(i => i < CelulasAtuais.Count).All(i => EdicaoPagina.Reta(Giro(i)));
     private Acao _acao;
     private Point _ultimoPx;
     private PointF _inicioMm, _ultimoMm;
@@ -512,8 +525,15 @@ sealed class PreviewPagina : Control
                 EdicaoIniciada?.Invoke();
                 return;
             }
+            if (!ctrl && PodeEsticar && AlcaLadoEm(e.Location) is var lado && lado != Bordas.Nenhuma)
+            {
+                IniciarEsticar(lado);
+                return;
+            }
             if (_selecao.Count > 0 && !ctrl && AlcaEm(e.Location) is Canto canto)
             {
+                // Shift num canto: estica sem manter a proporção (deforma), como no Word.
+                if (ModifierKeys.HasFlag(Keys.Shift) && PodeEsticar) { IniciarEsticar(BordasDoCanto(canto)); return; }
                 _canto = canto;
                 IniciarGrupo(Acao.Redimensionar);
                 return;
@@ -633,6 +653,18 @@ sealed class PreviewPagina : Control
                 AplicarGrupo(PermitirSobrepor ? desejado.ToList() : EdicaoPagina.SemSobrepor(_grupoUltimo, desejado, _fixos));
                 break;
 
+            case Acao.Esticar:
+            {
+                var esticado = EdicaoPagina.EsticarGrupo(_grupoInicial, _bordas, mm.X, mm.Y, LayoutFolha.AreaUtil);
+                var novos = PermitirSobrepor ? esticado : EdicaoPagina.SemSobrepor(_grupoUltimo, esticado, _fixos);
+                _grupoUltimo = novos;
+                var mudancas = new Dictionary<int, Retangulo>();
+                for (int k = 0; k < _grupo.Count; k++)
+                    mudancas[_grupo[k]] = EdicaoPagina.MolduraPelaCaixaEsticada(_moldurasIniciais[k], Giro(_grupo[k]), _grupoInicial[k], novos[k]);
+                CelulasAlteradas?.Invoke(mudancas);
+                break;
+            }
+
             case Acao.Laco:
                 Invalidate();
                 break;
@@ -750,6 +782,13 @@ sealed class PreviewPagina : Control
                 }
                 Invalidate();
                 break;
+            case Acao.Esticar:
+                _acao = Acao.Nenhuma;
+                var esticadas = new Dictionary<int, int>(_esticando);
+                _esticando.Clear();
+                Esticou?.Invoke(esticadas);
+                EdicaoConcluida?.Invoke();
+                break;
             case Acao.Foto:
             case Acao.Mover:
             case Acao.Redimensionar:
@@ -841,6 +880,8 @@ sealed class PreviewPagina : Control
         Cursor = _modo switch
         {
             ModoEdicao.Layout when NaAlcaGiro(px) => Cursors.Hand,
+            ModoEdicao.Layout when PodeEsticar && AlcaLadoEm(px) is var b && b != Bordas.Nenhuma =>
+                b is Bordas.Esquerda or Bordas.Direita ? Cursors.SizeWE : Cursors.SizeNS,
             ModoEdicao.Layout when _selecao.Count > 0 && AlcaEm(px) is Canto c =>
                 c is Canto.SuperiorEsquerdo or Canto.InferiorDireito ? Cursors.SizeNWSE : Cursors.SizeNESW,
             ModoEdicao.Layout when CelulaEm(mm, false) >= 0 => Cursors.SizeAll,
@@ -865,6 +906,53 @@ sealed class PreviewPagina : Control
     {
         var sel = _selecao.Where(i => i < CelulasAtuais.Count).Select(Caixa).ToList();
         return sel.Count == 0 ? null : EdicaoPagina.Envolvente(sel);
+    }
+
+    /// <summary>Alça do meio de um lado (esticar), ou Nenhuma.</summary>
+    private Bordas AlcaLadoEm(Point px)
+    {
+        if (EnvolventeSelecao() is not Retangulo env) return Bordas.Nenhuma;
+        foreach (var (lado, p) in Lados(ParaTela(env)))
+            if (Math.Abs(px.X - p.X) <= TamanhoAlca && Math.Abs(px.Y - p.Y) <= TamanhoAlca) return lado;
+        return Bordas.Nenhuma;
+    }
+
+    private static IEnumerable<(Bordas, PointF)> Lados(RectangleF r)
+    {
+        float cx = r.Left + r.Width / 2, cy = r.Top + r.Height / 2;
+        // Peça muito pequena na tela: as alças dos lados ficariam em cima das dos cantos.
+        if (r.Width >= 3 * TamanhoAlca + 6)
+        {
+            yield return (Bordas.Cima, new PointF(cx, r.Top));
+            yield return (Bordas.Baixo, new PointF(cx, r.Bottom));
+        }
+        if (r.Height >= 3 * TamanhoAlca + 6)
+        {
+            yield return (Bordas.Esquerda, new PointF(r.Left, cy));
+            yield return (Bordas.Direita, new PointF(r.Right, cy));
+        }
+    }
+
+    private static Bordas BordasDoCanto(Canto c) => c switch
+    {
+        Canto.SuperiorEsquerdo => Bordas.Esquerda | Bordas.Cima,
+        Canto.SuperiorDireito => Bordas.Direita | Bordas.Cima,
+        Canto.InferiorEsquerdo => Bordas.Esquerda | Bordas.Baixo,
+        _ => Bordas.Direita | Bordas.Baixo,
+    };
+
+    private void IniciarEsticar(Bordas bordas)
+    {
+        _bordas = bordas;
+        _esticando.Clear();
+        foreach (int i in _selecao.Where(i => i < Ocupadas && i < CelulasAtuais.Count))
+        {
+            var item = Pecas[i];
+            var (_, rot) = EncaixeImagem.CalcularComRotacao(item.LarguraPx, item.AlturaPx, CelulasAtuais[i],
+                item.EncaixeCom(Preset!.Encaixe), Preset.GirarImagemAuto, item.Rotacao);
+            _esticando[i] = rot;
+        }
+        IniciarGrupo(Acao.Esticar);
     }
 
     private Canto? AlcaEm(Point px)
@@ -931,12 +1019,13 @@ sealed class PreviewPagina : Control
         var (pos, rot) = EncaixeImagem.CalcularComRotacao(item.LarguraPx, item.AlturaPx, celula, item.EncaixeCom(Preset.Encaixe),
             Preset.GirarImagemAuto, item.Rotacao, item.DeslocX, item.DeslocY);
         if (pos.Origem.Largura <= 0 || pos.Destino.Largura <= 0) return;
-        double s = pos.Destino.Largura / pos.Origem.Largura; // mm por pixel da foto
+        // mm por pixel da foto em cada eixo (diferentes se a foto está esticada)
+        double sx = pos.Destino.Largura / pos.Origem.Largura, sy = pos.Destino.Altura / pos.Origem.Altura;
         var (lt, at) = EncaixeImagem.Girado(item.LarguraTotalPx, item.AlturaTotalPx, rot);
         var rc = Core.Recorte.Girar(item.Recorte ?? Core.Recorte.Inteira, rot);
         // Canto da foto já recortada na folha; daí, onde ficaria a foto inteira.
-        double x0 = pos.Destino.X - pos.Origem.X * s, y0 = pos.Destino.Y - pos.Origem.Y * s;
-        _recFoto = new Retangulo(x0 - rc.X * lt * s, y0 - rc.Y * at * s, lt * s, at * s);
+        double x0 = pos.Destino.X - pos.Origem.X * sx, y0 = pos.Destino.Y - pos.Origem.Y * sy;
+        _recFoto = new Retangulo(x0 - rc.X * lt * sx, y0 - rc.Y * at * sy, lt * sx, at * sy);
         _recSel = pos.Destino; // o que aparece hoje na peça
         _recRotacao = rot;
         _recCentro = new PointF((float)(celula.X + celula.Largura / 2), (float)(celula.Y + celula.Altura / 2));
@@ -970,7 +1059,8 @@ sealed class PreviewPagina : Control
         // Recortar pode trocar o "deitada/em pé" da foto, e o giro automático mudaria: compensa no giro escolhido
         // para a foto continuar como estava na tela.
         var (_, _, pl, pa) = Core.Recorte.EmPixels(recorte, item.LarguraTotalPx, item.AlturaTotalPx);
-        int auto = EncaixeImagem.RotacaoTotal(pl, pa, CelulasAtuais[i], Preset.GirarImagemAuto, 0);
+        int auto = EncaixeImagem.RotacaoTotal(pl, pa, CelulasAtuais[i],
+            Preset.GirarImagemAuto && item.EncaixeCom(Preset.Encaixe) != Encaixe.Esticar, 0);
         int rotUsuario = EncaixeImagem.Normalizar(_recRotacao - auto);
         // Moldura reta da peça recortada, centrada onde o recorte está na folha (com a peça girada, o centro gira junto).
         var centro = DoLocal(new PointF((float)(_recSel.X + _recSel.Largura / 2), (float)(_recSel.Y + _recSel.Altura / 2)));
@@ -1156,7 +1246,8 @@ sealed class PreviewPagina : Control
             if (oyp > Height || oyp + alt < 0) continue;
             bool ativa = p == (N > 1 ? PaginaAtiva : 0);
             var dados = ativa || DadosDaPagina == null ? (Pecas, CelulasAtuais, GiroDasPecas) : DadosDaPagina(p);
-            DesenharFolha(g, tema, papel, ep, oxp, oyp, dados.Item1, dados.Item2, dados.Item3);
+            DesenharFolha(g, tema, papel, ep, oxp, oyp, dados.Item1, dados.Item2, dados.Item3,
+                ativa && _acao == Acao.Esticar ? _esticando : null);
             if (N > 1)
             {
                 // Número da folha no espaço de cima e a ativa contornada (como no Canva).
@@ -1185,7 +1276,8 @@ sealed class PreviewPagina : Control
     }
 
     private void DesenharFolha(Graphics g, Paleta tema, Papel papel, float escala, float ox, float oy,
-        IReadOnlyList<ItemImagem> pecas, IReadOnlyList<Retangulo> celulas, IReadOnlyList<double>? giros)
+        IReadOnlyList<ItemImagem> pecas, IReadOnlyList<Retangulo> celulas, IReadOnlyList<double>? giros,
+        IReadOnlyDictionary<int, int>? esticando = null)
     {
         float lp = (float)(papel.LarguraMm * escala), ap = (float)(papel.AlturaMm * escala);
         using (var sombra = new SolidBrush(Color.FromArgb(tema.Escuro ? 120 : 45, 0, 0, 0)))
@@ -1215,7 +1307,7 @@ sealed class PreviewPagina : Control
                 return item.ObterPreview(rotacao, naTela);
             },
             larguraLinhaCorteMm: 1f / escala, linhasAteBorda: LinhasAteBorda, mostrarCelulasVazias: true,
-            giros: giros);
+            giros: giros, esticando: esticando);
         g.Restore(estado);
     }
 
@@ -1344,12 +1436,24 @@ sealed class PreviewPagina : Control
 
         using (var preenchimento = new SolidBrush(Color.White))
         using (var borda = new Pen(tema.Destaque, 1.5f))
+        {
             foreach (var (_, p) in Cantos(sel))
             {
                 var alca = new RectangleF(p.X - TamanhoAlca / 2f, p.Y - TamanhoAlca / 2f, TamanhoAlca, TamanhoAlca);
                 g.FillRectangle(preenchimento, alca);
                 g.DrawRectangle(borda, alca.X, alca.Y, alca.Width, alca.Height);
             }
+            // Alças dos lados (esticar/deformar): barrinhas arredondadas, como no Canva/Word.
+            if (PodeEsticar)
+                foreach (var (lado, p) in Lados(sel))
+                {
+                    bool deitada = lado is Bordas.Cima or Bordas.Baixo;
+                    float w = deitada ? 16 : 6, h = deitada ? 6 : 16;
+                    using var barra = Tema.Arredondado(new RectangleF(p.X - w / 2, p.Y - h / 2, w, h), 3);
+                    g.FillPath(preenchimento, barra);
+                    g.DrawPath(borda, barra);
+                }
+        }
 
         // Etiqueta: tamanho em cm (uma peça) ou quantas estão selecionadas.
         string texto;
