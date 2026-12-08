@@ -1,0 +1,218 @@
+﻿using FotoPrint.Core;
+
+namespace FotoPrint.App;
+
+sealed partial class MainForm
+{
+    private ContextMenuStrip MontarMenuAlinhar()
+    {
+        var menu = new ContextMenuStrip { ShowImageMargin = false, ShowCheckMargin = true, Font = Tema.Fonte(10) };
+        var aviso = new ToolStripMenuItem("Selecione uma ou mais peças") { Enabled = false };
+        var itens = new List<(ToolStripMenuItem Item, Alinhamento Modo)>
+        {
+            (new("⇤  Alinhar à esquerda"), Alinhamento.Esquerda),
+            (new("↔  Centralizar na horizontal"), Alinhamento.CentroHorizontal),
+            (new("⇥  Alinhar à direita"), Alinhamento.Direita),
+            (new("⤒  Alinhar no topo"), Alinhamento.Topo),
+            (new("↕  Centralizar na vertical"), Alinhamento.Meio),
+            (new("⤓  Alinhar na base"), Alinhamento.Base),
+            (new("⋯  Distribuir na horizontal"), Alinhamento.DistribuirHorizontal),
+            (new("⋮  Distribuir na vertical"), Alinhamento.DistribuirVertical),
+        };
+        // Referência: a folha ou as próprias peças (com 2 ou mais selecionadas, como no Canva).
+        var refFolha = new ToolStripMenuItem("Em relação à folha");
+        var refPecas = new ToolStripMenuItem("Entre as peças selecionadas");
+        // Escolher a referência não fecha o menu (escolhe e já clica no alinhamento).
+        bool manterAberto = false;
+        menu.ItemClicked += (_, e) =>
+        {
+            if (e.ClickedItem != refFolha && e.ClickedItem != refPecas) return;
+            _alinharEntrePecas = e.ClickedItem == refPecas;
+            refPecas.Checked = _alinharEntrePecas;
+            refFolha.Checked = !_alinharEntrePecas;
+            manterAberto = true;
+        };
+        menu.Closing += (_, e) =>
+        {
+            if (manterAberto && e.CloseReason == ToolStripDropDownCloseReason.ItemClicked) e.Cancel = true;
+            manterAberto = false;
+        };
+        var sobrepor = new ToolStripMenuItem("Peças podem ficar uma por cima da outra") { CheckOnClick = true };
+        sobrepor.CheckedChanged += (_, _) =>
+        {
+            if (_preview.PermitirSobrepor == sobrepor.Checked) return;
+            _preview.PermitirSobrepor = _config.PermitirSobrepor = sobrepor.Checked;
+            SalvarConfig();
+        };
+        var desfazerFolha = new ToolStripMenuItem("↺  Voltar a folha ao original");
+        desfazerFolha.Click += (_, _) => DesfazerEdicao();
+        var soltarTudo = new ToolStripMenuItem("⟲  Arrumar todas as folhas sozinho");
+        soltarTudo.Click += (_, _) => SoltarFolhasManuais();
+
+        menu.Items.Add(aviso);
+        menu.Items.Add(refPecas);
+        menu.Items.Add(refFolha);
+        var sepRef = new ToolStripSeparator();
+        menu.Items.Add(sepRef);
+        for (int i = 0; i < itens.Count; i++)
+        {
+            if (i is 3 or 6) menu.Items.Add(new ToolStripSeparator());
+            var (item, modo) = itens[i];
+            item.Click += (_, _) => AlinharSelecao(modo);
+            menu.Items.Add(item);
+        }
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(sobrepor);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(desfazerFolha);
+        menu.Items.Add(soltarTudo);
+
+        menu.Opening += (_, _) =>
+        {
+            int n = _preview.QuantidadeSelecionada;
+            aviso.Visible = n == 0;
+            bool entre = _alinharEntrePecas && n >= 2;
+            refPecas.Visible = refFolha.Visible = sepRef.Visible = n >= 2;
+            refPecas.Checked = entre;
+            refFolha.Checked = !entre;
+            sobrepor.Checked = _preview.PermitirSobrepor;
+            foreach (var (item, modo) in itens)
+                item.Enabled = modo is Alinhamento.DistribuirHorizontal or Alinhamento.DistribuirVertical ? n >= 3 : n >= 1;
+            desfazerFolha.Enabled = PaginaTemAjustes(_paginaAtual);
+            desfazerFolha.Visible = !PaginaManual(_paginaAtual);
+            // Folhas manuais (peças levadas de uma folha para outra): voltar a arrumar tudo automaticamente.
+            soltarTudo.Visible = _soltas && _itens.Any(i => i.Fixa);
+            // Cores do tema (o menu padrão do Windows é sempre claro).
+            var p = Tema.Atual;
+            menu.BackColor = p.Superficie;
+            foreach (ToolStripItem i in menu.Items) { i.BackColor = p.Superficie; i.ForeColor = p.Texto; }
+        };
+        return menu;
+    }
+
+    /// <summary>Alinhar com várias peças selecionadas: umas com as outras (padrão, como no Canva) ou com a folha.</summary>
+    private bool _alinharEntrePecas = true;
+
+    private void AlinharSelecao(Alinhamento modo)
+    {
+        bool entre = _alinharEntrePecas && _preview.QuantidadeSelecionada >= 2;
+        if (!_preview.AlinharSelecao(modo, entre))
+            MessageBox.Show(this,
+                "Não dá para alinhar assim: as peças ficariam umas por cima das outras.\n" +
+                "Afaste ou diminua alguma peça, ou ligue \"Peças podem ficar uma por cima da outra\" no menu Alinhar.",
+                "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    /// <summary>Peças movidas/redimensionadas à mão: (folha, célula) → nova posição.</summary>
+    private readonly Dictionary<(int Pagina, int Celula), Retangulo> _ajustes = [];
+    /// <summary>
+    /// Peças giradas na folha: (folha, célula) → ângulo em graus (qualquer um). A moldura em _ajustes continua
+    /// "reta" (tamanho original); o desenho gira a peça em volta do centro.
+    /// </summary>
+    private readonly Dictionary<(int Pagina, int Celula), double> _girosPeca = [];
+
+    private void AtualizarCelulasPreview()
+    {
+        _preview.Celulas = CelulasDaPagina(_paginaAtual);
+        _preview.GiroDasPecas = GiroDasPecas(_paginaAtual);
+    }
+
+    private IReadOnlyList<double>? GiroDasPecas(int pagina)
+    {
+        if (_layout == null || _frenteVerso) return null;
+        if (PaginaManual(pagina))
+        {
+            var pecas = _paginas[pagina];
+            return pecas.Any(i => i.GiroFixo != 0) ? pecas.Select(i => i.GiroFixo).ToList() : null;
+        }
+        if (_girosPeca.Count == 0) return null;
+        var lista = new double[CelulasDaPagina(pagina).Count];
+        foreach (var ((p, c), g) in _girosPeca)
+            if (p == pagina && c < lista.Length) lista[c] = g;
+        return lista;
+    }
+
+    private void DefinirGiro(int pagina, int celula, double giro, Retangulo moldura)
+    {
+        giro = ((giro % 360) + 360) % 360;
+        if (PaginaManual(pagina))
+        {
+            if (celula >= _paginas[pagina].Count) return;
+            var item = _paginas[pagina][celula];
+            GravarMolduraFixa(item, moldura);
+            item.GiroFixo = giro < 0.01 || giro > 359.99 ? 0 : giro;
+            AtualizarMoldurasManuais(pagina);
+            return;
+        }
+        _ajustes[(pagina, celula)] = moldura;
+        if (giro < 0.01 || giro > 359.99) _girosPeca.Remove((pagina, celula));
+        else _girosPeca[(pagina, celula)] = giro;
+    }
+
+    /// <summary>
+    /// Gira as peças +90° na folha (moldura + foto), cada uma em volta do próprio centro.
+    /// Nunca recusa: se girada não couber, diminui só o necessário e fica dentro da margem.
+    /// </summary>
+    private void GirarPecasNaFolha(IReadOnlyList<int> indices)
+    {
+        var celulas = CelulasDaPagina(_paginaAtual);
+        int ocupadas = Math.Min(_preview.Pecas.Count, celulas.Count);
+        foreach (var i in indices.Where(i => i >= 0 && i < ocupadas))
+        {
+            _girosPeca.TryGetValue((_paginaAtual, i), out var giro);
+            giro += 90;
+            DefinirGiro(_paginaAtual, i, giro, EdicaoPagina.CaberGirado(celulas[i], giro, _layout.AreaUtil));
+        }
+        AtualizarCelulasPreview();
+        _preview.Invalidate();
+        RegistrarEstado();
+    }
+    private string _chaveLayout = "";
+
+    /// <summary>Número da janela (1, 2, 3...): aparece no título quando há mais de uma.</summary>
+    private readonly int _numeroJanela;
+
+    // ---------------- Edição da página, zoom ----------------
+
+    /// <summary>Posição das peças na folha, com os ajustes feitos à mão (se houver).</summary>
+    private IReadOnlyList<Retangulo> CelulasDaPagina(int pagina)
+    {
+        // Frente e verso: peças sempre na grade; no verso, cada peça fica exatamente atrás da sua frente.
+        if (_frenteVerso)
+            return pagina % 2 == 0 ? _layout.Celulas : _layout.Celulas.Select(c => FrenteVerso.NoVerso(c, _layout.Papel, _uniao)).ToList();
+        IReadOnlyList<Retangulo> base_ = _soltas
+            ? (pagina >= 0 && pagina < _moldurasLivres.Count ? _moldurasLivres[pagina] : [])
+            : _layout.Celulas;
+        if (_ajustes.Count == 0) return base_;
+        var lista = base_.ToList();
+        for (int i = 0; i < lista.Count; i++)
+            if (_ajustes.TryGetValue((pagina, i), out var r)) lista[i] = r;
+        return lista;
+    }
+
+    private bool PaginaTemAjustes(int pagina) => _ajustes.Keys.Any(k => k.Pagina == pagina);
+
+    /// <summary>Folha manual: refaz as molduras dela a partir das peças (depois de mover/girar na tela).</summary>
+    private void AtualizarMoldurasManuais(int pagina)
+    {
+        if (pagina >= 0 && pagina < _moldurasLivres.Count)
+            _moldurasLivres[pagina] = _paginas[pagina].Select(i => i.MolduraFixa).ToList();
+    }
+
+    /// <summary>Volta tudo para o arrumado automático (desfaz as folhas manuais).</summary>
+    private void SoltarFolhasManuais()
+    {
+        foreach (var item in _itens) item.FolhaFixa = -1;
+        _preview.LimparSelecao();
+        RecriarLinhas();
+        Recalcular();
+    }
+
+    private void AtualizarModo()
+    {
+        _preview.Modo = _swMoverFoto.Checked ? ModoEdicao.MoverFoto
+                      : _swEditar.Checked ? ModoEdicao.Layout
+                      : ModoEdicao.Nenhum;
+        AtualizarBarraEdicao();
+    }
+}

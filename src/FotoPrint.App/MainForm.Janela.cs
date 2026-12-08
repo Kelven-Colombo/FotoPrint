@@ -1,0 +1,307 @@
+﻿using FotoPrint.Core;
+
+namespace FotoPrint.App;
+
+sealed partial class MainForm
+{
+    // ---------------- Laterais recolhidas e tela cheia ----------------
+
+    private TableLayoutPanel _raiz = null!;
+    private Panel _painelEsquerdo = null!, _painelDireito = null!;
+    private Botao _btnLista = null!, _btnLateral = null!;
+    private ToolTip _dicasLaterais = null!;
+    private const int LarguraLista = 304, LarguraLateral = 384, AlturaCabecalho = 62;
+    /// <summary>Larguras (a 100%) das laterais, puxadas com o mouse na divisa com a prévia; lembradas no config.</summary>
+    private int _larguraLista = LarguraLista, _larguraLateral = LarguraLateral;
+    private const int ListaMin = 240, ListaMax = 560, LateralMin = 330, LateralMax = 640;
+
+    /// <summary>
+    /// Puxar a divisa entre a prévia e uma lateral (o vão entre as colunas) muda a largura dela, como num divisor.
+    /// Duplo clique na divisa volta à largura padrão.
+    /// </summary>
+    private void PrepararDivisorasLaterais()
+    {
+        int arrastando = -1, inicioX = 0, inicioLargura = 0;
+        int Divisa(Point p)
+        {
+            if (p.Y < _raiz.GetRowHeights()[0]) return -1;
+            var colunas = _raiz.GetColumnWidths();
+            int folga = Tema.E(10);
+            if (_listaAberta && Math.Abs(p.X - colunas[0]) <= folga) return 0;
+            if (_lateralAberta && Math.Abs(p.X - (colunas[0] + colunas[1])) <= folga) return 2;
+            return -1;
+        }
+        void Aplicar(int coluna, int largura100)
+        {
+            if (coluna == 0) _larguraLista = Math.Clamp(largura100, ListaMin, ListaMax);
+            else _larguraLateral = Math.Clamp(largura100, LateralMin, LateralMax);
+            AplicarLaterais();
+        }
+        _raiz.MouseDown += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left || (arrastando = Divisa(e.Location)) < 0) return;
+            inicioX = e.X;
+            inicioLargura = arrastando == 0 ? _larguraLista : _larguraLateral;
+            _raiz.Capture = true;
+        };
+        _raiz.MouseMove += (_, e) =>
+        {
+            if (arrastando < 0)
+            {
+                _raiz.Cursor = Divisa(e.Location) >= 0 ? Cursors.VSplit : Cursors.Default;
+                return;
+            }
+            int dx = (int)Math.Round((e.X - inicioX) / Tema.Esc);
+            Aplicar(arrastando, arrastando == 0 ? inicioLargura + dx : inicioLargura - dx);
+        };
+        _raiz.MouseUp += (_, _) =>
+        {
+            if (arrastando < 0) return;
+            arrastando = -1;
+            _raiz.Capture = false;
+            _config.LarguraLista = _larguraLista == LarguraLista ? 0 : _larguraLista;
+            _config.LarguraLateral = _larguraLateral == LarguraLateral ? 0 : _larguraLateral;
+            SalvarConfig();
+        };
+        _raiz.MouseLeave += (_, _) => { if (arrastando < 0) _raiz.Cursor = Cursors.Default; };
+        _raiz.MouseDoubleClick += (_, e) =>
+        {
+            int coluna = Divisa(e.Location);
+            if (coluna < 0) return;
+            Aplicar(coluna, coluna == 0 ? LarguraLista : LarguraLateral);
+            _config.LarguraLista = coluna == 0 ? 0 : _config.LarguraLista;
+            _config.LarguraLateral = coluna == 2 ? 0 : _config.LarguraLateral;
+            SalvarConfig();
+        };
+    }
+    private bool _escalada;
+    private bool _paginaCurta;
+    /// <summary>Antes de a janela ir para a escala da tela, as medidas ainda são as de 100%.</summary>
+    private int Med(int px) => _escalada ? Tema.E(px) : px;
+    /// <summary>Cada janela tem o seu; o config só guarda como a próxima janela começa.</summary>
+    private bool _listaAberta = true, _lateralAberta = true;
+
+    /// <summary>Mostra/esconde as colunas da esquerda (imagens) e da direita (tamanhos e opções).</summary>
+    private void AplicarLaterais()
+    {
+        bool lista = _listaAberta, lateral = _lateralAberta;
+        _raiz.SuspendLayout();
+        _raiz.ColumnStyles[0].Width = lista ? Med(_larguraLista) : 0;
+        _raiz.ColumnStyles[2].Width = lateral ? Med(_larguraLateral) : 0;
+        _painelEsquerdo.Visible = lista;
+        _painelDireito.Visible = lateral;
+        _raiz.ResumeLayout();
+        _btnLista.Text = lista ? "«" : "»";
+        _btnLateral.Text = lateral ? "»" : "«";
+        _btnImprimirTopo.Visible = !lateral && !_telaCheia; // o Imprimir da lateral sumiu junto: aparece em cima
+        _dicasLaterais.SetToolTip(_btnLista, lista ? "Esconder a lista de imagens (prévia maior)" : "Mostrar a lista de imagens");
+        _dicasLaterais.SetToolTip(_btnLateral, lateral ? "Esconder tamanhos e opções (prévia maior)" : "Mostrar tamanhos e opções");
+    }
+
+    private bool _telaCheia;
+    private FormWindowState _estadoAntesTelaCheia;
+    private Rectangle _limitesAntesTelaCheia;
+    private Panel _cabecalho = null!, _centro = null!, _barraCentro = null!;
+    private Control _barraZoom = null!, _barraPaginas = null!;
+    private Botao _btnImprimirTopo = null!;
+    private Label? _avisoTelaCheia;
+    private System.Windows.Forms.Timer? _timerAviso;
+
+    /// <summary>
+    /// F11: tela cheia só com a folha (sem cabeçalho, rodapé, laterais e barras; por cima da barra de tarefas).
+    /// F11 ou Esc volta. A rodinha continua trocando de folha e Ctrl + rodinha dá zoom.
+    /// </summary>
+    private void AlternarTelaCheia()
+    {
+        _telaCheia = !_telaCheia;
+        SuspendLayout();
+        _raiz.SuspendLayout();
+        if (_telaCheia)
+        {
+            _estadoAntesTelaCheia = WindowState;
+            _limitesAntesTelaCheia = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            // Precisa sair do maximizado antes de tirar a borda, senão a barra de tarefas continua por cima.
+            WindowState = FormWindowState.Normal;
+            FormBorderStyle = FormBorderStyle.None;
+            WindowState = FormWindowState.Maximized;
+        }
+        else
+        {
+            FormBorderStyle = FormBorderStyle.Sizable;
+            if (_estadoAntesTelaCheia == FormWindowState.Normal)
+            {
+                WindowState = FormWindowState.Normal;
+                Bounds = _limitesAntesTelaCheia; // volta exatamente para onde estava
+            }
+            else WindowState = FormWindowState.Maximized;
+        }
+        bool menus = !_telaCheia;
+        _raiz.RowStyles[0].Height = menus ? Med(AlturaCabecalho) : 0;
+        _cabecalho.Visible = _barraZoom.Visible = _barraPaginas.Visible = menus;
+        _centro.Margin = menus ? Tema.E(new Padding(6, 10, 6, 10)) : Padding.Empty;
+        if (menus) AplicarLaterais();
+        else
+        {
+            _raiz.ColumnStyles[0].Width = _raiz.ColumnStyles[2].Width = 0;
+            _painelEsquerdo.Visible = _painelDireito.Visible = false;
+        }
+        _raiz.ResumeLayout();
+        ResumeLayout();
+        _preview.DefinirZoom(1f);
+        if (_telaCheia) { _preview.Focus(); MostrarAvisoTelaCheia(); }
+        else if (_avisoTelaCheia != null) _avisoTelaCheia.Visible = false;
+    }
+
+    /// <summary>Avisinho "F11 ou Esc para sair" por alguns segundos no topo da folha.</summary>
+    private void MostrarAvisoTelaCheia()
+    {
+        if (_avisoTelaCheia == null)
+        {
+            _avisoTelaCheia = new Label
+            {
+                Text = "Tela cheia  ·  F11 ou Esc para sair",
+                AutoSize = true,
+                Padding = Tema.E(new Padding(14, 8, 14, 8)),
+                Font = Tema.Fonte(10.5f),
+                BackColor = Tema.FaixaEscura,
+                ForeColor = Color.White,
+            };
+            _preview.Controls.Add(_avisoTelaCheia);
+            _timerAviso = new System.Windows.Forms.Timer { Interval = 2500 };
+            _timerAviso.Tick += (_, _) => { _timerAviso.Stop(); _avisoTelaCheia.Visible = false; };
+        }
+        _avisoTelaCheia.Location = new Point((_preview.Width - _avisoTelaCheia.PreferredSize.Width) / 2, 16);
+        _avisoTelaCheia.Visible = true;
+        _avisoTelaCheia.BringToFront();
+        _timerAviso!.Stop();
+        _timerAviso.Start();
+    }
+
+    /// <summary>Janela sem trabalho nenhum (sem fotos e sem projeto aberto): fotos de fora entram nela sem perguntar.</summary>
+    public bool Vazia => _itens.Count == 0 && _arquivoProjeto == null;
+
+    /// <summary>Arquivos mandados pelo Windows para ESTA janela (o gerenciador de janelas já decidiu).</summary>
+    public async Task ReceberDeFora(List<string> arquivos)
+    {
+        TrazerParaFrente();
+        await AdicionarArquivos(arquivos);
+    }
+
+    public void ReaplicarTema()
+    {
+        AtualizarTextoTema();
+        Tema.Aplicar(this);
+    }
+
+    public void TrazerParaFrente()
+    {
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Maximized;
+        Activate();
+        BringToFront();
+    }
+
+    private void AoArrastarPorCima(DragEventArgs e)
+    {
+        if (e.Data?.GetDataPresent(DataFormats.FileDrop) == true) e.Effect = DragDropEffects.Copy;
+        else if (e.Data?.GetData(typeof(LinhaImagem)) is LinhaImagem linha) { e.Effect = DragDropEffects.Move; ReordenarDurante(linha, e); }
+        else e.Effect = DragDropEffects.None;
+    }
+
+    private async void AoSoltar(DragEventArgs e)
+    {
+        if (e.Data?.GetData(DataFormats.FileDrop) is string[] arquivos)
+        {
+            Activate();
+            // Soltas em cima de uma folha: entram NELA, no ponto onde o mouse estava (como no Canva).
+            if (!_modoPoster && _preview.Visible && _preview.PontoNaFolha(_preview.PointToClient(new Point(e.X, e.Y))) is var (folha, mm))
+            {
+                _paginaAtual = folha;
+                _pontoColar = mm;
+                try { await AdicionarNaFolhaAtiva(arquivos.ToList()); }
+                finally { _pontoColar = null; }
+            }
+            else await AdicionarArquivos(arquivos);
+        }
+        else if (e.Data?.GetData(typeof(LinhaImagem)) is LinhaImagem)
+        {
+            SincronizarOrdem();
+        }
+    }
+
+    /// <summary>Enquanto arrasta uma linha da lista, move ela para a posição sob o mouse.</summary>
+    private void ReordenarDurante(LinhaImagem arrastada, DragEventArgs e)
+    {
+        var ponto = _listaImagens.PointToClient(new Point(e.X, e.Y));
+        if (_listaImagens.GetChildAtPoint(ponto) is LinhaImagem alvo && alvo != arrastada)
+            _listaImagens.Controls.SetChildIndex(arrastada, _listaImagens.Controls.GetChildIndex(alvo));
+    }
+
+    /// <summary>A ordem das imagens (e das peças na folha) segue a ordem da lista na tela.</summary>
+    private void SincronizarOrdem()
+    {
+        var ordem = _listaImagens.Controls.OfType<LinhaImagem>().Select(l => l.Item).ToList();
+        _itens.Clear();
+        _itens.AddRange(ordem);
+        Recalcular();
+    }
+
+    private static Label Rotulo(string texto) => new()
+    {
+        Text = texto,
+        AutoSize = true,
+        Margin = new Padding(0, 4, 6, 0),
+    };
+
+    private static Label Titulo(string texto) => new()
+    {
+        Text = texto,
+        Dock = DockStyle.Top,
+        Height = 30,
+        Font = Tema.Fonte(11, FontStyle.Bold),
+        TextAlign = ContentAlignment.MiddleLeft,
+    };
+
+    private static Label Dica() => new()
+    {
+        AutoSize = true,
+        MaximumSize = new Size(330, 0),
+        Tag = "secundario",
+        Font = Tema.Fonte(8.75f),
+        Margin = new Padding(0, 0, 0, 4),
+    };
+
+    /// <summary>Título de um grupo de opções (com uma linha fina em cima, menos no primeiro).</summary>
+    private static Control GrupoOpcoes(string titulo, bool primeiro = false) => new Label
+    {
+        Text = titulo.ToUpperInvariant(),
+        AutoSize = true,
+        Tag = "secundario",
+        Font = Tema.Fonte(8, FontStyle.Bold),
+        Margin = new Padding(0, primeiro ? 6 : 14, 0, 2),
+    };
+
+    /// <summary>Uma opção numa linha: nome à esquerda; valor em cm (se houver) e a chave à direita.</summary>
+    private static TableLayoutPanel LinhaOpcao(string nome, Interruptor chave, NumericUpDown? numero, ToolTip dicas, string dica)
+    {
+        var linha = new TableLayoutPanel { ColumnCount = 4, RowCount = 1, Height = 46, Width = 280, Margin = Padding.Empty, Padding = Padding.Empty };
+        linha.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        linha.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        linha.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        linha.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        var rotulo = new Label { Text = nome, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Margin = Padding.Empty, Cursor = Cursors.Hand };
+        rotulo.Click += (_, _) => { if (chave.Enabled) chave.Checked = !chave.Checked; };
+        dicas.SetToolTip(rotulo, dica);
+        dicas.SetToolTip(chave, dica);
+        linha.Controls.Add(rotulo, 0, 0);
+        if (numero != null)
+        {
+            numero.Margin = new Padding(0, 4, 4, 0);
+            dicas.SetToolTip(numero, dica);
+            linha.Controls.Add(numero, 1, 0);
+            linha.Controls.Add(new Label { Text = "cm", AutoSize = true, Tag = "secundario", Margin = new Padding(0, 12, 12, 0) }, 2, 0);
+        }
+        chave.Margin = new Padding(0, 6, 0, 0);
+        linha.Controls.Add(chave, 3, 0);
+        return linha;
+    }
+}

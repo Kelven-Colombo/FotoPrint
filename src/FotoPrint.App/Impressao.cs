@@ -221,7 +221,7 @@ static class Impressao
                 _cache[chave].Dispose();
                 _cache.Remove(chave);
             }
-            if (_restantes.ContainsKey(item)) _restantes[item]--;
+            if (_restantes.TryGetValue(item, out int faltam)) _restantes[item] = faltam - 1;
 
             double dpi = EncaixeImagem.DpiEfetivo(pos);
             bool reduzir = dpi > _dpiMaximo;

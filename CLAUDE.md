@@ -85,6 +85,27 @@ tests/
   FotoPrint.Core.Tests/  # testes do motor de layout e do pôster
 ```
 Regra: todo cálculo de posição/tamanho fica no Core, em **milímetros**, testável sem impressora.
+
+**A tela principal é uma `partial class MainForm` dividida por assunto (08/12/2026).** Cada arquivo é uma seção;
+código novo vai no arquivo do assunto (e um assunto novo e grande ganha o seu `MainForm.Xxx.cs`):
+| Arquivo | O que tem |
+|---|---|
+| `MainForm.cs` | campos principais, construtor (monta a janela e liga os eventos), Completar folha |
+| `MainForm.Lateral.cs` | lateral direita: abas Fotos / Frente-verso / Pôster, opções, cards, resumo das opções |
+| `MainForm.TamanhoLivre.cs` | Livre / Medida / Por folha, medida por foto, moldura fixa (`GravarMolduraFixa`) |
+| `MainForm.FrenteVerso.cs`, `MainForm.Poster.cs` | as duas abas especiais |
+| `MainForm.EdicaoPagina.cs` | menu Alinhar, ajustes/giros à mão (`_ajustes`, `_girosPeca`), zoom |
+| `MainForm.Historico.cs` | Ctrl+Z (`EstadoTela`) e TODOS os atalhos de teclado (`ProcessCmdKey`) |
+| `MainForm.Janela.cs` | laterais recolhidas, largura puxada, tela cheia, grupos de opções |
+| `MainForm.Presets.cs`, `MainForm.Impressora.cs` | catálogo e ordem dos presets; tema, impressora, margens, driver |
+| `MainForm.Imagens.cs` | adicionar/arrastar fotos, linhas da lista |
+| `MainForm.MenuPeca.cs` | botão direito na peça e no papel |
+| `MainForm.Folhas.cs` | nova/duplicar/excluir folha, girar/espelhar/recortar/cortar/esticar, camadas |
+| `MainForm.CopiarColar.cs`, `MainForm.EntreFolhas.cs` | Ctrl+C/X/V; arrastar entre folhas, folhas manuais, duplicar/remover/selecionar, `RecriarLinhas` |
+| `MainForm.Layout.cs` | `Recalcular`, montar as folhas, resumo |
+| `MainForm.Impressao.cs`, `MainForm.Projeto.cs` | confirmar/imprimir; projeto .fotoprint, PDF, PNG/JPEG |
+Desempenho medido com 60 fotos / 30 folhas: `Recalcular` ~1 ms, Ctrl+D ~30 ms, Ctrl+Z ~20 ms (o que pesa é criar
+linhas novas da lista, ~20 ms cada).
 A App só converte mm → unidades do Graphics (`PageUnit = Millimeter`) e desenha.
 
 **Unidade na interface: centímetros.** Tudo que o funcionário vê ou digita é em cm

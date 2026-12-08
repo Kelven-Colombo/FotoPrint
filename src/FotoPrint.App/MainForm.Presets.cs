@@ -1,0 +1,248 @@
+﻿using FotoPrint.Core;
+
+namespace FotoPrint.App;
+
+sealed partial class MainForm
+{
+    // ---------------- Catálogo e presets ----------------
+
+    private void CarregarCatalogo()
+    {
+        _presets.Clear();
+        _presets.AddRange(PresetsFabrica.Criar());
+        _presets.AddRange(_arm.CarregarPresets());
+        // Ordem escolhida pelo usuário (botão direito no card). Os que não estão na lista ficam no fim, na ordem normal.
+        if (_config.OrdemPresets.Count > 0)
+        {
+            var posicao = _config.OrdemPresets.Select((nome, i) => (nome, i))
+                .GroupBy(x => x.nome, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().i, StringComparer.OrdinalIgnoreCase);
+            var ordenados = _presets.Select((p, i) => (p, i))
+                .OrderBy(x => posicao.TryGetValue(x.p.Nome, out var k) ? k : int.MaxValue).ThenBy(x => x.i)
+                .Select(x => x.p).ToList();
+            _presets.Clear();
+            _presets.AddRange(ordenados);
+        }
+        _papeis.Clear();
+        _papeis.Add(Papel.A4);
+        _papeis.AddRange(_arm.CarregarPapeis());
+    }
+
+    // ---------------- Ordem dos presets (botão direito no card) ----------------
+
+    private ContextMenuStrip MenuOrdemPreset(Preset preset)
+    {
+        var menu = new ContextMenuStrip { ShowImageMargin = false, Font = Tema.Fonte(10) };
+        void Item(string texto, Action acao) { var mi = new ToolStripMenuItem(texto); mi.Click += (_, _) => acao(); menu.Items.Add(mi); }
+        Item("⇈  Primeiro da categoria", () => MoverPreset(preset, int.MinValue));
+        Item("↑  Para cima", () => MoverPreset(preset, -1));
+        Item("↓  Para baixo", () => MoverPreset(preset, +1));
+        Item("⇊  Último da categoria", () => MoverPreset(preset, int.MaxValue));
+        menu.Items.Add(new ToolStripSeparator());
+        Item($"↑  Subir a categoria \"{preset.Categoria}\"", () => MoverCategoria(preset, -1));
+        Item($"↓  Descer a categoria \"{preset.Categoria}\"", () => MoverCategoria(preset, +1));
+        menu.Opening += (_, _) =>
+        {
+            var p = Tema.Atual;
+            menu.BackColor = p.Superficie;
+            foreach (ToolStripItem i in menu.Items) { i.BackColor = p.Superficie; i.ForeColor = p.Texto; }
+        };
+        return menu;
+    }
+
+    // Arrastar um card para outro lugar da MESMA categoria muda a ordem (com barra azul mostrando onde entra).
+    private Point? _inicioArrasteCard;
+    private bool _ignorarCliqueCard;
+
+    private void PrepararArraste(CardPreset card)
+    {
+        card.AllowDrop = true;
+        card.MouseDown += (_, e) =>
+        {
+            _ignorarCliqueCard = false;
+            if (e.Button == MouseButtons.Left) _inicioArrasteCard = e.Location;
+        };
+        card.MouseUp += (_, _) => _inicioArrasteCard = null;
+        card.MouseMove += (_, e) =>
+        {
+            if (_inicioArrasteCard is not Point ini || e.Button != MouseButtons.Left) return;
+            var lim = SystemInformation.DragSize;
+            if (Math.Abs(e.X - ini.X) < lim.Width && Math.Abs(e.Y - ini.Y) < lim.Height) return;
+            _inicioArrasteCard = null;
+            _ignorarCliqueCard = true; // o "soltar" não pode virar clique (selecionar o tamanho)
+            card.DoDragDrop(new DataObject(typeof(CardPreset).FullName!, card), DragDropEffects.Move);
+            foreach (var c in _cards) c.MarcaArraste = 0;
+        };
+        card.DragOver += (_, e) =>
+        {
+            var origem = e.Data?.GetData(typeof(CardPreset).FullName!) as CardPreset;
+            bool pode = origem != null && origem != card && Catalogo.MesmoNome(origem.Preset.Categoria, card.Preset.Categoria);
+            e.Effect = pode ? DragDropEffects.Move : DragDropEffects.None;
+            foreach (var c in _cards) if (c != card) c.MarcaArraste = 0;
+            card.MarcaArraste = pode ? (card.PointToClient(new Point(e.X, e.Y)).X < card.Width / 2 ? -1 : 1) : 0;
+        };
+        card.DragLeave += (_, _) => card.MarcaArraste = 0;
+        card.DragDrop += (_, e) =>
+        {
+            var origem = e.Data?.GetData(typeof(CardPreset).FullName!) as CardPreset;
+            int lado = card.MarcaArraste;
+            card.MarcaArraste = 0;
+            if (origem == null || origem == card || lado == 0) return;
+            var grupos = GruposDePresets();
+            var grupo = grupos.First(g => g.Contains(card.Preset));
+            if (!grupo.Contains(origem.Preset)) return;
+            grupo.Remove(origem.Preset);
+            int i = grupo.IndexOf(card.Preset) + (lado > 0 ? 1 : 0);
+            grupo.Insert(i, origem.Preset);
+            BeginInvoke(() => AplicarOrdem(grupos)); // depois que o arraste terminar (os cards são refeitos)
+        };
+    }
+
+    private List<List<Preset>> GruposDePresets() =>
+        _presets.GroupBy(p => p.Categoria, StringComparer.OrdinalIgnoreCase).Select(g => g.ToList()).ToList();
+
+    /// <summary>Move dentro da categoria: −1/+1 = um lugar; int.MinValue/MaxValue = primeiro/último.</summary>
+    private void MoverPreset(Preset preset, int passo)
+    {
+        var grupos = GruposDePresets();
+        var grupo = grupos.First(g => g.Contains(preset));
+        int i = grupo.IndexOf(preset);
+        int novo = passo == int.MinValue ? 0 : passo == int.MaxValue ? grupo.Count - 1 : Math.Clamp(i + passo, 0, grupo.Count - 1);
+        if (novo == i) return;
+        grupo.RemoveAt(i);
+        grupo.Insert(novo, preset);
+        AplicarOrdem(grupos);
+    }
+
+    private void MoverCategoria(Preset preset, int passo)
+    {
+        var grupos = GruposDePresets();
+        int i = grupos.FindIndex(g => g.Contains(preset));
+        int novo = Math.Clamp(i + passo, 0, grupos.Count - 1);
+        if (novo == i) return;
+        var grupo = grupos[i];
+        grupos.RemoveAt(i);
+        grupos.Insert(novo, grupo);
+        AplicarOrdem(grupos);
+    }
+
+    private void AplicarOrdem(List<List<Preset>> grupos)
+    {
+        _presets.Clear();
+        _presets.AddRange(grupos.SelectMany(g => g));
+        _config.OrdemPresets = _presets.Select(p => p.Nome).ToList();
+        SalvarConfig();
+        MontarCardsPresets();
+        Recalcular(); // os cards novos precisam do desenho da folha
+        MostrarModoTamanho();
+    }
+
+    private void MontarCardsPresets()
+    {
+        // Refazer os cards não pode jogar a lateral de volta para o topo: a rolagem fica onde estava.
+        var coluna = (_conteudoFotos as RolagemFina)?.Conteudo;
+        var rolagem = coluna?.AutoScrollPosition ?? Point.Empty;
+        _painelPresets.SuspendLayout();
+        foreach (var c in _painelPresets.Controls.Cast<Control>().ToList()) c.Dispose();
+        _painelPresets.Controls.Clear();
+        _cards.Clear();
+
+        foreach (var grupo in _presets.GroupBy(p => p.Categoria, StringComparer.OrdinalIgnoreCase))
+        {
+            // Título da categoria na largura toda: os cards do grupo começam numa linha nova.
+            _painelPresets.Controls.Add(new Label
+            {
+                Text = grupo.Key,
+                AutoSize = false,
+                Height = Tema.E(26),
+                Width = Math.Max(100, _larguraCards - 4),
+                TextAlign = ContentAlignment.BottomLeft,
+                Tag = "secundario",
+                Font = Tema.Fonte(9, FontStyle.Bold),
+                Margin = Tema.E(new Padding(2, _painelPresets.Controls.Count == 0 ? 0 : 8, 0, 6)),
+            });
+            foreach (var preset in grupo)
+            {
+                var card = new CardPreset(preset) { Selecionado = preset == _presetAtual };
+                card.Click += (_, _) =>
+                {
+                    if (_ignorarCliqueCard) { _ignorarCliqueCard = false; return; }
+                    // Clicar no tamanho que já está ativo desliga o molde: volta cada foto para a sua medida.
+                    if (_modoTamanho == 0 && preset == _presetAtual && !_frenteVerso) EscolherModoTamanho(ModoElementos);
+                    else SelecionarPreset(preset);
+                };
+                card.ContextMenuStrip = MenuOrdemPreset(preset);
+                PrepararArraste(card);
+                CardPreset.Dicas.SetToolTip(card, $"{preset.Nome}  ·  {preset.DescricaoTamanho}\nArraste para mudar a ordem (ou botão direito).");
+                _cards.Add(card);
+                _painelPresets.Controls.Add(card);
+            }
+        }
+        _painelPresets.ResumeLayout();
+        AjustarLarguraCards();
+        Tema.Aplicar(_painelPresets);
+        if (coluna != null) { coluna.AutoScrollPosition = new Point(-rolagem.X, -rolagem.Y); coluna.Parent?.Invalidate(true); }
+    }
+
+    private int _larguraCards = 300;
+
+    private void AjustarLarguraCards()
+    {
+        // Duas colunas de cards (cada card tem 6 px de margem à direita).
+        int w = Math.Max(120, _larguraCards / 2 - Tema.E(8));
+        foreach (var card in _cards) card.Width = w;
+        foreach (var titulo in _painelPresets.Controls.OfType<Label>()) titulo.Width = Math.Max(100, _larguraCards - 4);
+    }
+
+    /// <summary>
+    /// Seleciona o preset e carrega o que é dele: "Cortar" (foto no quadro) e a margem de segurança.
+    /// Ex.: "Folha A4 inteira" vem com a foto inteira; "3×4" vem cortando e com 0,6 cm de margem.
+    /// "Espaço entre fotos" e "Linhas até a borda" valem para todos e não mudam.
+    /// </summary>
+    private void SelecionarPreset(Preset preset)
+    {
+        _presetAtual = _presetPronto = preset;
+        bool antes = _carregando;
+        _carregando = true;
+        _modoTamanho = 0;
+        _segTamanho.Selecionado = SegDoModo(0);
+        MostrarModoTamanho();
+        _swCortar.Checked = preset.Encaixe == Encaixe.Preencher;
+        _swContorno.Checked = preset.LinhaCorte;
+        _numMargem.Value = Math.Clamp((decimal)Math.Round(Medidas.MmParaCm(preset.MargemSegurancaEfetivaMm), 1),
+            _numMargem.Minimum, _numMargem.Maximum);
+        _carregando = antes;
+
+        foreach (var card in _cards) card.Selecionado = card.Preset == preset;
+        _paginaAtual = 0;
+        if (!_carregando) Recalcular();
+    }
+
+    private void OpcoesAlteradas()
+    {
+        if (_carregando) return;
+        _config.UsarEspacamento = _swEspaco.Checked;
+        _config.EspacamentoCm = (double)_numEspaco.Value;
+        SalvarConfig();
+        Recalcular();
+    }
+
+    private Preset PresetEfetivo()
+    {
+        var p = _presetAtual.Clonar();
+        p.Encaixe = _swCortar.Checked ? Encaixe.Preencher : Encaixe.Ajustar;
+        p.LinhaCorte = _swContorno.Checked;
+        p.EspacamentoMm = _swEspaco.Checked ? Medidas.CmParaMm((double)_numEspaco.Value) : 0;
+        p.MargemSegurancaMm = Medidas.CmParaMm((double)_numMargem.Value);
+        return p;
+    }
+
+    private void AbrirEditor()
+    {
+        using var editor = new EditorPresetsForm(_presets, _papeis, _arm, MargensPara);
+        editor.ShowDialog(this);
+        if (!editor.Alterado) return;
+        var selecionar = _presets.Contains(_presetAtual) ? _presetAtual : _presets[0];
+        MontarCardsPresets();
+        SelecionarPreset(selecionar);
+    }
+}
