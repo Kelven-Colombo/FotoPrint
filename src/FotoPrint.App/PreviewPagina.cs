@@ -204,8 +204,16 @@ sealed class PreviewPagina : Control
     {
         _selecao.Clear();
         if (_modo == ModoEdicao.Layout)
-            foreach (var i in indices) if (i >= 0 && i < Ocupadas) _selecao.Add(i);
+            foreach (var i in indices) if (i >= 0 && i < Ocupadas) _selecao.UnionWith(ComGrupo(i));
         Invalidate();
+    }
+
+    /// <summary>A peça e as outras do mesmo grupo nesta folha (Ctrl+G): clicar numa pega o grupo todo, como no Canva.</summary>
+    public IEnumerable<int> ComGrupo(int i)
+    {
+        int grupo = i >= 0 && i < Pecas.Count ? Pecas[i].GrupoNaFolha : 0;
+        if (grupo == 0) return [i];
+        return Enumerable.Range(0, Math.Min(Ocupadas, Pecas.Count)).Where(k => Pecas[k].GrupoNaFolha == grupo);
     }
 
     public void LimparSelecao()
@@ -238,6 +246,55 @@ sealed class PreviewPagina : Control
     }
 
     private IReadOnlyList<Retangulo> CelulasAtuais => Celulas ?? LayoutFolha?.Celulas ?? [];
+
+    // ---------------- Painel "Posição" (medidas digitadas) ----------------
+
+    private List<int> SelecaoValida => _selecao.Where(i => i < Ocupadas).Order().ToList();
+
+    /// <summary>Espaço que a seleção ocupa na folha (as peças já giradas), em mm; null sem seleção.</summary>
+    public Retangulo? CaixaDaSelecao => SelecaoValida is { Count: > 0 } s ? EdicaoPagina.Envolvente(s.Select(Caixa).ToList()) : null;
+
+    /// <summary>A peça selecionada (moldura reta e giro), quando só uma está selecionada.</summary>
+    public (int Indice, Retangulo Moldura, double Giro)? PecaSozinha =>
+        SelecaoValida is [var i] ? (i, CelulasAtuais[i], Giro(i)) : null;
+
+    /// <summary>Leva a seleção (como um bloco) até o canto x, y (mm), sem sair da área útil.</summary>
+    public void PosicionarSelecao(double x, double y)
+    {
+        if (_modo != ModoEdicao.Layout || LayoutFolha == null || CaixaDaSelecao is not { } caixa) return;
+        IniciarGrupo(Acao.Nenhuma);
+        double dx = x - caixa.X, dy = y - caixa.Y;
+        AplicarGrupo(PermitirSobrepor ? EdicaoPagina.MoverGrupo(_grupoInicial, dx, dy, LayoutFolha.AreaUtil)
+            : EdicaoPagina.MoverGrupoSemSobrepor(_grupoInicial, _grupoInicial, dx, dy, LayoutFolha.AreaUtil, _fixos));
+        _acao = Acao.Nenhuma;
+        Invalidate();
+    }
+
+    /// <summary>Nova largura × altura (mm) da peça selecionada, no mesmo centro; nunca sai da área útil.</summary>
+    public void MedirSelecao(double largura, double altura)
+    {
+        if (_modo != ModoEdicao.Layout || LayoutFolha == null || PecaSozinha is not { } p) return;
+        largura = Math.Max(5, largura);
+        altura = Math.Max(5, altura);
+        double cx = p.Moldura.X + p.Moldura.Largura / 2, cy = p.Moldura.Y + p.Moldura.Altura / 2;
+        var nova = EdicaoPagina.CaberGirado(new Retangulo(cx - largura / 2, cy - altura / 2, largura, altura), p.Giro, LayoutFolha.AreaUtil);
+        EdicaoIniciada?.Invoke();
+        CelulasAlteradas?.Invoke(new Dictionary<int, Retangulo> { [p.Indice] = nova });
+        Invalidate();
+    }
+
+    /// <summary>Giro (graus) da peça selecionada; se girada não couber, diminui só o necessário.</summary>
+    public void GirarSelecao(double giro)
+    {
+        if (_modo != ModoEdicao.Layout || LayoutFolha == null || PecaSozinha is not { } p) return;
+        giro = ((giro % 360) + 360) % 360;
+        EdicaoIniciada?.Invoke();
+        GiroAlterado?.Invoke(p.Indice, giro, EdicaoPagina.CaberGirado(p.Moldura, giro, LayoutFolha.AreaUtil));
+        Invalidate();
+    }
+
+    /// <summary>Fecha uma edição feita por fora (painel Posição): entra no Ctrl+Z.</summary>
+    public void ConcluirEdicao() => EdicaoConcluida?.Invoke();
 
     /// <summary>
     /// Só as casas com foto são peças de verdade: as vazias (tracejadas) não se selecionam,
@@ -438,6 +495,7 @@ sealed class PreviewPagina : Control
     {
         base.OnMouseLeave(e);
         if (_sobMouse >= 0) { _sobMouse = -1; Invalidate(); }
+        if (_botaoSob >= 0) { _botaoSob = -1; _dicaBarra.Hide(this); Invalidate(); }
     }
 
     /// <summary>A seleção mudou (clique, laço, Ctrl+A, Esc...). Avisado depois de pintar.</summary>
@@ -514,6 +572,12 @@ sealed class PreviewPagina : Control
         }
         else if (_modo == ModoEdicao.Layout)
         {
+            // Barra flutuante em cima da seleção (Duplicar, Excluir, Posição, ⋯).
+            if (e.Button == MouseButtons.Left && BotaoBarraEm(e.Location) is { } achado)
+            {
+                BarraClicada?.Invoke(achado.B.Id, new Point((int)achado.R.Left, (int)achado.R.Bottom + 6));
+                return;
+            }
             // Alça ↻ (uma peça selecionada): girar livremente, como no Word/Canva.
             if (_selecao.Count == 1 && !ctrl && NaAlcaGiro(e.Location))
             {
@@ -541,16 +605,17 @@ sealed class PreviewPagina : Control
             int i = CelulaEm(mm, soComFoto: false);
             if (i >= 0)
             {
+                var membros = ComGrupo(i).ToList();
                 if (somar)
                 {
-                    if (!_selecao.Remove(i)) _selecao.Add(i);
+                    if (_selecao.Contains(i)) _selecao.ExceptWith(membros); else _selecao.UnionWith(membros);
                     Invalidate();
                     if (!_selecao.Contains(i)) return; // tirou da seleção: não arrasta
                 }
                 else if (!_selecao.Contains(i))
                 {
                     _selecao.Clear();
-                    _selecao.Add(i);
+                    _selecao.UnionWith(membros);
                 }
                 IniciarGrupo(Acao.Mover);
                 return;
@@ -705,6 +770,7 @@ sealed class PreviewPagina : Control
 
             default:
                 AtualizarCursor(e.Location, mm);
+                if (AtualizarBotaoSob(e.Location)) { Cursor = Cursors.Hand; break; }
                 // Como no Canva: a peça sob o mouse ganha um contorno.
                 int sob = _modo == ModoEdicao.Layout && !Recortando && Poster == null ? CelulaEm(mm, soComFoto: true) : -1;
                 if (sob != _sobMouse) { _sobMouse = sob; Invalidate(); }
@@ -778,7 +844,7 @@ sealed class PreviewPagina : Control
                 if (laco.Largura > 0.5 || laco.Altura > 0.5)
                 {
                     for (int i = 0; i < Ocupadas; i++)
-                        if (EdicaoPagina.Sobrepoe(laco, Caixa(i))) _selecao.Add(i);
+                        if (EdicaoPagina.Sobrepoe(laco, Caixa(i))) _selecao.UnionWith(ComGrupo(i));
                 }
                 Invalidate();
                 break;
@@ -885,7 +951,7 @@ sealed class PreviewPagina : Control
             ModoEdicao.Layout when _selecao.Count > 0 && AlcaEm(px) is Canto c =>
                 c is Canto.SuperiorEsquerdo or Canto.InferiorDireito ? Cursors.SizeNWSE : Cursors.SizeNESW,
             ModoEdicao.Layout when CelulaEm(mm, false) >= 0 => Cursors.SizeAll,
-            ModoEdicao.Layout => Cursors.Cross,
+            ModoEdicao.Layout => Cursors.Default, // seta normal (como no Canva), não a cruz
             ModoEdicao.MoverFoto when CelulaEm(mm, true) >= 0 => Cursors.SizeAll,
             _ => _zoom > 1f ? Cursors.Hand : Cursors.Default,
         };
@@ -1379,9 +1445,12 @@ sealed class PreviewPagina : Control
         using (var contorno = new Pen(Color.FromArgb(90, tema.Destaque), 1) { DashStyle = DashStyle.Dash })
         using (var sobMouse = new Pen(tema.Destaque, 1.5f))
         using (var selecionada = new Pen(tema.Destaque, 2))
+        {
+            var sobGrupo = _sobMouse >= 0 && _acao == Acao.Nenhuma ? ComGrupo(_sobMouse).ToHashSet() : [];
             for (int i = 0; i < Ocupadas; i++)
-                g.DrawPolygon(_selecao.Contains(i) ? selecionada : i == _sobMouse && _acao == Acao.Nenhuma ? sobMouse : contorno,
+                g.DrawPolygon(_selecao.Contains(i) ? selecionada : sobGrupo.Contains(i) ? sobMouse : contorno,
                     CantosNaTela(i)); // contorno girado junto
+        }
 
         // Guias de alinhamento (só enquanto arrasta)
         if (_guias.Count > 0 && LayoutFolha != null)
@@ -1455,7 +1524,10 @@ sealed class PreviewPagina : Control
                 }
         }
 
-        // Etiqueta: tamanho em cm (uma peça) ou quantas estão selecionadas.
+        DesenharBarra(g, tema);
+        // Etiqueta: tamanho em cm (uma peça) ou quantas estão selecionadas — só enquanto mexe (como no Canva);
+        // parada, a barra flutuante fica no lugar dela e as medidas estão no painel Posição.
+        if (_acao is not (Acao.Mover or Acao.Redimensionar or Acao.Esticar or Acao.Girar)) return;
         string texto;
         if (_selecao.Count == 1)
         {
@@ -1472,5 +1544,87 @@ sealed class PreviewPagina : Control
         using (var path = Tema.Arredondado(etiqueta, 6))
             g.FillPath(fundo, path);
         TextRenderer.DrawText(g, texto, Font, etiqueta, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+    }
+
+    // ---------------- Barra flutuante em cima da seleção (como no Canva) ----------------
+
+    /// <summary>Botão da barra: ícone (ver <see cref="Icones"/>), identificador e dica.</summary>
+    public sealed record BotaoBarra(string Icone, string Id, string Dica);
+
+    /// <summary>Quais botões a barra mostra para a seleção atual (quem decide é a MainForm). Null = sem barra.</summary>
+    public Func<IReadOnlyList<BotaoBarra>>? BotoesDaBarra { get; set; }
+    /// <summary>Clicou num botão da barra: id e ponto (na prévia) logo abaixo dele, para abrir menus.</summary>
+    public event Action<string, Point>? BarraClicada;
+
+    private int _botaoSob = -1;
+    private readonly ToolTip _dicaBarra = new();
+
+    private (RectangleF Barra, List<(RectangleF R, BotaoBarra B)> Botoes)? LayoutBarra()
+    {
+        if (_modo != ModoEdicao.Layout || Recortando || Poster != null || _acao != Acao.Nenhuma || _selecao.Count == 0
+            || BotoesDaBarra == null || EnvolventeSelecao() is not Retangulo env) return null;
+        var botoes = BotoesDaBarra();
+        if (botoes.Count == 0) return null;
+        var sel = ParaTela(env);
+        float lado = Tema.E(34), folga = Tema.E(5);
+        float w = botoes.Count * lado + 2 * folga, h = lado + 2 * folga;
+        float x = Math.Clamp(sel.X + sel.Width / 2 - w / 2, 4, Math.Max(4, Width - w - 4));
+        float y = sel.Top - h - Tema.E(12);
+        if (y < 4) y = sel.Bottom + DistanciaAlcaGiro + Tema.E(18); // sem espaço em cima: embaixo da alça ↻
+        var lista = botoes.Select((b, k) => (new RectangleF(x + folga + k * lado, y + folga, lado, lado), b)).ToList();
+        return (new RectangleF(x, y, w, h), lista);
+    }
+
+    private (RectangleF R, BotaoBarra B)? BotaoBarraEm(Point px)
+    {
+        if (LayoutBarra() is not { } lb) return null;
+        foreach (var b in lb.Botoes) if (b.R.Contains(px)) return b;
+        return null;
+    }
+
+    /// <summary>Atualiza o botão sob o mouse (realce e dica). True = o mouse está num botão da barra.</summary>
+    private bool AtualizarBotaoSob(Point px)
+    {
+        int sob = -1;
+        string? dica = null;
+        if (LayoutBarra() is { } lb)
+            for (int k = 0; k < lb.Botoes.Count; k++)
+                if (lb.Botoes[k].R.Contains(px)) { sob = k; dica = lb.Botoes[k].B.Dica; }
+        if (sob != _botaoSob)
+        {
+            _botaoSob = sob;
+            Invalidate();
+            if (dica != null) _dicaBarra.Show(dica, this, px.X + 12, px.Y + 22, 2500); else _dicaBarra.Hide(this);
+        }
+        return sob >= 0;
+    }
+
+    private void DesenharBarra(Graphics g, Paleta tema)
+    {
+        if (LayoutBarra() is not { } lb) return;
+        var (barra, botoes) = lb;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        float raio = Tema.E(10);
+        using (var sombra = new SolidBrush(Color.FromArgb(tema.Escuro ? 110 : 40, 0, 0, 0)))
+        using (var formaSombra = Tema.Arredondado(new RectangleF(barra.X + 1, barra.Y + 3, barra.Width, barra.Height), raio))
+            g.FillPath(sombra, formaSombra);
+        using (var fundo = new SolidBrush(tema.Superficie))
+        using (var borda = new Pen(tema.Borda))
+        using (var forma = Tema.Arredondado(barra, raio))
+        {
+            g.FillPath(fundo, forma);
+            g.DrawPath(borda, forma);
+        }
+        for (int k = 0; k < botoes.Count; k++)
+        {
+            var (r, b) = botoes[k];
+            if (k == _botaoSob)
+                using (var hover = new SolidBrush(tema.SuperficieHover))
+                using (var forma = Tema.Arredondado(RectangleF.Inflate(r, -2, -2), Tema.E(8)))
+                    g.FillPath(hover, forma);
+            float icone = Tema.E(18);
+            Icones.Desenhar(g, b.Icone, new RectangleF(r.X + (r.Width - icone) / 2, r.Y + (r.Height - icone) / 2, icone, icone),
+                b.Id == "excluir" && k == _botaoSob ? Color.FromArgb(220, 38, 38) : tema.Texto);
+        }
     }
 }

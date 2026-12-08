@@ -99,7 +99,8 @@ código novo vai no arquivo do assunto (e um assunto novo e grande ganha o seu `
 | `MainForm.Janela.cs` | laterais recolhidas, largura puxada, tela cheia, grupos de opções |
 | `MainForm.Presets.cs`, `MainForm.Impressora.cs` | catálogo e ordem dos presets; tema, impressora, margens, driver |
 | `MainForm.Imagens.cs` | adicionar/arrastar fotos, linhas da lista |
-| `MainForm.MenuPeca.cs` | botão direito na peça e no papel |
+| `MainForm.MenuPeca.cs` | botão direito na peça e no papel (menus no estilo do Canva: `MenuCanva`) |
+| `MainForm.Posicao.cs` | painel "Posição" (Organizar / Camadas; lista em `ListaCamadas.cs`) |
 | `MainForm.Folhas.cs` | nova/duplicar/excluir folha, girar/espelhar/recortar/cortar/esticar, camadas |
 | `MainForm.CopiarColar.cs`, `MainForm.EntreFolhas.cs` | Ctrl+C/X/V; arrastar entre folhas, folhas manuais, duplicar/remover/selecionar, `RecriarLinhas` |
 | `MainForm.Layout.cs` | `Recalcular`, montar as folhas, resumo |
@@ -375,7 +376,7 @@ Inspirada no "Imprimir Imagens" do Windows. Prioridade: o funcionário consegue 
   diz quanto as pílulas ocupam; quando a folha chegaria nelas (folha deitada, pôster), a prévia deixa a faixa de baixo livre.
 - **Direita (384 px):** `Segmentado` Fotos | Pôster. Cada aba é UMA coluna com uma só barra de rolagem (`ColunaRolavel`,
   sem barra horizontal). Fotos: "Opções da impressão" que abre e fecha (`CabecalhoSecao`; fechada mostra um resumo, em
-  amarelo se a margem estiver desligada; estado lembrado em `ConfigApp.OpcoesAbertas`) e "Tamanho" (Prontos | Medida |
+  amarelo se a margem estiver desligada; sempre abre recolhida desde 08/12/2026; `ConfigApp.OpcoesAbertas` ficou sem uso) e "Tamanho" (Prontos | Medida |
   Quantidade). Cards compactos em **duas colunas** (80 px; nome, medida se diferente do nome, nº por folha; dica com a medida).
   Pôster: "Tamanho do pôster" (Nº de folhas | Tamanho em cm), opções e atalhos em duas colunas.
 - **Cartão de impressão** (embaixo da lateral direita, fixo, fora da rolagem): **só a impressora e o Imprimir** (pedido do
@@ -606,6 +607,35 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   Lógica em `EdicaoPagina.Esticar/EsticarGrupo/MolduraPelaCaixaEsticada` (Core, com testes); PDF desenha com escala
   diferente em X e Y; o recorte (duplo clique) funciona na foto esticada. Fora do pôster, frente e verso e ×N.
   `FixarTodasAsFolhas` usa `GravarMolduraFixa`, então peça redimensionada no pronto não volta ao tamanho da grade.
+
+### Menus, barra da peça, grupos e painel Posição, como no Canva (08/12/2026, pedido do usuário)
+- **Menu da peça** (`MontarMenuPeca`, montado com `MenuCanva`: ícone, texto e atalho em "etiqueta" à direita;
+  `RenderizadorMenu` desenha cantos arredondados e ✔ à direita): Copiar, Recortar, Colar, Duplicar, Excluir | Camada ▸,
+  Alinhar à página ▸, Agrupar/Desagrupar, Posição e camadas… | girar, espelhar, recortar a foto | Foto no quadro ▸
+  (cortar / inteira / esticar) | Enviar para a folha ▸. Menu do papel: Colar aqui, Selecionar tudo | nova, duplicar,
+  excluir folha | Camadas desta folha…
+- **Um menu aberto por vez:** `MostrarMenu` guarda o aberto (`_menuAberto`) e fecha o anterior; trocar de janela
+  (`Deactivate`) fecha o menu (antes o menu ficava "congelado" e um segundo abria por cima).
+- **Botão direito na linha da lista** (`LinhaImagem.MenuPedido`) seleciona a peça e abre o mesmo menu.
+- **Barra flutuante em cima da seleção** (`PreviewPagina.BotoesDaBarra` / `BarraClicada`): ⧉ duplicar, 🗑 excluir,
+  ▣ agrupar (2+ peças) ou ◫ desagrupar, 📐 Posição, … (o menu da peça). Fica embaixo da alça ↻ se não houver espaço em
+  cima; some enquanto arrasta, recorta e no pôster. A etiqueta de medida só aparece durante a ação.
+- **Agrupar** (Ctrl+G / desagrupar Ctrl+Shift+G): deixa as folhas manuais e dá um número às peças (`ItemImagem.Grupo`;
+  só vale em folha manual: `GrupoNaFolha`). Clicar, laço ou camadas pegam o grupo todo (`PreviewPagina.ComGrupo`);
+  Ctrl+D do grupo cria um grupo novo; "Arrumar todas as folhas sozinho" desfaz os grupos. No Ctrl+Z e no projeto
+  (`FotoNaLista.Grupo`, `FotoProjeto.Grupo`).
+- **Painel "Posição"** (📐 da barra, menu da peça, menu Alinhar; abre POR CIMA da lista de imagens, ✕ volta):
+  - *Organizar:* Para frente / Para trás / Para o topo / Para o fundo (`MudarCamada`), Alinhar à página (6 botões),
+    Avançados: largura × altura (cm, 🔒 = proporção; só com 1 peça; `PreviewPagina.MedirSelecao`, mesmo centro), X e Y
+    (canto do espaço da seleção a partir da borda do papel; `PosicionarSelecao`) e Girar em graus (`GirarSelecao`).
+    Nada sai da área útil (mínimo 5 mm). Vale a cada tecla; vira UM passo do Ctrl+Z ao parar de digitar (600 ms) ou
+    sair do campo (`ConcluirEdicaoPosicao` → `PreviewPagina.ConcluirEdicao`).
+  - *Camadas:* as peças da folha ativa da FRENTE para o FUNDO (a de cima da lista fica por cima na folha), com alça ⠿,
+    miniatura, nome e medida. Clique seleciona (Ctrl/Shift soma), botão direito = menu da peça, arrastar muda a ordem
+    (barra azul; `MoverCamadaPara`, grupo vai junto). Atualiza sozinho (`PedirAtualizarPosicao`, uma vez por ciclo).
+- **Rodinha do mouse nunca muda número** (`Campos.SemRodinha`, em todo `NumericUpDown` vestido): ela rola o painel em
+  volta. Mudar valor = digitar ou setinhas.
+- **Cursor:** fundo da folha com seta normal (não a cruz). **"Opções da impressão" sempre abre recolhida.**
 
 ### Arrastar e soltar (adiantado da Fase 6)
 - Arrastar arquivos ou pastas do Explorer para qualquer parte da janela. Pastas: as imagens de dentro (sem subpastas), por nome.

@@ -132,14 +132,10 @@ sealed partial class MainForm
             }
         };
 
-        _secaoOpcoes.Aberta = _config.OpcoesAbertas;
-        _opcoesFotos.Visible = _config.OpcoesAbertas;
-        _secaoOpcoes.Alternou += (_, _) =>
-        {
-            _opcoesFotos.Visible = _secaoOpcoes.Aberta;
-            _config.OpcoesAbertas = _secaoOpcoes.Aberta;
-            SalvarConfig();
-        };
+        // Sempre abre recolhida (pedido de 08/12/2026): o resumo mostra as opções; clicar abre.
+        _secaoOpcoes.Aberta = false;
+        _opcoesFotos.Visible = false;
+        _secaoOpcoes.Alternou += (_, _) => _opcoesFotos.Visible = _secaoOpcoes.Aberta;
 
         // --- Tamanho: Prontos | Medida | Quantidade ---
         var tituloTamanho = new Label { Text = "Tamanho", AutoSize = true, Font = Tema.Fonte(11, FontStyle.Bold), Margin = new Padding(2, 8, 0, 8) };

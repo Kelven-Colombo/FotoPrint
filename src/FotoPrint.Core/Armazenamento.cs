@@ -25,7 +25,7 @@ public sealed class ConfigApp
     /// </summary>
     public Dictionary<string, Margens> MargensSalvas { get; set; } = [];
     /// <summary>Seção "Opções da impressão" aberta (true) ou recolhida na lateral.</summary>
-    public bool OpcoesAbertas { get; set; } = true;
+    public bool OpcoesAbertas { get; set; } // não é mais usada (a seção sempre abre recolhida); fica pelo JSON antigo
     /// <summary>Laterais recolhidas (botões « » em cima da prévia), para a prévia ficar maior.</summary>
     public bool ListaRecolhida { get; set; }
     public bool LateralRecolhida { get; set; }

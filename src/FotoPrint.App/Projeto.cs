@@ -35,6 +35,8 @@ sealed class FotoProjeto
     public double ProntaAlturaMm { get; set; }
     /// <summary>"Cortar para preencher" só desta foto (null = segue o geral).</summary>
     public Encaixe? Encaixe { get; set; }
+    /// <summary>Grupo da peça (Ctrl+G); 0 = sem grupo.</summary>
+    public int Grupo { get; set; }
 }
 
 /// <summary>Peça movida/redimensionada/girada à mão.</summary>
@@ -143,6 +145,7 @@ static class Projeto
                     ProntaLarguraMm = item.ProntaLarguraMm,
                     ProntaAlturaMm = item.ProntaAlturaMm,
                     Encaixe = item.EncaixeProprio,
+                    Grupo = item.Fixa ? item.Grupo : 0,
                 });
             }
             var entrada = zip.CreateEntry(ArquivoDados, CompressionLevel.Optimal);

@@ -362,6 +362,9 @@ sealed partial class MainForm
             }
         }
         var novos = new List<ItemImagem>();
+        // Grupo duplicado vira um grupo novo (as cópias andam juntas, separadas das originais).
+        var novosGrupos = new Dictionary<int, int>();
+        int proximoGrupo = _itens.Max(i => i.Grupo) + 1;
         foreach (var orig in originais)
         {
             var copia = orig.CriarCopia();
@@ -369,6 +372,11 @@ sealed partial class MainForm
             copia.FolhaFixa = p;
             copia.MolduraFixa = orig.MolduraFixa with { X = orig.MolduraFixa.X + dx, Y = orig.MolduraFixa.Y + dy };
             copia.GiroFixo = orig.GiroFixo;
+            if (orig.Grupo != 0)
+            {
+                if (!novosGrupos.TryGetValue(orig.Grupo, out int g)) novosGrupos[orig.Grupo] = g = proximoGrupo++;
+                copia.Grupo = g;
+            }
             _itens.Add(copia);
             novos.Add(copia);
         }
@@ -377,6 +385,39 @@ sealed partial class MainForm
         Recalcular();
         SelecionarItensNaFolha(novos);
     }
+
+    /// <summary>Ctrl+G: as peças selecionadas viram um grupo (selecionam e se mexem juntas). As folhas ficam manuais.</summary>
+    private void AgruparSelecao(IReadOnlyList<int> indices)
+    {
+        if (_modoPoster || indices.Count < 2 || !PodeMexerEntreFolhas(avisar: true)) return;
+        _preview.CancelarRecorte();
+        int p = FolhaAtivaValida;
+        var mapa = FixarTodasAsFolhas();
+        var itens = indices.Select(i => mapa.GetValueOrDefault((p, i))).OfType<ItemImagem>().ToList();
+        if (itens.Count >= 2)
+        {
+            int novo = _itens.Max(i => i.Grupo) + 1;
+            foreach (var it in itens) it.Grupo = novo;
+        }
+        RecriarLinhas();
+        Recalcular();
+        SelecionarItensNaFolha(itens);
+    }
+
+    /// <summary>Ctrl+Shift+G: desfaz os grupos das peças selecionadas (continuam selecionadas, cada uma solta).</summary>
+    private void DesagruparSelecao(IReadOnlyList<int> indices)
+    {
+        var pecas = _preview.Pecas;
+        var itens = indices.Where(i => i < pecas.Count).Select(i => pecas[i]).Where(i => i.Grupo != 0).ToList();
+        if (itens.Count == 0) return;
+        foreach (var it in itens) it.Grupo = 0;
+        Recalcular();
+        SelecionarItensNaFolha(itens);
+    }
+
+    /// <summary>Tem grupo entre as peças selecionadas (para mostrar "Desagrupar").</summary>
+    private bool TemGrupo(IReadOnlyList<int> indices) =>
+        indices.Any(i => i < _preview.Pecas.Count && _preview.Pecas[i].GrupoNaFolha != 0);
 
     /// <summary>Última duplicação (originais → cópias): o próximo Ctrl+D nas cópias repete o movimento.</summary>
     private (List<ItemImagem> Origens, List<ItemImagem> Copias)? _ultimaDuplicacao;
@@ -460,6 +501,13 @@ sealed partial class MainForm
         linha.CopiasAlteradas += (_, _) => Recalcular();
         linha.CorteAlterado += (_, _) => Recalcular();
         linha.Clicada += (_, _) => SelecionarFotoNaFolha(item);
+        linha.MenuPedido += (l, ponto) =>
+        {
+            // Seleciona as peças desta foto na folha e abre o mesmo menu da peça ali na linha.
+            SelecionarFotoNaFolha(item);
+            var sel = _preview.Selecionadas;
+            if (sel.Count > 0) MostrarMenu(MontarMenuPeca(sel), l, ponto);
+        };
         linha.MedidaAlterada += (_, _) =>
         {
             // Peça fixa numa folha manual: muda a moldura dela (o canto de cima fica no lugar).

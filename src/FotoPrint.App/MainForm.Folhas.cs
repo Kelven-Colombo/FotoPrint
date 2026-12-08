@@ -172,6 +172,33 @@ sealed partial class MainForm
         if (modo == -1)
             for (int k = 1; k < nova.Count; k++)
                 if (sel.Contains(nova[k]) && !sel.Contains(nova[k - 1])) (nova[k], nova[k - 1]) = (nova[k - 1], nova[k]);
+        AplicarOrdemDaFolha(ordem, nova, sel);
+    }
+
+    /// <summary>
+    /// Painel Camadas: leva a peça <paramref name="indice"/> da folha ativa para a posição <paramref name="posicao"/>
+    /// da ordem de desenho (0 = fundo). Peças do mesmo grupo vão juntas.
+    /// </summary>
+    private void MoverCamadaPara(int indice, int posicao)
+    {
+        if (_modoPoster || _paginas.Count == 0 || !PodeMexerEntreFolhas(avisar: true)) return;
+        _preview.CancelarRecorte();
+        int p = FolhaAtivaValida;
+        if (_paginas[p].Count < 2 || indice < 0 || indice >= _paginas[p].Count) return;
+        var mapa = FixarTodasAsFolhas();
+        var ordem = mapa.Where(kv => kv.Key.Pagina == p).OrderBy(kv => kv.Key.Indice).Select(kv => kv.Value).ToList();
+        if (!mapa.TryGetValue((p, indice), out var alvo)) return;
+        var sel = alvo.Grupo != 0 ? ordem.Where(i => i.Grupo == alvo.Grupo).ToHashSet() : new HashSet<ItemImagem> { alvo };
+        // A posição conta na ordem SEM as peças levadas (o lugar onde a barra azul aparecia).
+        int antes = ordem.Take(Math.Clamp(posicao, 0, ordem.Count)).Count(i => !sel.Contains(i));
+        var resto = ordem.Where(i => !sel.Contains(i)).ToList();
+        resto.InsertRange(antes, ordem.Where(sel.Contains));
+        if (resto.SequenceEqual(ordem)) { RecriarLinhas(); Recalcular(); return; }
+        AplicarOrdemDaFolha(ordem, resto, sel);
+    }
+
+    private void AplicarOrdemDaFolha(List<ItemImagem> ordem, List<ItemImagem> nova, HashSet<ItemImagem> sel)
+    {
         // Na lista, as peças desta folha ocupam os mesmos lugares, na ordem nova (a de baixo da lista fica por cima).
         var lugares = ordem.Select(i => _itens.IndexOf(i)).Where(i => i >= 0).Order().ToList();
         for (int k = 0; k < lugares.Count && k < nova.Count; k++) _itens[lugares[k]] = nova[k];

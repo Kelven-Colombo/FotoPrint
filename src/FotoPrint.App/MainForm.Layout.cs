@@ -86,6 +86,7 @@ sealed partial class MainForm
               "Por isso, desligar só faz diferença em impressão sem bordas.";
         _avisoMargem.Visible = !margem;
         _grupoFolhas.Visible = _linhaJuntar.Visible = ModoLivreElementos;
+        PedirAtualizarPosicao();
         RegistrarEstado(); // toda mudança que passa por aqui entra no Ctrl+Z
     }
 
@@ -135,6 +136,7 @@ sealed partial class MainForm
         _preview.Invalidate();
         AtualizarBarraEdicao();
         AtualizarRotuloPagina();
+        PedirAtualizarPosicao();
     }
 
     private void AtualizarRotuloPagina()

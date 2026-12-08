@@ -24,6 +24,7 @@ static class Campos
             case NumericUpDown n:
                 n.BorderStyle = BorderStyle.None;
                 Emoldurar(n);
+                SemRodinha(n);
                 if (n.Controls.Count > 0) n.Controls[0].Paint += (s, e) => PintarSetas((Control)s!, e.Graphics, n.Enabled);
                 break;
             case TextBox t:
@@ -35,6 +36,26 @@ static class Campos
                 break;
         }
     }
+
+    /// <summary>
+    /// A rodinha do mouse em cima de um campo de número NÃO muda o valor (mudava medidas sem querer ao rolar a lista):
+    /// ela rola o painel em volta, como se o mouse estivesse no fundo. Mudar o valor: digitar ou as setinhas.
+    /// </summary>
+    public static void SemRodinha(NumericUpDown n)
+    {
+        n.MouseWheel += (_, e) =>
+        {
+            if (e is HandledMouseEventArgs h) h.Handled = true;
+            for (var c = n.Parent; c != null; c = c.Parent)
+                if (c is ScrollableControl { AutoScroll: true } rolavel && rolavel.VerticalScroll.Visible)
+                {
+                    SendMessage(rolavel.Handle, 0x020A /* WM_MOUSEWHEEL */, (nint)(e.Delta << 16), 0);
+                    break;
+                }
+        };
+    }
+
+    [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr janela, int msg, nint w, nint l);
 
     /// <summary>Abre espaço para a moldura e pede ao pai para desenhá-la em volta do campo.</summary>
     private static void Emoldurar(Control c)

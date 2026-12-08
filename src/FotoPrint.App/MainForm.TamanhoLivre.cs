@@ -47,7 +47,7 @@ sealed partial class MainForm
         if (pronto == _fixasNoPronto) return;
         var atuais = new FixasGuardadas(_fixasNoPronto,
             _itens.Where(i => i.Fixa).ToDictionary(i => i, i => (i.FolhaFixa, i.MolduraFixa, i.GiroFixo)), [.. _folhasEmBranco]);
-        foreach (var item in _itens) item.FolhaFixa = -1;
+        foreach (var item in _itens) item.FolhaFixa = -1; // o Grupo fica: volta junto com a folha manual
         _folhasEmBranco = [];
         if (_fixasGuardadas is { } g && g.NoPronto == pronto)
         {

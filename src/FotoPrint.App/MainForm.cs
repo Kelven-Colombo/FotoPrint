@@ -57,6 +57,7 @@ sealed partial class MainForm : Form
 
     public MainForm(string[] arquivosIniciais, int numeroJanela)
     {
+        Deactivate += (_, _) => FecharMenuAberto();
         _numeroJanela = numeroJanela;
         // Todas as janelas usam a MESMA configuração (senão uma apagaria o que a outra gravou).
         _config = Janelas.Config ?? _arm.CarregarConfig();
@@ -220,6 +221,7 @@ sealed partial class MainForm : Form
         var tituloImagens = Titulo("Imagens");
         tituloImagens.Height = 34;
         esquerda.Controls.Add(tituloImagens);
+        MontarPainelPosicao(dicas);
 
         // ---------- Centro: só a prévia; páginas (canto esquerdo) e zoom (canto direito) flutuam embaixo ----------
         var centro = _centro = new Panel { Dock = DockStyle.Fill, Margin = new Padding(6, 10, 6, 10) };
@@ -378,6 +380,7 @@ sealed partial class MainForm : Form
             else foreach (var (indice, r) in novos) _ajustes[(_paginaAtual, indice)] = r;
             AtualizarCelulasPreview();
             _preview.Invalidate();
+            PedirAtualizarPosicao();
             // A medida na lista acompanha enquanto arrasta a alça (como o L × A do Canva).
             if (_soltas && novos.Count == 1)
                 foreach (var (indice, r) in novos)
@@ -386,8 +389,36 @@ sealed partial class MainForm : Form
                         linha.MostrarMedida(r.Largura, r.Altura);
         };
         _preview.Esticou += esticadas => _esticadas = (_paginaAtual, esticadas);
+        // Barra flutuante em cima da seleção, como a do Canva: o mais usado à mão; o resto no ⋯ (o menu da peça).
+        _preview.BotoesDaBarra = () =>
+        {
+            var sel = _preview.Selecionadas;
+            var b = new List<PreviewPagina.BotaoBarra>
+            {
+                new("⧉", "duplicar", "Duplicar (Ctrl+D)"),
+                new("🗑", "excluir", "Excluir (Delete)"),
+            };
+            if (TemGrupo(sel)) b.Add(new("◫", "desagrupar", "Desagrupar (Ctrl+Shift+G)"));
+            else if (sel.Count >= 2 && PodeMexerEntreFolhas(avisar: false)) b.Add(new("▣", "agrupar", "Agrupar (Ctrl+G)"));
+            b.Add(new("📐", "posicao", "Posição, medidas e camadas"));
+            b.Add(new("…", "mais", "Mais opções"));
+            return b;
+        };
+        _preview.BarraClicada += (id, ponto) =>
+        {
+            var sel = _preview.Selecionadas;
+            switch (id)
+            {
+                case "duplicar": DuplicarSelecao(sel); break;
+                case "excluir": RemoverSelecao(sel); break;
+                case "agrupar": AgruparSelecao(sel); break;
+                case "desagrupar": DesagruparSelecao(sel); break;
+                case "posicao": AbrirPainelPosicao(); break;
+                case "mais": MostrarMenu(MontarMenuPeca(sel), _preview, ponto); break;
+            }
+        };
         _preview.EdicaoConcluida += AoConcluirEdicao;
-        _preview.SelecaoMudou += () => { MarcarLinhasSelecionadas(); MostrarLinhaSelecionada(); };
+        _preview.SelecaoMudou += () => { MarcarLinhasSelecionadas(); MostrarLinhaSelecionada(); PedirAtualizarPosicao(); };
         _preview.RolarPagina += direcao => IrParaPagina(_paginaAtual + direcao);
         // Folhas uma embaixo da outra (como no Canva): clicar numa folha a torna a ativa; o rótulo segue a do meio da tela.
         _preview.DadosDaPagina = p => p >= 0 && p < _paginas.Count ? (_paginas[p], CelulasDaPagina(p), GiroDasPecas(p)) : ([], [], null);
@@ -401,6 +432,7 @@ sealed partial class MainForm : Form
             DefinirGiro(_paginaAtual, indice, giro, moldura);
             AtualizarCelulasPreview();
             _preview.Invalidate();
+            PedirAtualizarPosicao();
         };
         _preview.ZoomMudou += AtualizarZoom;
         _preview.RecorteAplicado += AplicarRecorte;

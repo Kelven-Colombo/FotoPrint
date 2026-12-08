@@ -169,6 +169,8 @@ sealed partial class MainForm
         {
             if (keyData is Keys.Delete or Keys.Back) { RemoverSelecao(_preview.Selecionadas); return true; }
             if (keyData == (Keys.Control | Keys.D)) { DuplicarSelecao(_preview.Selecionadas); return true; }
+            if (keyData == (Keys.Control | Keys.G)) { AgruparSelecao(_preview.Selecionadas); return true; }
+            if (keyData == (Keys.Control | Keys.Shift | Keys.G)) { DesagruparSelecao(_preview.Selecionadas); return true; }
             if (foco != _preview && (keyData & ~Keys.Shift) is Keys.Left or Keys.Right or Keys.Up or Keys.Down
                 && _preview.Empurrar(keyData & ~Keys.Shift, keyData.HasFlag(Keys.Shift))) return true;
             if (keyData == Keys.Escape && !_telaCheia) { _preview.LimparSelecao(); return true; }

@@ -132,6 +132,13 @@ sealed class ItemImagem : IDisposable
     public Retangulo MolduraFixa { get; set; }
     public double GiroFixo { get; set; }
     public bool Fixa => FolhaFixa >= 0;
+    /// <summary>
+    /// Grupo da peça (Ctrl+G, como no Canva): peças da mesma folha com o mesmo número se selecionam e se mexem juntas.
+    /// 0 = sem grupo. Só vale em folha manual (<see cref="Fixa"/>); cópias novas não herdam.
+    /// </summary>
+    public int Grupo { get; set; }
+    /// <summary>Grupo que vale agora (fora de folha manual não há grupo).</summary>
+    public int GrupoNaFolha => Fixa ? Grupo : 0;
 
     /// <summary>Enquadramento da foto dentro do quadro (-1 a 1; 0 = centro). Vale para todas as cópias.</summary>
     public double DeslocX { get; set; }
@@ -447,11 +454,11 @@ sealed class ItemImagem : IDisposable
 /// <summary>Como uma foto estava na lista (para o Ctrl+Z e para abrir projetos).</summary>
 sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int Rotacao, double LarguraMm, double AlturaMm, bool Travada,
     Retangulo? Recorte, int FolhaFixa = -1, Retangulo MolduraFixa = default, double GiroFixo = 0, bool EspelharH = false, bool EspelharV = false,
-    double ProntaL = 0, double ProntaA = 0, Encaixe? Encaixe = null)
+    double ProntaL = 0, double ProntaA = 0, Encaixe? Encaixe = null, int Grupo = 0)
 {
     public static FotoNaLista De(ItemImagem i) =>
         new(i, i.Copias, i.DeslocX, i.DeslocY, i.Rotacao, i.LarguraMm, i.AlturaMm, i.ProporcaoTravada, i.Recorte,
-            i.FolhaFixa, i.MolduraFixa, i.GiroFixo, i.EspelharH, i.EspelharV, i.ProntaLarguraMm, i.ProntaAlturaMm, i.EncaixeProprio);
+            i.FolhaFixa, i.MolduraFixa, i.GiroFixo, i.EspelharH, i.EspelharV, i.ProntaLarguraMm, i.ProntaAlturaMm, i.EncaixeProprio, i.Grupo);
 
     public void AplicarNoItem()
     {
@@ -465,6 +472,7 @@ sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int
         Item.ProntaLarguraMm = ProntaL;
         Item.ProntaAlturaMm = ProntaA;
         Item.EncaixeProprio = Encaixe;
+        Item.Grupo = Grupo;
         Item.Recorte = null; // espelho antes do recorte: senão o recorte guardado seria espelhado de novo
         Item.EspelharH = EspelharH;
         Item.EspelharV = EspelharV;

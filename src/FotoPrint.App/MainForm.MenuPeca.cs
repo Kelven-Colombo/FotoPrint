@@ -20,102 +20,105 @@ sealed partial class MainForm
             .ToList();
     }
 
-    private void MostrarMenuPeca(IReadOnlyList<int> indices, Point ponto)
+    private void MostrarMenuPeca(IReadOnlyList<int> indices, Point ponto) =>
+        MostrarMenu(MontarMenuPeca(indices), _preview, ponto);
+
+    /// <summary>
+    /// Menu da peça, organizado como o do Canva: editar (copiar, colar, duplicar, excluir) · organizar (camada,
+    /// alinhar à página, agrupar, posição) · a foto (girar, espelhar, recortar, encaixe) · folha.
+    /// Também usado no botão direito das linhas da lista e no ⋯ da barra flutuante.
+    /// </summary>
+    private ContextMenuStrip MontarMenuPeca(IReadOnlyList<int> indices)
     {
         var alvo = PecasPorFoto(indices);
-        if (alvo.Count == 0) return;
+        var m = new MenuCanva();
+        if (alvo.Count == 0) return m.Pronto();
         int pecas = indices.Count;
         bool temOutrasCopias = alvo.Any(a => a.Item.Copias > a.Copias);
         string qual = pecas == 1 ? "esta foto" : $"estas {pecas} peças";
+        string mais = pecas == 1 ? "" : $" {pecas} peças";
+        bool entreFolhas = !_modoPoster && PodeMexerEntreFolhas(avisar: false);
 
-        var menu = new ContextMenuStrip { ShowImageMargin = false, Font = Tema.Fonte(10) };
-        void Item(string texto, Action acao, string? atalho = null)
+        // Editar
+        m.Item("⎘", "Copiar" + mais, () => CopiarPecas(alvo, indices), "Ctrl+C");
+        m.Item("⇄", "Recortar" + mais, () => RecortarPecas(indices), "Ctrl+X", dica: "Tira da folha para colar em outra (Ctrl+V)");
+        m.Item("📋", "Colar", () => Colar(), "Ctrl+V", PodeColar());
+        m.Item("⧉", "Duplicar" + mais, () => DuplicarSelecao(indices), "Ctrl+D");
+        m.Item("🗑", "Excluir" + mais, () => RemoverSelecao(indices), "Delete");
+        m.Linha();
+
+        // Organizar
+        if (entreFolhas && _preview.Pecas.Count > 1)
         {
-            var mi = new ToolStripMenuItem(texto) { ShortcutKeyDisplayString = atalho };
-            mi.Click += (_, _) => acao();
-            menu.Items.Add(mi);
+            var camada = m.Sub("🗂", "Camada");
+            m.Item("⇈", "Trazer para a frente", () => MudarCamada(indices, 2), "Ctrl+Shift+PgUp", em: camada);
+            m.Item("↑", "Avançar uma camada", () => MudarCamada(indices, 1), "Ctrl+PgUp", em: camada);
+            m.Item("↓", "Recuar uma camada", () => MudarCamada(indices, -1), "Ctrl+PgDn", em: camada);
+            m.Item("⇊", "Enviar para o fundo", () => MudarCamada(indices, -2), "Ctrl+Shift+PgDn", em: camada);
         }
-        // Girar a peça inteira na folha (moldura + foto) — diferente de girar a foto dentro do quadro.
-        Item(pecas == 1 ? "↻  Girar a peça na folha" : $"↻  Girar {pecas} peças na folha", () => GirarPecasNaFolha(indices), "Ctrl+R");
-        Item(temOutrasCopias ? $"⟳  Girar a foto no quadro (só {qual})" : "⟳  Girar a foto no quadro", () =>
+        if (_swEditar.Checked)
+        {
+            var alinhar = m.Sub("⊟", "Alinhar à página");
+            void Alinhar(string ic, string texto, Alinhamento modo) => m.Item(ic, texto, () =>
+            {
+                if (!_preview.AlinharSelecao(modo, entreSi: false)) AlinharSelecao(modo); // mostra o aviso
+            }, em: alinhar);
+            Alinhar("⤒", "Em cima", Alinhamento.Topo);
+            Alinhar("↕", "No meio", Alinhamento.Meio);
+            Alinhar("⤓", "Embaixo", Alinhamento.Base);
+            m.Linha(alinhar);
+            Alinhar("⇤", "À esquerda", Alinhamento.Esquerda);
+            Alinhar("↔", "Ao centro", Alinhamento.CentroHorizontal);
+            Alinhar("⇥", "À direita", Alinhamento.Direita);
+        }
+        if (entreFolhas && pecas >= 2) m.Item("▣", "Agrupar", () => AgruparSelecao(indices), "Ctrl+G");
+        if (TemGrupo(indices)) m.Item("◫", "Desagrupar", () => DesagruparSelecao(indices), "Ctrl+Shift+G");
+        if (_swEditar.Checked) m.Item("📐", "Posição e camadas…", () => AbrirPainelPosicao(), dica: "Medidas, posição, giro e a ordem das camadas");
+        m.Linha();
+
+        // A foto
+        m.Item("↻", pecas == 1 ? "Girar a peça 90°" : "Girar as peças 90°", () => GirarPecasNaFolha(indices), "Ctrl+R");
+        m.Item("⟳", temOutrasCopias ? $"Girar a foto no quadro (só {qual})" : "Girar a foto no quadro", () =>
         {
             if (indices.Count == 1 && temOutrasCopias && _multiplicador.Value == 1) GirarUmaPeca(indices[0]);
             else GirarPecas(alvo, todasAsCopias: false);
         });
-        if (temOutrasCopias) Item("⟳  Girar a foto no quadro (todas as cópias)", () => GirarPecas(alvo, todasAsCopias: true));
-        Item("⇋  Espelhar na horizontal", () => EspelharPecas(indices, horizontal: true));
-        Item("⇅  Espelhar na vertical", () => EspelharPecas(indices, horizontal: false));
-        // Cortar para preencher só destas fotos (a chave geral continua valendo para as outras).
-        var geral = _swCortar.Checked ? Encaixe.Preencher : Encaixe.Ajustar;
-        bool cortadas = alvo.All(a => a.Item.EncaixeCom(geral) == Encaixe.Preencher);
-        var miCortar = new ToolStripMenuItem("✂  Cortar para preencher (só " + (alvo.Count == 1 ? "esta foto)" : "estas fotos)"))
-            { Checked = cortadas, CheckOnClick = false };
-        miCortar.Click += (_, _) => DefinirCorteDasFotos(alvo.Select(a => a.Item), !cortadas);
-        menu.Items.Add(miCortar);
-        // Esticar (deformar) a foto até a peça, como puxar o lado de uma imagem no Word. Desmarcar = volta a cortar.
-        bool esticadas = indices.Where(i => i < _preview.Pecas.Count).All(i => _preview.Pecas[i].EncaixeProprio == Encaixe.Esticar);
-        if (esticadas || _preview.PermitirEsticar)
-        {
-            var miEsticar = new ToolStripMenuItem("⤢  Esticar a foto na peça (deformar)") { Checked = esticadas };
-            miEsticar.ToolTipText = "Puxe as alças dos lados (ou Shift + canto) para esticar à vontade.";
-            miEsticar.Click += (_, _) =>
-            {
-                if (esticadas) DefinirCorteDasFotos(alvo.Select(a => a.Item), cortar: true);
-                else EsticarPecas(indices);
-            };
-            menu.Items.Add(miEsticar);
-        }
-        // Camadas: qual peça fica por cima quando uma passa por cima da outra.
-        if (!_modoPoster && PodeMexerEntreFolhas(avisar: false) && _preview.Pecas.Count > 1)
-        {
-            var camadas = new ToolStripMenuItem("☰  Camadas (ordem na folha)");
-            void Camada(string texto, int modo, string atalho)
-            {
-                var mi = new ToolStripMenuItem(texto) { ShortcutKeyDisplayString = atalho };
-                mi.Click += (_, _) => MudarCamada(indices, modo);
-                camadas.DropDownItems.Add(mi);
-            }
-            Camada("⇈  Trazer para a frente de todas", 2, "Ctrl+Shift+PgUp");
-            Camada("↑  Trazer uma para a frente", 1, "Ctrl+PgUp");
-            Camada("↓  Enviar uma para trás", -1, "Ctrl+PgDn");
-            Camada("⇊  Enviar para o fundo (atrás de todas)", -2, "Ctrl+Shift+PgDn");
-            menu.Items.Add(camadas);
-        }
+        if (temOutrasCopias) m.Item("⟳", "Girar a foto no quadro (todas as cópias)", () => GirarPecas(alvo, todasAsCopias: true));
+        var espelhar = m.Sub("⇋", "Espelhar");
+        m.Item("⇋", "Na horizontal", () => EspelharPecas(indices, horizontal: true), em: espelhar);
+        m.Item("⇅", "Na vertical", () => EspelharPecas(indices, horizontal: false), em: espelhar);
         if (pecas == 1)
         {
-            menu.Items.Add(new ToolStripSeparator());
-            Item("✂  Recortar a foto", () => _preview.IniciarRecorte(indices[0]), "Duplo clique");
-            if (alvo[0].Item.Recorte != null) Item("Tirar o recorte", () => TirarRecorte(alvo[0].Item));
+            m.Item("⬚", "Recortar a foto", () => _preview.IniciarRecorte(indices[0]), "Duplo clique");
+            if (alvo[0].Item.Recorte != null) m.Item("↺", "Tirar o recorte", () => TirarRecorte(alvo[0].Item));
         }
-        menu.Items.Add(new ToolStripSeparator());
-        Item(pecas == 1 ? "⧉  Duplicar" : $"⧉  Duplicar {pecas} peças", () => DuplicarSelecao(indices), "Ctrl+D");
-        menu.Items.Add(new ToolStripSeparator());
-        Item(pecas == 1 ? "⎘  Copiar" : $"⎘  Copiar {pecas} peças", () => CopiarPecas(alvo, indices), "Ctrl+C");
-        Item(pecas == 1 ? "⇄  Recortar (para colar em outra folha)" : $"⇄  Recortar {pecas} peças", () => RecortarPecas(indices), "Ctrl+X");
-        if (PodeColar()) Item("📋  Colar", () => Colar(), "Ctrl+V");
-        // Enviar para outra folha (sem arrastar): folhas que existem e, no modo livre, uma folha nova no fim.
-        if (!_modoPoster && PodeMexerEntreFolhas(avisar: false) && (_paginas.Count > 1 || _soltas))
+        // Como a foto ocupa a peça: cortar para preencher (só destas fotos) ou esticar (deformar).
+        var quadro = m.Sub("🖼", "Foto no quadro");
+        var geral = _swCortar.Checked ? Encaixe.Preencher : Encaixe.Ajustar;
+        bool cortadas = alvo.All(a => a.Item.EncaixeCom(geral) == Encaixe.Preencher);
+        bool esticadas = indices.Where(i => i < _preview.Pecas.Count).All(i => _preview.Pecas[i].EncaixeProprio == Encaixe.Esticar);
+        m.Item("✂", "Cortar para preencher", () => DefinirCorteDasFotos(alvo.Select(a => a.Item), true), marcado: cortadas, em: quadro);
+        m.Item("◯", "Foto inteira (sem cortes)", () => DefinirCorteDasFotos(alvo.Select(a => a.Item), false),
+            marcado: !cortadas && !esticadas, em: quadro);
+        if (esticadas || _preview.PermitirEsticar)
+            m.Item("⤢", "Esticar (deformar)", () => { if (!esticadas) EsticarPecas(indices); }, marcado: esticadas, em: quadro,
+                dica: "Puxe as alças dos lados (ou Shift + canto) para esticar à vontade.");
+        m.Linha();
+
+        // Folha
+        if (entreFolhas && (_paginas.Count > 1 || _soltas))
         {
-            var enviar = new ToolStripMenuItem(pecas == 1 ? "➜  Enviar para a folha" : $"➜  Enviar {pecas} peças para a folha");
+            var enviar = m.Sub("➜", pecas == 1 ? "Enviar para a folha" : $"Enviar {pecas} peças para a folha");
             for (int f = 0; f < _paginas.Count; f++)
             {
                 if (f == _paginaAtual) continue;
                 int destino = f;
-                var sub = new ToolStripMenuItem($"Folha {f + 1}");
-                sub.Click += (_, _) => EnviarParaFolha(indices, destino);
-                enviar.DropDownItems.Add(sub);
+                m.Item("📄", $"Folha {f + 1}", () => EnviarParaFolha(indices, destino), em: enviar);
             }
-            if (_soltas)
-            {
-                var nova = new ToolStripMenuItem("Nova folha (no fim)");
-                nova.Click += (_, _) => EnviarParaFolha(indices, _paginas.Count);
-                enviar.DropDownItems.Add(nova);
-            }
-            if (enviar.DropDownItems.Count > 0) menu.Items.Add(enviar);
+            if (_soltas) m.Item("+", "Nova folha (no fim)", () => EnviarParaFolha(indices, _paginas.Count), em: enviar);
+            if (enviar.DropDownItems.Count == 0) m.Menu.Items.Remove(enviar);
         }
-        menu.Items.Add(new ToolStripSeparator());
-        Item(pecas == 1 ? "✕  Remover da folha" : $"✕  Remover {pecas} peças", () => RemoverSelecao(indices), "Delete");
-        MostrarMenu(menu, _preview, ponto);
+        return m.Pronto();
     }
 
     /// <summary>Cores do tema no menu e descarte ao fechar.</summary>
@@ -129,31 +132,39 @@ sealed partial class MainForm
             sub.BackColor = p.Superficie;
             sub.ForeColor = p.Texto;
         }
-        menu.Closed += (_, _) => onde.BeginInvoke(menu.Dispose);
+        // Um menu só por vez: abrir outro (ou trocar de janela) fecha o anterior. Antes, ao voltar de outra janela,
+        // o menu antigo podia ficar congelado na tela e o botão direito abria um segundo por cima.
+        FecharMenuAberto();
+        _menuAberto = menu;
+        menu.Closed += (_, _) =>
+        {
+            if (_menuAberto == menu) _menuAberto = null;
+            onde.BeginInvoke(() => { menu.Dispose(); onde.Invalidate(); });
+        };
         menu.Show(onde, ponto);
+    }
+
+    private static ContextMenuStrip? _menuAberto;
+
+    /// <summary>Fecha o menu de botão direito que estiver aberto (ao trocar de janela ou abrir outro).</summary>
+    private static void FecharMenuAberto()
+    {
+        if (_menuAberto is { IsDisposed: false } aberto && aberto.Visible) aberto.Close(ToolStripDropDownCloseReason.AppFocusChange);
+        _menuAberto = null;
     }
 
     /// <summary>Botão direito no papel (fora das peças): colar e mexer na folha (nova, duplicar, excluir).</summary>
     private void MostrarMenuFolha(Point ponto)
     {
         if (_modoPoster) return;
-        var menu = new ContextMenuStrip { ShowImageMargin = false, Font = Tema.Fonte(10) };
-        void Item(string texto, Action acao, string? atalho = null, bool ativo = true)
-        {
-            var mi = new ToolStripMenuItem(texto) { ShortcutKeyDisplayString = atalho, Enabled = ativo };
-            mi.Click += (_, _) => acao();
-            menu.Items.Add(mi);
-        }
-        Item("📋  Colar aqui", () => Colar(ponto), "Ctrl+V", PodeColar());
-        menu.Items.Add(new ToolStripSeparator());
-        Item("＋  Nova folha em branco abaixo", NovaFolhaEmBranco, "Ctrl+Enter", ModoLivreElementos || ProntoSimples);
-        Item("⧉  Duplicar esta folha", DuplicarFolha, "Ctrl+Shift+D", _paginas.Count > 0);
-        Item("🗑  Excluir esta folha", ExcluirFolha, null, _paginas.Count > 0);
-        if (_swEditar.Checked && _preview.Pecas.Count > 0)
-        {
-            menu.Items.Add(new ToolStripSeparator());
-            Item("Selecionar tudo", () => _preview.SelecionarTudo(), "Ctrl+A");
-        }
-        MostrarMenu(menu, _preview, ponto);
+        var m = new MenuCanva();
+        m.Item("📋", "Colar aqui", () => Colar(ponto), "Ctrl+V", PodeColar());
+        if (_swEditar.Checked && _preview.Pecas.Count > 0) m.Item("⛶", "Selecionar tudo", () => _preview.SelecionarTudo(), "Ctrl+A");
+        m.Linha();
+        m.Item("+", "Nova folha em branco abaixo", NovaFolhaEmBranco, "Ctrl+Enter", ModoLivreElementos || ProntoSimples);
+        m.Item("⧉", "Duplicar esta folha", DuplicarFolha, "Ctrl+Shift+D", _paginas.Count > 0);
+        m.Item("🗑", "Excluir esta folha", ExcluirFolha, null, _paginas.Count > 0);
+        if (_paginas.Count > 0 && !_modoPoster) m.Item("🗂", "Camadas desta folha…", () => AbrirPainelPosicao(camadas: true));
+        MostrarMenu(m.Pronto(), _preview, ponto);
     }
 }

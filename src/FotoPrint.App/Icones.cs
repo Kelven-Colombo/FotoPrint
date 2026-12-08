@@ -67,6 +67,20 @@ static class Icones
         ["↕"] = "M 3 12 L 21 12 M 8 5 L 16 5 L 16 19 L 8 19 Z",
         ["⋯"] = "M 3.5 4 L 3.5 20 M 20.5 4 L 20.5 20 R 9 7 6 10 1.5",
         ["⋮"] = "M 4 3.5 L 20 3.5 M 4 20.5 L 20 20.5 R 7 9 10 6 1.5",
+        // Menus no estilo do Canva (08/12/2026)
+        ["🗑"] = "M 4 6.5 L 20 6.5 M 9.5 6.5 L 9.5 4 L 14.5 4 L 14.5 6.5 M 6 6.5 L 7 20 L 17 20 L 18 6.5 M 10 10.5 L 10 16 M 14 10.5 L 14 16",
+        ["⇋"] = "M 12 3 L 12 21 M 9 7 L 4 17 L 9 17 Z M 15 7 L 20 17 L 15 17 Z",
+        ["⇅"] = "M 3 12 L 21 12 M 7 9 L 17 4 L 17 9 Z M 7 15 L 17 20 L 17 15 Z",
+        ["➜"] = "M 4 12 L 19 12 M 13 6 L 19 12 L 13 18",
+        ["🗂"] = "M 12 4 L 21 8.5 L 12 13 L 3 8.5 Z M 3 12.5 L 12 17 L 21 12.5 M 3 16.5 L 12 21 L 21 16.5",
+        ["▣"] = "R 3.5 3.5 17 17 2.5 R 7 7 5.5 5.5 1 R 11.5 11.5 5.5 5.5 1",
+        ["◫"] = "R 3 3 8.5 8.5 1.5 R 12.5 12.5 8.5 8.5 1.5",
+        ["⊟"] = "M 4 3.5 L 4 20.5 M 8 6.5 L 19 6.5 L 19 10.5 L 8 10.5 Z M 8 13.5 L 14 13.5 L 14 17.5 L 8 17.5 Z",
+        ["⬚"] = "M 6 2.5 L 6 18 L 21.5 18 M 2.5 6 L 18 6 L 18 21.5",
+        ["📐"] = "R 4 4 16 16 2 M 4 9.5 L 20 9.5 M 9.5 9.5 L 9.5 20",
+        ["⠿"] = "O 9 6 1 O 15 6 1 O 9 12 1 O 15 12 1 O 9 18 1 O 15 18 1",
+        ["◧"] = "R 4 4 16 16 2.5 M 12 4 L 12 20",
+        ["…"] = "O 5 12 1.4 O 12 12 1.4 O 19 12 1.4",
     };
 
     /// <summary>"🖨  Imprimir" → ("🖨", "Imprimir", sem seta). "Alinhar  ▾" → (null, "Alinhar", com seta).</summary>
@@ -77,7 +91,7 @@ static class Icones
         if (seta) t = t[..^1].TrimEnd();
         if (t.Length == 0) return (null, t, seta);
         string primeiro = StringInfo.GetNextTextElement(t);
-        string chave = primeiro.Replace("️", "");
+        string chave = primeiro.Replace("️", "").Replace("＋", "+");
         if (!_desenhos.ContainsKey(chave)) return (null, t, seta);
         return (chave, t[primeiro.Length..].Trim(), seta);
     }
@@ -154,11 +168,23 @@ sealed class RenderizadorMenu : ToolStripProfessionalRenderer
     protected override void InitializeItem(ToolStripItem item)
     {
         base.InitializeItem(item);
-        if (item is ToolStripMenuItem) item.Padding = new Padding(0, Tema.E(4), 0, Tema.E(4)); // linhas mais altas
+        if (item is ToolStripMenuItem) item.Padding = new Padding(0, Tema.E(5), 0, Tema.E(5)); // linhas mais altas
     }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ToolStrip, object> _cantos = new();
 
     protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
     {
+        // Menu suspenso com cantos arredondados (como no Canva): recorta a janela do menu no tamanho atual.
+        if (e.ToolStrip is ToolStripDropDown dd && dd.Width > 0)
+        {
+            if (!_cantos.TryGetValue(dd, out var tam) || (Size)tam != dd.Size)
+            {
+                _cantos.AddOrUpdate(dd, dd.Size);
+                using var forma = Tema.Arredondado(new RectangleF(0, 0, dd.Width, dd.Height), Tema.E(10));
+                dd.Region = new Region(forma);
+            }
+        }
         using var b = new SolidBrush(Tema.Atual.Superficie);
         e.Graphics.FillRectangle(b, e.AffectedBounds);
     }
@@ -166,7 +192,24 @@ sealed class RenderizadorMenu : ToolStripProfessionalRenderer
     protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
     {
         using var pen = new Pen(Tema.Atual.Borda);
+        if (e.ToolStrip is ToolStripDropDown)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using var forma = Tema.Arredondado(new RectangleF(0.5f, 0.5f, e.ToolStrip.Width - 1.5f, e.ToolStrip.Height - 1.5f), Tema.E(10));
+            e.Graphics.DrawPath(pen, forma);
+            return;
+        }
         e.Graphics.DrawRectangle(pen, 0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+    }
+
+    /// <summary>Setinha do submenu (▸) em traço, na cor do texto.</summary>
+    protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+    {
+        if (e.Item is not ToolStripMenuItem) { base.OnRenderArrow(e); return; }
+        int lado = Tema.E(14);
+        var r = e.ArrowRectangle;
+        Icones.Desenhar(e.Graphics, "▸", new RectangleF(r.X + (r.Width - lado) / 2f, r.Y + (r.Height - lado) / 2f, lado, lado),
+            e.Item.Enabled ? Tema.Atual.TextoSecundario : Tema.Atual.Desligado);
     }
 
     protected override void OnRenderImageMargin(ToolStripRenderEventArgs e) { }
@@ -193,16 +236,38 @@ sealed class RenderizadorMenu : ToolStripProfessionalRenderer
         var p = Tema.Atual;
         e.TextColor = e.Item.Enabled ? p.Texto : p.Desligado;
         var (icone, texto, _) = Icones.Separar(e.Text ?? "");
-        if (e.Text != e.Item.Text || icone == null)
+        if (e.Text != e.Item.Text)
         {
-            if (e.Text != e.Item.Text) e.TextColor = p.TextoSecundario; // atalho (Ctrl+S...)
-            base.OnRenderItemText(e);
+            if (string.IsNullOrWhiteSpace(e.Text)) return; // espaço guardado para o ✔
+            // Atalho (Ctrl+C...) num selo arredondado à direita, como no Canva.
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var tam = TextRenderer.MeasureText(g, e.Text, e.TextFont, Size.Empty, TextFormatFlags.NoPadding);
+            var tr = e.TextRectangle;
+            var selo = new RectangleF(tr.Right - tam.Width - Tema.E(8), tr.Y + (tr.Height - tam.Height) / 2f - Tema.E(3),
+                tam.Width + Tema.E(10), tam.Height + Tema.E(6));
+            using (var fundo = new SolidBrush(p.Escuro ? Color.FromArgb(28, 255, 255, 255) : Color.FromArgb(14, 0, 0, 0)))
+            using (var forma = Tema.Arredondado(selo, Tema.E(6)))
+                g.FillPath(fundo, forma);
+            TextRenderer.DrawText(g, e.Text, e.TextFont, Rectangle.Round(selo), e.Item.Enabled ? p.TextoSecundario : p.Desligado,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
             return;
         }
         var r = e.TextRectangle;
         int lado = Tema.E(17);
-        Icones.Desenhar(e.Graphics, icone, new RectangleF(r.X, r.Y + (r.Height - lado) / 2f, lado, lado), e.TextColor);
-        TextRenderer.DrawText(e.Graphics, texto, e.TextFont, new Rectangle(r.X + lado + Tema.E(8), r.Y, r.Width, r.Height), e.TextColor,
+        int recuo = lado + Tema.E(10);
+        // Todos os itens alinhados na mesma coluna de texto, com ou sem ícone.
+        if (icone != null)
+            Icones.Desenhar(e.Graphics, icone, new RectangleF(r.X, r.Y + (r.Height - lado) / 2f, lado, lado), e.TextColor);
+        TextRenderer.DrawText(e.Graphics, icone != null ? texto : e.Text, e.TextFont, new Rectangle(r.X + recuo, r.Y, r.Width, r.Height), e.TextColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+        // Opção ligada: ✔ na ponta direita, na cor de destaque.
+        if (e.Item is ToolStripMenuItem { Checked: true } && string.IsNullOrWhiteSpace(((ToolStripMenuItem)e.Item).ShortcutKeyDisplayString))
+        {
+            int l = Tema.E(16);
+            Icones.Desenhar(e.Graphics, "✔", new RectangleF(e.Item.Width - l - Tema.E(14), (e.Item.Height - l) / 2f, l, l), p.TextoDestaque, 2.2f);
+        }
     }
+
+    protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e) { } // o ✔ vai à direita (acima)
 }

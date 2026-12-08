@@ -960,6 +960,8 @@ sealed class LinhaImagem : UserControl
             {
                 // Clique sem arrastar: seleciona as peças desta foto na folha (como clicar numa camada no Canva).
                 if (_inicioArraste != null && e.Button == MouseButtons.Left) Clicada?.Invoke(this, EventArgs.Empty);
+                // Botão direito: o mesmo menu da peça na folha (como no painel de camadas do Canva).
+                if (e.Button == MouseButtons.Right) MenuPedido?.Invoke(this, PointToClient(c.PointToScreen(e.Location)));
                 _inicioArraste = null;
             };
             c.MouseMove += (_, e) => IniciarArrasteSePreciso(c, e);
@@ -972,6 +974,8 @@ sealed class LinhaImagem : UserControl
 
     /// <summary>Clicou na linha (sem arrastar).</summary>
     public event EventHandler? Clicada;
+    /// <summary>Botão direito na linha: ponto (na linha) onde abrir o menu.</summary>
+    public event Action<LinhaImagem, Point>? MenuPedido;
 
     private bool _selecionada;
     /// <summary>Alguma peça desta foto está selecionada na folha: a linha ganha o contorno de "escolhido".</summary>

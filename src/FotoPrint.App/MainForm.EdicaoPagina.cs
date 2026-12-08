@@ -66,6 +66,10 @@ sealed partial class MainForm
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(desfazerFolha);
         menu.Items.Add(soltarTudo);
+        menu.Items.Add(new ToolStripSeparator());
+        var painelPosicao = new ToolStripMenuItem("📐  Posição e camadas…");
+        painelPosicao.Click += (_, _) => AbrirPainelPosicao();
+        menu.Items.Add(painelPosicao);
 
         menu.Opening += (_, _) =>
         {
@@ -202,7 +206,7 @@ sealed partial class MainForm
     /// <summary>Volta tudo para o arrumado automático (desfaz as folhas manuais).</summary>
     private void SoltarFolhasManuais()
     {
-        foreach (var item in _itens) item.FolhaFixa = -1;
+        foreach (var item in _itens) { item.FolhaFixa = -1; item.Grupo = 0; }
         _preview.LimparSelecao();
         RecriarLinhas();
         Recalcular();
