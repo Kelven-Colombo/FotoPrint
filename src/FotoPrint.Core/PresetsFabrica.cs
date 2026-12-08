@@ -13,11 +13,7 @@ public static class PresetsFabrica
     /// <summary>Cria uma lista nova (cópias independentes) dos presets de fábrica.</summary>
     public static List<Preset> Criar() =>
     [
-        Peca(Fotos, "6×8", 60, 80),
-        Peca(Fotos, "9×13", 90, 130),
-        Peca(Fotos, "10×15", 100, 150),
-        Peca(Fotos, "13×18", 130, 180),
-        Peca(Fotos, "20×25", 200, 250),
+        // Do maior para o menor, começando pela folha inteira (pedido da loja, 08/12/2026).
         new Preset
         {
             Nome = "Folha A4 inteira",
@@ -28,6 +24,11 @@ public static class PresetsFabrica
             Encaixe = Encaixe.Ajustar,
             Protegido = true,
         },
+        Peca(Fotos, "20×25", 200, 250),
+        Peca(Fotos, "13×18", 130, 180),
+        Peca(Fotos, "10×15", 100, 150),
+        Peca(Fotos, "9×13", 90, 130),
+        Peca(Fotos, "6×8", 60, 80),
 
         // Foto 3×4 de documento: impressa com 3,2 × 4,2 cm (folga para o alicate cortar o 3×4 de dentro)
         // e margem de 6 mm para o alicate encaixar na borda da folha.

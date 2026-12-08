@@ -103,6 +103,18 @@ sealed partial class MainForm
         if (esticadas || _preview.PermitirEsticar)
             m.Item("⤢", "Esticar (deformar)", () => { if (!esticadas) EsticarPecas(indices); }, marcado: esticadas, em: quadro,
                 dica: "Puxe as alças dos lados (ou Shift + canto) para esticar à vontade.");
+        // Cantos arredondados, como no Canva (até ficar totalmente redondo).
+        if (_presetEfetivo?.Formato != Formato.Circulo)
+        {
+            var cantos = m.Sub("▢", "Arredondar os cantos");
+            double atual = alvo.Count > 0 ? alvo[0].Item.Arredondar : 0;
+            bool iguais = alvo.All(a => Math.Abs(a.Item.Arredondar - atual) < 0.001);
+            foreach (var (texto, valor) in new[] { ("Retos", 0.0), ("Pouco", 0.1), ("Médio", 0.25), ("Bastante", 0.5), ("Totalmente redondo", 1.0) })
+                m.Item(null, texto, () => ArredondarFotos(alvo.Select(a => a.Item), valor),
+                    marcado: iguais && Math.Abs(atual - valor) < 0.001, em: cantos);
+            m.Linha(cantos);
+            m.Item("📐", "Escolher a medida…", () => AbrirPainelPosicao(), em: cantos, dica: "No painel Posição, de 0 a 100%");
+        }
         m.Linha();
 
         // Folha

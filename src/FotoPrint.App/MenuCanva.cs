@@ -17,7 +17,7 @@ sealed class MenuCanva
     /// <param name="icone">Símbolo do ícone (ver <see cref="Icones"/>), ex.: "⧉".</param>
     /// <param name="marcado">null = item comum; true/false = opção que liga e desliga (✔ quando ligada).</param>
     /// <param name="em">Submenu onde entra (null = menu principal).</param>
-    public ToolStripMenuItem Item(string icone, string texto, Action? acao, string? atalho = null, bool ativo = true,
+    public ToolStripMenuItem Item(string? icone, string texto, Action? acao, string? atalho = null, bool ativo = true,
         bool? marcado = null, ToolStripMenuItem? em = null, string? dica = null)
     {
         var mi = new ToolStripMenuItem($"{icone}  {texto}")

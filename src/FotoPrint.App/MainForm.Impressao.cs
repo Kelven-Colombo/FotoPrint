@@ -22,6 +22,42 @@ sealed partial class MainForm
             : folhas.Where(p => p < _paginas.Count).ToList();
     }
 
+    /// <summary>
+    /// Prévia limpa da impressão (ao lado do resumo na confirmação): a folha como sai na impressora, com as mesmas
+    /// peças, molduras, giros e linhas de corte, sem guias nem casas vazias.
+    /// </summary>
+    private PreviaImpressao.Fonte FontePreviaImpressao() => new(
+        folhas => _modoPoster
+            ? Enumerable.Range(0, _folhasPoster.Count).Where(i => folhas == null || folhas.Contains(i)).ToList()
+            : PaginasDasFolhas(folhas),
+        p => _modoPoster
+            ? p < _folhasPoster.Count ? (_folhasPoster[p].Plano.PapelFolha.LarguraMm, _folhasPoster[p].Plano.PapelFolha.AlturaMm) : (0, 0)
+            : (_layout.Papel.LarguraMm, _layout.Papel.AlturaMm),
+        (g, p, escala) =>
+        {
+            if (_modoPoster)
+            {
+                if (p >= _folhasPoster.Count) return;
+                var (item, plano, folha) = _folhasPoster[p];
+                RenderizadorPoster.DesenharFolha(g, plano, folha, item.ObterPreview(item.Rotacao), item.LarguraGirada,
+                    Math.Max(0.1f, 1f / escala), _swEmendas.Checked);
+                return;
+            }
+            if (p >= _paginas.Count) return;
+            Renderizador.DesenharPagina(g, _layout.Papel, CelulasDaPagina(p), _presetEfetivo, _paginas[p],
+                (item, rotacao, pos) =>
+                {
+                    double larguraFoto = EncaixeImagem.Girado(item.LarguraPx, item.AlturaPx, rotacao).Largura;
+                    double naTela = pos.Destino.Largura * escala * larguraFoto / Math.Max(1e-9, pos.Origem.Largura);
+                    return item.ObterPreview(rotacao, naTela);
+                },
+                larguraLinhaCorteMm: Math.Max(0.1f, 1f / escala), linhasAteBorda: _swLinhasBorda.Checked, mostrarCelulasVazias: false,
+                giros: GiroDasPecas(p));
+        },
+        p => _modoPoster
+            ? p < _folhasPoster.Count ? _folhasPoster[p].Folha.Nome : null
+            : _frenteVerso ? $"folha {p / 2 + 1} · {(p % 2 == 0 ? "frente" : "verso")}" : $"folha {p + 1}");
+
     /// <summary>Confirmação: resumo, preferências e troca de impressora (a mesma escolha do rodapé).</summary>
     private bool ConfirmarImpressao()
     {
@@ -54,7 +90,7 @@ sealed partial class MainForm
         }
 
         using var confirmar = new ConfirmarImpressaoForm(Resumo, AbrirPreferenciasDriver, RestaurarDriverPadrao, () => DevmodeAtual() != null,
-            [.. _cmbImpressora.Items.Cast<string>()], () => ImpressoraSelecionada, Trocar, TotalFolhasParaEscolher);
+            [.. _cmbImpressora.Items.Cast<string>()], () => ImpressoraSelecionada, Trocar, TotalFolhasParaEscolher, FontePreviaImpressao());
         _confirmacao = confirmar;
         try
         {

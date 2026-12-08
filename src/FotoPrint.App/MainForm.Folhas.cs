@@ -146,6 +146,15 @@ sealed partial class MainForm
         Recalcular();
     }
 
+    /// <summary>Cantos arredondados destas fotos (0 = retos, 1 = totalmente redondos); vale para todas as cópias.</summary>
+    private void ArredondarFotos(IEnumerable<ItemImagem> fotos, double valor)
+    {
+        var sel = _preview.Selecionadas;
+        foreach (var item in fotos) item.Arredondar = Math.Clamp(valor, 0, 1);
+        Recalcular();
+        _preview.Selecionar(sel);
+    }
+
     /// <summary>
     /// Camadas, como no Canva: muda qual peça fica por cima. A ordem das peças de uma folha é a ordem de desenho
     /// (a última fica por cima), então as folhas ficam "manuais" (cada peça onde está) e só a ordem muda.

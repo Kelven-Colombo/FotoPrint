@@ -16,7 +16,7 @@ sealed partial class MainForm
     private ListaCamadas _listaCamadas = null!;
     private Label _posVazio = null!, _posCamadasVazio = null!;
     private Control _posCamadaGrade = null!, _posAlinharGrade = null!, _posAvancados = null!;
-    private NumericUpDown _posLargura = null!, _posAltura = null!, _posX = null!, _posY = null!, _posGiro = null!;
+    private NumericUpDown _posLargura = null!, _posAltura = null!, _posX = null!, _posY = null!, _posGiro = null!, _posCantos = null!;
     private Botao _posTrava = null!;
     private bool _posTravada = true, _carregandoPosicao, _posPedido;
     private readonly System.Windows.Forms.Timer _timerPosicao = new() { Interval = 600 };
@@ -83,6 +83,8 @@ sealed partial class MainForm
         _posX = CampoPos(-50, 300, 2, 0.1m);
         _posY = CampoPos(-50, 300, 2, 0.1m);
         _posGiro = CampoPos(-360, 720, 1, 1);
+        _posCantos = CampoPos(0, 100, 0, 5);
+        dicas.SetToolTip(_posCantos, "Arredondar os cantos: 0 = retos, 100 = totalmente redondos (vale para todas as cópias da foto)");
         _posTrava = new Botao { Text = "🔒", Width = 40, Height = 36, Estilo = EstiloBotao.Fantasma, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 0, 6) };
         dicas.SetToolTip(_posTrava, "Travado: mudar a largura muda a altura na mesma proporção (e vice-versa)");
         _posTrava.Click += (_, _) =>
@@ -102,7 +104,9 @@ sealed partial class MainForm
         av.Controls.Add(_posX, 0, 3);
         av.Controls.Add(_posY, 1, 3);
         av.Controls.Add(RotuloCampo("Girar (°)"), 0, 4);
+        av.Controls.Add(RotuloCampo("Cantos (%)"), 1, 4);
         av.Controls.Add(_posGiro, 0, 5);
+        av.Controls.Add(_posCantos, 1, 5);
         dicas.SetToolTip(_posX, "Distância da borda esquerda do papel até a foto");
         dicas.SetToolTip(_posY, "Distância da borda de cima do papel até a foto");
         _posAvancados = av;
@@ -140,7 +144,7 @@ sealed partial class MainForm
         _painelEsquerdo.Controls.Add(painel);
         _painelEsquerdo.Resize += (_, _) => { if (painel.Visible) painel.Bounds = _painelEsquerdo.ClientRectangle; };
 
-        foreach (var n in new[] { _posLargura, _posAltura, _posX, _posY, _posGiro })
+        foreach (var n in new[] { _posLargura, _posAltura, _posX, _posY, _posGiro, _posCantos })
         {
             n.ValueChanged += (_, _) => AplicarCampoPosicao(n, n.Value);
             // Vale a cada tecla, sem esperar o Enter (como a medida na lista).
@@ -242,6 +246,9 @@ sealed partial class MainForm
                 Mostrar(_posAltura, Medidas.MmParaCm(p.Moldura.Altura));
                 Mostrar(_posGiro, Math.Round(p.Giro, 1));
             }
+            bool redondo = _presetEfetivo?.Formato == Formato.Circulo;
+            _posCantos.Enabled = caixa != null && !redondo;
+            if (FotosSelecionadas() is [var primeira, ..]) Mostrar(_posCantos, primeira.Arredondar * 100);
             if (caixa is { } c)
             {
                 Mostrar(_posX, Medidas.MmParaCm(c.X));
@@ -319,6 +326,14 @@ sealed partial class MainForm
             if (Math.Abs(x - c.X) < 0.01 && Math.Abs(y - c.Y) < 0.01) return;
             _preview.PosicionarSelecao(x, y);
         }
+        else if (n == _posCantos)
+        {
+            var fotos = FotosSelecionadas();
+            double v = Math.Clamp((double)valor / 100, 0, 1);
+            if (fotos.Count == 0 || fotos.All(f => Math.Abs(f.Arredondar - v) < 0.001)) return;
+            foreach (var f in fotos) f.Arredondar = v;
+            _preview.Invalidate();
+        }
         else if (n == _posGiro)
         {
             if (_preview.PecaSozinha is not { } p || Math.Abs((double)valor - p.Giro) < 0.05) return;
@@ -328,6 +343,10 @@ sealed partial class MainForm
         _timerPosicao.Start();
         AtualizarPainelPosicao();
     }
+
+    /// <summary>Fotos das peças selecionadas na folha (sem repetir).</summary>
+    private List<ItemImagem> FotosSelecionadas() =>
+        _preview.Selecionadas.Where(i => i < _preview.Pecas.Count).Select(i => _preview.Pecas[i]).Distinct().ToList();
 
     /// <summary>Fecha a edição digitada no painel: vira um passo do Ctrl+Z.</summary>
     private void ConcluirEdicaoPosicao()

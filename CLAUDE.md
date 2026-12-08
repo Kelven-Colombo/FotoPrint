@@ -635,6 +635,22 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
     (barra azul; `MoverCamadaPara`, grupo vai junto). Atualiza sozinho (`PedirAtualizarPosicao`, uma vez por ciclo).
 - **Rodinha do mouse nunca muda número** (`Campos.SemRodinha`, em todo `NumericUpDown` vestido): ela rola o painel em
   volta. Mudar valor = digitar ou setinhas.
+- **Lista de imagens = camadas (08/12/2026, 2ª rodada):** cada linha tem a alça ⠿ à esquerda (cursor de mover); arrastar
+  a linha (pela alça, foto ou nome) muda a ordem, e a ordem da lista é a ordem de desenho: **a de baixo na lista fica por
+  cima na folha** (no painel Camadas é o contrário, a da frente em cima, como no Canva). Linha com altura fixa
+  (`AlturaNormal`/`AlturaComMedida`; a linha da medida não é mais AutoSize) para o contorno de selecionada ficar inteiro;
+  o cadeado tem sempre a mesma caixa (só o ícone muda).
+- **Cantos arredondados** (menu da peça → "▢ Arredondar os cantos": Retos, Pouco 10%, Médio 25%, Bastante 50%,
+  Totalmente redondo; ou "Cantos (%)" no painel Posição): `ItemImagem.Arredondar` (0–1; raio = valor × metade do lado
+  menor), vale para todas as cópias da foto. Renderizador (prévia, impressão, PNG/JPEG) e PDF recortam e desenham a
+  linha de corte arredondadas (`Renderizador.RaioDosCantos`/`AdicionarArredondado`; PDF `AddRoundedRectangle`). Com a
+  foto inteira (sem cortar) quem arredonda é a foto. Não vale nos presets redondos. No Ctrl+Z e no projeto
+  (`FotoNaLista.Arredondar`, `FotoProjeto.Arredondar`).
+- **Confirmar impressão com prévia:** à esquerda do resumo, a folha como sai (`PreviaImpressao`, alimentada por
+  `MainForm.FontePreviaImpressao`): sem guias nem casas vazias, só as folhas escolhidas em "Quais folhas", ◀ ▶ ou
+  rodinha para passar; no frente e verso diz frente/verso, no pôster o nome da folha.
+- **Ordem dos presets de fábrica:** Fotos começa pela Folha A4 inteira e vai do maior para o menor
+  (A4, 20×25, 13×18, 10×15, 9×13, 6×8). A ordem que a pessoa arrumar à mão continua valendo.
 - **Cursor:** fundo da folha com seta normal (não a cruz). **"Opções da impressão" sempre abre recolhida.**
 
 ### Arrastar e soltar (adiantado da Fase 6)

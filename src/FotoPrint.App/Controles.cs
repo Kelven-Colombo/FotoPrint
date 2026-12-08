@@ -735,8 +735,8 @@ sealed class LinhaImagem : UserControl
     private bool _pronto;
     /// <summary>Medida que está nos campos (base do cadeado no tamanho pronto).</summary>
     private (double L, double A) _mostrada;
-    public static int AlturaNormal => Tema.E(92);
-    public static int AlturaComMedida => Tema.E(138);
+    public static int AlturaNormal => Tema.E(96);
+    public static int AlturaComMedida => Tema.E(146);
     protected override bool ScaleChildren => false; // já nasce na escala da tela
     protected override void ScaleControl(SizeF factor, BoundsSpecified specified) { }
 
@@ -755,6 +755,7 @@ sealed class LinhaImagem : UserControl
         _voltarMedida.Visible = pronto && Item.TemMedidaPronta;
         if (_linhaMedida.Visible == mostrar && Height == (mostrar ? AlturaComMedida : AlturaNormal)) return;
         _linhaMedida.Visible = mostrar;
+        // A linha da medida nunca encosta na borda de baixo (o contorno de "selecionada" fica inteiro).
         Height = mostrar ? AlturaComMedida : AlturaNormal;
     }
 
@@ -774,7 +775,7 @@ sealed class LinhaImagem : UserControl
     private void AtualizarCadeado()
     {
         _cadeado.Text = Item.ProporcaoTravada ? "🔒" : "🔓";
-        _cadeado.Estilo = Item.ProporcaoTravada ? EstiloBotao.Secundario : EstiloBotao.Fantasma;
+        _cadeado.Estilo = EstiloBotao.Secundario; // mesma caixa travado ou não: só o ícone muda
         _dicaAlerta.SetToolTip(_cadeado, Item.ProporcaoTravada
             ? "Proporção travada: mudar a largura muda a altura junto (e vice-versa). Clique para destravar."
             : "Proporção destravada: largura e altura livres (a foto é cortada ou sobra branco, conforme \"Cortar\"). Clique para travar.");
@@ -849,7 +850,12 @@ sealed class LinhaImagem : UserControl
         _dicaAlerta.SetToolTip(_voltarMedida, "Voltar ao tamanho escolhido (como as outras fotos)");
         _dicaAlerta.SetToolTip(_numL, "Largura da foto na folha (cm)");
         _dicaAlerta.SetToolTip(_numA, "Altura da foto na folha (cm)");
-        _linhaMedida = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Location = new Point(Tema.E(12), Tema.E(86)), Visible = false, Margin = Padding.Empty };
+        _linhaMedida = new FlowLayoutPanel
+        {
+            // Altura fixa: com AutoSize ela crescia (moldura dos campos) e a linha ficava alta demais.
+            AutoSize = false, WrapContents = false, Location = new Point(Tema.E(24), Tema.E(90)),
+            Size = new Size(Tema.E(280), Tema.E(48)), Visible = false, Margin = Padding.Empty,
+        };
         _linhaMedida.Controls.AddRange([
             _numL,
             new Label { Text = "×", AutoSize = true, Margin = Tema.E(new Padding(3, 8, 3, 0)) },
@@ -873,25 +879,25 @@ sealed class LinhaImagem : UserControl
         {
             Image = item.ObterMiniatura(),
             SizeMode = PictureBoxSizeMode.Zoom,
-            Size = new Size(Tema.E(60), Tema.E(64)),
-            Location = new Point(Tema.E(12), Tema.E(14)),
+            Size = new Size(Tema.E(56), Tema.E(64)),
+            Location = new Point(Tema.E(24), Tema.E(16)),
         };
         var nome = _nome = new Label
         {
             Text = item.Nome,
             AutoEllipsis = true,
-            Location = new Point(Tema.E(82), Tema.E(12)),
+            Location = new Point(Tema.E(92), Tema.E(12)),
             Height = Tema.E(24),
             Font = new Font(Font.FontFamily, 9.75f, FontStyle.Bold),
         };
-        var rotulo = new Label { Text = "Cópias", AutoSize = true, Location = new Point(Tema.E(82), Tema.E(51)), Tag = "secundario", Font = Tema.Fonte(9) };
+        var rotulo = new Label { Text = "Cópias", AutoSize = true, Location = new Point(Tema.E(92), Tema.E(53)), Tag = "secundario", Font = Tema.Fonte(9) };
         var copias = _copias = new NumericUpDown
         {
             Minimum = 1,
             Maximum = 999,
             Value = item.Copias,
             Width = Tema.E(50),
-            Location = new Point(Tema.E(126), Tema.E(42)),
+            Location = new Point(Tema.E(140), Tema.E(44)),
         };
         copias.ValueChanged += (_, _) =>
         {
@@ -903,7 +909,7 @@ sealed class LinhaImagem : UserControl
         {
             Text = "⚠",
             AutoSize = true,
-            Location = new Point(Tema.E(10), Tema.E(58)), // selo no canto da miniatura
+            Location = new Point(Tema.E(22), Tema.E(60)), // selo no canto da miniatura
             Tag = "aviso",
             Padding = new Padding(3, 1, 3, 1),
             Font = new Font(Font.FontFamily, 8.5f, FontStyle.Bold),
@@ -945,10 +951,11 @@ sealed class LinhaImagem : UserControl
         MontarLinhaMedida();
         Resize += (_, _) =>
         {
-            remover.Location = new Point(ClientSize.Width - remover.Width - Tema.E(4), Tema.E(42));
-            girar.Location = new Point(remover.Left - girar.Width, Tema.E(42));
-            cortar.Location = new Point(girar.Left - cortar.Width, Tema.E(42));
+            remover.Location = new Point(ClientSize.Width - remover.Width - Tema.E(6), Tema.E(44));
+            girar.Location = new Point(remover.Left - girar.Width - Tema.E(2), Tema.E(44));
+            cortar.Location = new Point(girar.Left - cortar.Width - Tema.E(2), Tema.E(44));
             nome.Width = ClientSize.Width - nome.Left - Tema.E(12);
+            _linhaMedida.Width = Math.Max(Tema.E(100), ClientSize.Width - _linhaMedida.Left - Tema.E(6));
         };
 
         // Segurar e arrastar (pela foto, pelo nome ou pelo fundo) muda a ordem na lista.
@@ -965,7 +972,9 @@ sealed class LinhaImagem : UserControl
                 _inicioArraste = null;
             };
             c.MouseMove += (_, e) => IniciarArrasteSePreciso(c, e);
-            if (c != this) { c.Cursor = Cursors.Hand; dica.SetToolTip(c, "Clique para selecionar na folha · arraste para mudar a ordem"); }
+            if (c == this)
+                MouseMove += (_, e) => { if (_inicioArraste == null) Cursor = NaAlca(e.Location) ? Cursors.SizeAll : Cursors.Default; };
+            if (c != this) { c.Cursor = Cursors.Hand; dica.SetToolTip(c, "Clique para selecionar na folha · arraste (ou pela alça ⠿) para mudar a ordem; a de baixo na lista fica por cima na folha"); }
         }
     }
 
@@ -985,11 +994,24 @@ sealed class LinhaImagem : UserControl
         set { if (_selecionada == value) return; _selecionada = value; Invalidate(); }
     }
 
+    /// <summary>Alça ⠿ na ponta esquerda: segurar e arrastar muda a ordem (e a camada na folha).</summary>
+    private bool NaAlca(Point p) => p.X < Tema.E(22);
+
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        if (!_selecionada) return;
         var g = e.Graphics;
+        {
+            var aa = g.SmoothingMode;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            float cx = Tema.E(12f), cy = Tema.E(48f), d = Tema.E(2.4f), esp = Tema.E(5f);
+            using var ponto = new SolidBrush(Tema.Atual.Desligado);
+            for (int c = 0; c < 2; c++)
+                for (int l = -1; l <= 1; l++)
+                    g.FillEllipse(ponto, cx + (c - 0.5f) * esp - d / 2, cy + l * esp - d / 2, d, d);
+            g.SmoothingMode = aa;
+        }
+        if (!_selecionada) return;
         var antes = g.SmoothingMode;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         using var path = Tema.Arredondado(new RectangleF(1, 1, Width - 3, Height - 3), Tema.RaioCartao);

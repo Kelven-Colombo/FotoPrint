@@ -44,8 +44,8 @@ static class Renderizador
         attrs.SetWrapMode(WrapMode.TileFlipXY);
 
         int n = Math.Min(pecas.Count, celulas.Count);
-        var contornosRetos = new List<Retangulo>(n);                 // peças retas (0/90/180/270): linhas normais
-        var contornosTortos = new List<(Retangulo Contorno, double Giro, double Cx, double Cy)>(); // outros ângulos
+        var contornosRetos = new List<(Retangulo Contorno, double Raio)>(n); // peças retas (0/90/180/270): linhas normais
+        var contornosTortos = new List<(Retangulo Contorno, double Giro, double Cx, double Cy, double Raio)>(); // outros ângulos
         var ocupado = new List<Retangulo>(n);                        // espaço que cada peça ocupa na folha
         for (int i = 0; i < n; i++)
         {
@@ -77,20 +77,22 @@ static class Renderizador
             };
 
             double cx = moldura.X + moldura.Largura / 2, cy = moldura.Y + moldura.Altura / 2;
+            // Imagem inteira (sem cortar) em peça retangular: a linha contorna a foto, não a sobra branca.
+            var contornoPeca = contornarFoto ? d : moldura;
+            // Cantos arredondados: com a foto inteira, quem arredonda é a própria foto (não a sobra branca).
+            double raio = RaioDosCantos(item, contornoPeca, preset.Formato);
             var estado = g.Save();
             if (giro != 0) Girar(g, cx, cy, giro);
-            using (var contorno = Contorno(moldura, preset.Formato))
+            using (var contorno = raio > 0 ? Contorno(contornoPeca, preset.Formato, raio) : Contorno(moldura, preset.Formato))
                 g.SetClip(contorno, CombineMode.Intersect);
             g.DrawImage(img, pontos, origem, GraphicsUnit.Pixel, attrs);
             g.Restore(estado);
 
-            // Imagem inteira (sem cortar) em peça retangular: a linha contorna a foto, não a sobra branca.
-            var contornoPeca = contornarFoto ? d : moldura;
             ocupado.Add(EdicaoPagina.EnvolventeGirado(moldura, giro));
             if (EhReto(giro))
-                contornosRetos.Add(EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)));
+                contornosRetos.Add((EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)), raio));
             else
-                contornosTortos.Add((contornoPeca, giro, cx, cy));
+                contornosTortos.Add((contornoPeca, giro, cx, cy, raio));
         }
 
         if (larguraLinhaCorteMm > 0 && (preset.LinhaCorte || linhasAteBorda))
@@ -99,13 +101,13 @@ static class Renderizador
             // Contorno de cada foto (opcional: chave "Linha de corte em volta das fotos").
             if (preset.LinhaCorte)
             {
-                foreach (var c in contornosRetos)
-                    DesenharContorno(g, caneta, c, preset.Formato);
-                foreach (var (c, giro, cx, cy) in contornosTortos)
+                foreach (var (c, raio) in contornosRetos)
+                    DesenharContorno(g, caneta, c, preset.Formato, raio);
+                foreach (var (c, giro, cx, cy, raio) in contornosTortos)
                 {
                     var estado = g.Save();
                     Girar(g, cx, cy, giro);
-                    DesenharContorno(g, caneta, c, preset.Formato);
+                    DesenharContorno(g, caneta, c, preset.Formato, raio);
                     g.Restore(estado);
                 }
             }
@@ -114,7 +116,7 @@ static class Renderizador
             if (linhasAteBorda)
             {
                 var obstaculos = contornosTortos.Select(t => EdicaoPagina.EnvolventeGirado(t.Contorno, t.Giro)).ToList();
-                foreach (var s in LinhasCorte.AteABorda(papel, contornosRetos, obstaculos))
+                foreach (var s in LinhasCorte.AteABorda(papel, contornosRetos.Select(t => t.Contorno).ToList(), obstaculos))
                     g.DrawLine(caneta, (float)s.X1, (float)s.Y1, (float)s.X2, (float)s.Y2);
             }
         }
@@ -149,19 +151,42 @@ static class Renderizador
         g.TranslateTransform((float)-cx, (float)-cy);
     }
 
-    private static GraphicsPath Contorno(Retangulo c, Formato formato)
+    /// <summary>Raio (mm) dos cantos arredondados da peça; 0 = retos (ou peça redonda, que já é redonda).</summary>
+    public static double RaioDosCantos(ItemImagem item, Retangulo contorno, Formato formato) =>
+        formato == Formato.Circulo || item.Arredondar <= 0 ? 0
+        : Math.Clamp(item.Arredondar, 0, 1) * Math.Min(contorno.Largura, contorno.Altura) / 2;
+
+    private static GraphicsPath Contorno(Retangulo c, Formato formato, double raio = 0)
     {
         var path = new GraphicsPath();
         var r = new RectangleF((float)c.X, (float)c.Y, (float)c.Largura, (float)c.Altura);
         if (formato == Formato.Circulo) path.AddEllipse(r);
+        else if (raio > 0.01) AdicionarArredondado(path, r, (float)raio);
         else path.AddRectangle(r);
         return path;
     }
 
-    private static void DesenharContorno(Graphics g, Pen caneta, Retangulo c, Formato formato)
+    /// <summary>Retângulo de cantos redondos (raio até a metade do lado menor = "pílula").</summary>
+    public static void AdicionarArredondado(GraphicsPath path, RectangleF r, float raio)
+    {
+        raio = Math.Min(raio, Math.Min(r.Width, r.Height) / 2);
+        float d = raio * 2;
+        path.AddArc(r.X, r.Y, d, d, 180, 90);
+        path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+    }
+
+    private static void DesenharContorno(Graphics g, Pen caneta, Retangulo c, Formato formato, double raio = 0)
     {
         // A linha fica centrada no contorno: não aumenta o tamanho da peça.
-        if (formato == Formato.Circulo)
+        if (raio > 0.01 && formato != Formato.Circulo)
+        {
+            using var path = Contorno(c, formato, raio);
+            g.DrawPath(caneta, path);
+        }
+        else if (formato == Formato.Circulo)
             g.DrawEllipse(caneta, (float)c.X, (float)c.Y, (float)c.Largura, (float)c.Altura);
         else
             g.DrawRectangle(caneta, (float)c.X, (float)c.Y, (float)c.Largura, (float)c.Altura);

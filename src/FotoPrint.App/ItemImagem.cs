@@ -165,6 +165,12 @@ sealed class ItemImagem : IDisposable
 
     /// <summary>"Cortar para preencher" só desta foto (null = segue a chave geral da tela).</summary>
     public Encaixe? EncaixeProprio { get; set; }
+
+    /// <summary>
+    /// Cantos arredondados, como no Canva: 0 = retos, 1 = totalmente redondos (raio = metade do lado menor; peça
+    /// quadrada vira círculo, retangular vira "pílula"). Vale para todas as cópias desta foto.
+    /// </summary>
+    public double Arredondar { get; set; }
     /// <summary>Encaixe desta foto: o dela, ou o geral.</summary>
     public Encaixe EncaixeCom(Encaixe geral) => EncaixeProprio ?? geral;
 
@@ -340,6 +346,7 @@ sealed class ItemImagem : IDisposable
         ProntaLarguraMm = ProntaLarguraMm,
         ProntaAlturaMm = ProntaAlturaMm,
         EncaixeProprio = EncaixeProprio,
+        Arredondar = Arredondar,
         _compartilhada = true,
     };
 
@@ -454,11 +461,11 @@ sealed class ItemImagem : IDisposable
 /// <summary>Como uma foto estava na lista (para o Ctrl+Z e para abrir projetos).</summary>
 sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int Rotacao, double LarguraMm, double AlturaMm, bool Travada,
     Retangulo? Recorte, int FolhaFixa = -1, Retangulo MolduraFixa = default, double GiroFixo = 0, bool EspelharH = false, bool EspelharV = false,
-    double ProntaL = 0, double ProntaA = 0, Encaixe? Encaixe = null, int Grupo = 0)
+    double ProntaL = 0, double ProntaA = 0, Encaixe? Encaixe = null, int Grupo = 0, double Arredondar = 0)
 {
     public static FotoNaLista De(ItemImagem i) =>
         new(i, i.Copias, i.DeslocX, i.DeslocY, i.Rotacao, i.LarguraMm, i.AlturaMm, i.ProporcaoTravada, i.Recorte,
-            i.FolhaFixa, i.MolduraFixa, i.GiroFixo, i.EspelharH, i.EspelharV, i.ProntaLarguraMm, i.ProntaAlturaMm, i.EncaixeProprio, i.Grupo);
+            i.FolhaFixa, i.MolduraFixa, i.GiroFixo, i.EspelharH, i.EspelharV, i.ProntaLarguraMm, i.ProntaAlturaMm, i.EncaixeProprio, i.Grupo, i.Arredondar);
 
     public void AplicarNoItem()
     {
@@ -473,6 +480,7 @@ sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int
         Item.ProntaAlturaMm = ProntaA;
         Item.EncaixeProprio = Encaixe;
         Item.Grupo = Grupo;
+        Item.Arredondar = Arredondar;
         Item.Recorte = null; // espelho antes do recorte: senão o recorte guardado seria espelhado de novo
         Item.EspelharH = EspelharH;
         Item.EspelharV = EspelharV;

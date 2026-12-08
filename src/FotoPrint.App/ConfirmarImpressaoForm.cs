@@ -15,13 +15,15 @@ sealed class ConfirmarImpressaoForm : Form
     private readonly Botao _btnPreferencias, _btnPadrao;
     private readonly SeletorFolhas _folhas;
     private bool _podeImprimir = true;
+    private readonly PreviaImpressao? _previa;
 
     /// <summary>Folhas escolhidas (a partir de 0; no frente e verso, folhas de papel), ou null = todas.</summary>
     public List<int>? Folhas => _folhas.Todas ? null : _folhas.Folhas;
 
     public ConfirmarImpressaoForm(Func<ResumoImpressao> obterResumo, Action<IWin32Window?> abrirPreferencias,
         Action restaurarPadrao, Func<bool> preferenciasAlteradas,
-        string[] impressoras, Func<string?> impressoraAtual, Action<string> trocarImpressora, int totalFolhas = 1)
+        string[] impressoras, Func<string?> impressoraAtual, Action<string> trocarImpressora, int totalFolhas = 1,
+        PreviaImpressao.Fonte? previa = null)
     {
         _preferenciasAlteradas = preferenciasAlteradas;
         _impressoraAtual = impressoraAtual;
@@ -79,7 +81,20 @@ sealed class ConfirmarImpressaoForm : Form
         botoes.Controls.Add(btnCancelar, 1, 0);
         botoes.Controls.Add(btnImprimir, 2, 0);
         raiz.Controls.Add(botoes);
-        Controls.Add(raiz);
+        if (previa != null)
+        {
+            // Ao lado do resumo, a folha como vai sair (pedido da loja: ver antes de gastar papel).
+            var lado = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, RowCount = 1, Padding = new Padding(22, 18, 0, 16) };
+            lado.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            lado.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            lado.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _previa = new PreviaImpressao(previa) { Dock = DockStyle.Fill, MinimumSize = new Size(400, 540), Margin = Padding.Empty };
+            raiz.Padding = new Padding(18, 0, 22, 0);
+            lado.Controls.Add(_previa, 0, 0);
+            lado.Controls.Add(raiz, 1, 0);
+            Controls.Add(lado);
+        }
+        else Controls.Add(raiz);
 
         AcceptButton = btnImprimir;
         CancelButton = btnCancelar;
@@ -117,7 +132,11 @@ sealed class ConfirmarImpressaoForm : Form
         _tabela.Controls.Add(_cmbImpressora, 1, 0);
         // Quais folhas (como no Canva): vazio = todas; "1-3, 5" = só essas.
         _folhas = new SeletorFolhas(Tema.E(200)) { Total = totalFolhas };
-        _folhas.Mudou += (_, _) => btnImprimir.Enabled = _podeImprimir && _folhas.Valido;
+        _folhas.Mudou += (_, _) =>
+        {
+            btnImprimir.Enabled = _podeImprimir && _folhas.Valido;
+            if (_previa != null && _folhas.Valido) _previa.Folhas = Folhas;
+        };
         _tabela.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _tabela.RowCount = 2;
         _tabela.Controls.Add(new Label { Text = "Quais folhas", AutoSize = true, Tag = "secundario", Margin = Tema.E(new Padding(0, 11, 8, 6)) }, 0, 1);
@@ -173,6 +192,7 @@ sealed class ConfirmarImpressaoForm : Form
         _btnPadrao.Enabled = alteradas;
         _btnPreferencias.Enabled = _impressoraAtual() != null;
         ResumeLayout();
+        _previa?.Redesenhar();
         Tema.Aplicar(this);
     }
 }

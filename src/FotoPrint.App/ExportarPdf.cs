@@ -67,8 +67,8 @@ static class ExportarPdf
         IReadOnlyList<ItemImagem> pecas, IReadOnlyList<double>? giros, bool linhasAteBorda, Imagens imagens)
     {
         int n = Math.Min(pecas.Count, celulas.Count);
-        var contornosRetos = new List<Retangulo>(n);
-        var contornosTortos = new List<(Retangulo Contorno, double Giro, double Cx, double Cy)>();
+        var contornosRetos = new List<(Retangulo Contorno, double Raio)>(n);
+        var contornosTortos = new List<(Retangulo Contorno, double Giro, double Cx, double Cy, double Raio)>();
         for (int i = 0; i < n; i++)
         {
             var item = pecas[i];
@@ -80,6 +80,8 @@ static class ExportarPdf
                 preset.GirarImagemAuto, item.Rotacao, item.DeslocX, item.DeslocY);
             double cx = moldura.X + moldura.Largura / 2, cy = moldura.Y + moldura.Altura / 2;
 
+            var contornoPeca = contornarFoto ? pos.Destino : moldura;
+            double raio = Renderizador.RaioDosCantos(item, contornoPeca, preset.Formato);
             var estado = gfx.Save();
             if (giro != 0) gfx.RotateAtTransform(giro, new XPoint(cx, cy));
             if (preset.Formato == Formato.Circulo)
@@ -88,35 +90,40 @@ static class ExportarPdf
                 caminho.AddEllipse(Rect(moldura));
                 gfx.IntersectClip(caminho);
             }
+            else if (raio > 0.01)
+            {
+                var caminho = new XGraphicsPath();
+                caminho.AddRoundedRectangle(contornoPeca.X, contornoPeca.Y, contornoPeca.Largura, contornoPeca.Altura, raio * 2, raio * 2);
+                gfx.IntersectClip(caminho);
+            }
             else gfx.IntersectClip(Rect(moldura));
             var (img, l, a) = imagens.Obter(item);
             DesenharFoto(gfx, img, l, a, rotacao, pos);
             gfx.Restore(estado);
 
-            var contornoPeca = contornarFoto ? pos.Destino : moldura;
             if (Renderizador.EhReto(giro))
-                contornosRetos.Add(EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)));
+                contornosRetos.Add((EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)), raio));
             else
-                contornosTortos.Add((contornoPeca, giro, cx, cy));
+                contornosTortos.Add((contornoPeca, giro, cx, cy, raio));
         }
 
         if (!preset.LinhaCorte && !linhasAteBorda) return;
         var caneta = new XPen(CorLinha, LinhaMm);
         if (preset.LinhaCorte)
         {
-            foreach (var c in contornosRetos) Contorno(gfx, caneta, c, preset.Formato);
-            foreach (var (c, giro, cx, cy) in contornosTortos)
+            foreach (var (c, raio) in contornosRetos) Contorno(gfx, caneta, c, preset.Formato, raio);
+            foreach (var (c, giro, cx, cy, raio) in contornosTortos)
             {
                 var estado = gfx.Save();
                 gfx.RotateAtTransform(giro, new XPoint(cx, cy));
-                Contorno(gfx, caneta, c, preset.Formato);
+                Contorno(gfx, caneta, c, preset.Formato, raio);
                 gfx.Restore(estado);
             }
         }
         if (linhasAteBorda)
         {
             var obstaculos = contornosTortos.Select(t => EdicaoPagina.EnvolventeGirado(t.Contorno, t.Giro)).ToList();
-            foreach (var s in LinhasCorte.AteABorda(papel, contornosRetos, obstaculos))
+            foreach (var s in LinhasCorte.AteABorda(papel, contornosRetos.Select(t => t.Contorno).ToList(), obstaculos))
                 gfx.DrawLine(caneta, s.X1, s.Y1, s.X2, s.Y2);
         }
     }
@@ -141,9 +148,10 @@ static class ExportarPdf
         gfx.Restore(estado);
     }
 
-    private static void Contorno(XGraphics gfx, XPen caneta, Retangulo c, Formato formato)
+    private static void Contorno(XGraphics gfx, XPen caneta, Retangulo c, Formato formato, double raio = 0)
     {
         if (formato == Formato.Circulo) gfx.DrawEllipse(caneta, Rect(c));
+        else if (raio > 0.01) gfx.DrawRoundedRectangle(caneta, Rect(c), new XSize(raio * 2, raio * 2));
         else gfx.DrawRectangle(caneta, Rect(c));
     }
 

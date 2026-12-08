@@ -200,7 +200,7 @@ sealed partial class MainForm
             int folha = f.Folha is int n && n >= 0 && f.Moldura != null ? n : -1;
             itens.Add(new FotoNaLista(item, Math.Max(1, f.Copias), f.DeslocX, f.DeslocY, EncaixeImagem.Normalizar(f.Rotacao),
                 f.LarguraMm, f.AlturaMm, f.Travada, recorte, folha, moldura, folha >= 0 ? f.Giro : 0, f.EspelharH, f.EspelharV,
-                f.ProntaLarguraMm, f.ProntaAlturaMm, f.Encaixe, folha >= 0 ? f.Grupo : 0));
+                f.ProntaLarguraMm, f.ProntaAlturaMm, f.Encaixe, folha >= 0 ? f.Grupo : 0, Math.Clamp(f.Arredondar, 0, 1)));
         }
         return (dados, itens);
     }
