@@ -725,7 +725,9 @@ sealed class MainForm : Form
     private void GravarMolduraFixa(ItemImagem item, Retangulo r)
     {
         item.MolduraFixa = r;
-        if (ModoLivreElementos || _layout == null) return;
+        // Livre: a medida da foto é a da peça (a lista mostra o tamanho de verdade).
+        if (ModoLivreElementos) { (item.LarguraMm, item.AlturaMm) = (r.Largura, r.Altura); return; }
+        if (_layout == null) return;
         var (l, a) = TamanhoPronto(item, _layout);
         if (Math.Abs(l - r.Largura) > 0.01 || Math.Abs(a - r.Altura) > 0.01)
             (item.ProntaLarguraMm, item.ProntaAlturaMm) = (r.Largura, r.Altura);
@@ -1580,8 +1582,15 @@ sealed class MainForm : Form
             else foreach (var (indice, r) in novos) _ajustes[(_paginaAtual, indice)] = r;
             AtualizarCelulasPreview();
             _preview.Invalidate();
+            // A medida na lista acompanha enquanto arrasta a alça (como o L × A do Canva).
+            if (_soltas && novos.Count == 1)
+                foreach (var (indice, r) in novos)
+                    if (indice < _preview.Pecas.Count
+                        && _listaImagens.Controls.OfType<LinhaImagem>().FirstOrDefault(l => l.Item == _preview.Pecas[indice]) is { } linha)
+                        linha.MostrarMedida(r.Largura, r.Altura);
         };
-        _preview.EdicaoConcluida += RegistrarEstado;
+        _preview.EdicaoConcluida += AoConcluirEdicao;
+        _preview.SelecaoMudou += () => { MarcarLinhasSelecionadas(); MostrarLinhaSelecionada(); };
         _preview.RolarPagina += direcao => IrParaPagina(_paginaAtual + direcao);
         // Folhas uma embaixo da outra (como no Canva): clicar numa folha a torna a ativa; o rótulo segue a do meio da tela.
         _preview.DadosDaPagina = p => p >= 0 && p < _paginas.Count ? (_paginas[p], CelulasDaPagina(p), GiroDasPecas(p)) : ([], [], null);
@@ -1872,11 +1881,15 @@ sealed class MainForm : Form
             }
         }
 
-        // Peças selecionadas na prévia ("Editar a página"): Delete remove, Ctrl+D duplica.
-        if (foco == _preview && !_modoPoster && _preview.Selecionadas.Count > 0)
+        // Peças selecionadas na prévia ("Editar a página"): como no Canva, os atalhos valem para o que está selecionado,
+        // esteja o foco onde estiver (menos digitando num campo). Delete/Backspace remove, Ctrl+D duplica.
+        if (!digitando && !_modoPoster && !_preview.Recortando && _preview.Selecionadas.Count > 0)
         {
-            if (keyData == Keys.Delete) { RemoverPecas(PecasPorFoto(_preview.Selecionadas)); return true; }
-            if (keyData == (Keys.Control | Keys.D)) { DuplicarPecas(PecasPorFoto(_preview.Selecionadas)); return true; }
+            if (keyData is Keys.Delete or Keys.Back) { RemoverSelecao(_preview.Selecionadas); return true; }
+            if (keyData == (Keys.Control | Keys.D)) { DuplicarSelecao(_preview.Selecionadas); return true; }
+            if (foco != _preview && (keyData & ~Keys.Shift) is Keys.Left or Keys.Right or Keys.Up or Keys.Down
+                && _preview.Empurrar(keyData & ~Keys.Shift, keyData.HasFlag(Keys.Shift))) return true;
+            if (keyData == Keys.Escape && !_telaCheia) { _preview.LimparSelecao(); return true; }
             if (keyData == (Keys.Control | Keys.C)) { CopiarPecas(PecasPorFoto(_preview.Selecionadas), _preview.Selecionadas); return true; }
             if (keyData == (Keys.Control | Keys.X)) { RecortarPecas(_preview.Selecionadas); return true; }
             if (keyData == (Keys.Control | Keys.R)) { GirarPecasNaFolha(_preview.Selecionadas); return true; }
@@ -1892,6 +1905,8 @@ sealed class MainForm : Form
         }
         // Colar vale na janela toda (menos digitando num campo): peças copiadas, arquivos ou imagem.
         if (!digitando && keyData == (Keys.Control | Keys.V)) { Colar(); return true; }
+        // Ctrl+A seleciona todas as peças da folha ativa (em qualquer lugar da janela, menos digitando).
+        if (!digitando && !_modoPoster && keyData == (Keys.Control | Keys.A) && _swEditar.Checked) { _preview.SelecionarTudo(); return true; }
         // Folhas (como no Canva): Ctrl+Enter = nova folha em branco abaixo; Ctrl+Shift+D = duplicar a folha.
         if (!digitando && !_modoPoster && keyData == (Keys.Control | Keys.Enter)) { NovaFolhaEmBranco(); return true; }
         if (!digitando && !_modoPoster && keyData == (Keys.Control | Keys.Shift | Keys.D)) { DuplicarFolha(); return true; }
@@ -2203,7 +2218,15 @@ sealed class MainForm : Form
         if (e.Data?.GetData(DataFormats.FileDrop) is string[] arquivos)
         {
             Activate();
-            await AdicionarArquivos(arquivos);
+            // Soltas em cima de uma folha: entram NELA, no ponto onde o mouse estava (como no Canva).
+            if (!_modoPoster && _preview.Visible && _preview.PontoNaFolha(_preview.PointToClient(new Point(e.X, e.Y))) is var (folha, mm))
+            {
+                _paginaAtual = folha;
+                _pontoColar = mm;
+                try { await AdicionarNaFolhaAtiva(arquivos.ToList()); }
+                finally { _pontoColar = null; }
+            }
+            else await AdicionarArquivos(arquivos);
         }
         else if (e.Data?.GetData(typeof(LinhaImagem)) is LinhaImagem)
         {
@@ -2422,6 +2445,9 @@ sealed class MainForm : Form
 
     private void MontarCardsPresets()
     {
+        // Refazer os cards não pode jogar a lateral de volta para o topo: a rolagem fica onde estava.
+        var coluna = (_conteudoFotos as RolagemFina)?.Conteudo;
+        var rolagem = coluna?.AutoScrollPosition ?? Point.Empty;
         _painelPresets.SuspendLayout();
         foreach (var c in _painelPresets.Controls.Cast<Control>().ToList()) c.Dispose();
         _painelPresets.Controls.Clear();
@@ -2461,6 +2487,7 @@ sealed class MainForm : Form
         _painelPresets.ResumeLayout();
         AjustarLarguraCards();
         Tema.Aplicar(_painelPresets);
+        if (coluna != null) { coluna.AutoScrollPosition = new Point(-rolagem.X, -rolagem.Y); coluna.Parent?.Invalidate(true); }
     }
 
     private int _larguraCards = 300;
@@ -2920,11 +2947,11 @@ sealed class MainForm : Form
             if (alvo[0].Item.Recorte != null) Item("Tirar o recorte", () => TirarRecorte(alvo[0].Item));
         }
         menu.Items.Add(new ToolStripSeparator());
-        Item(pecas == 1 ? "⧉  Duplicar" : $"⧉  Duplicar {pecas} peças", () => DuplicarPecas(alvo), "Ctrl+D");
+        Item(pecas == 1 ? "⧉  Duplicar" : $"⧉  Duplicar {pecas} peças", () => DuplicarSelecao(indices), "Ctrl+D");
         menu.Items.Add(new ToolStripSeparator());
         Item(pecas == 1 ? "⎘  Copiar" : $"⎘  Copiar {pecas} peças", () => CopiarPecas(alvo, indices), "Ctrl+C");
         Item(pecas == 1 ? "⇄  Recortar (para colar em outra folha)" : $"⇄  Recortar {pecas} peças", () => RecortarPecas(indices), "Ctrl+X");
-        if (PodeColar()) Item("📋  Colar", Colar, "Ctrl+V");
+        if (PodeColar()) Item("📋  Colar", () => Colar(), "Ctrl+V");
         // Enviar para outra folha (sem arrastar): folhas que existem e, no modo livre, uma folha nova no fim.
         if (!_modoPoster && PodeMexerEntreFolhas(avisar: false) && (_paginas.Count > 1 || _soltas))
         {
@@ -2946,7 +2973,7 @@ sealed class MainForm : Form
             if (enviar.DropDownItems.Count > 0) menu.Items.Add(enviar);
         }
         menu.Items.Add(new ToolStripSeparator());
-        Item(pecas == 1 ? "✕  Remover da folha" : $"✕  Remover {pecas} peças", () => RemoverPecas(alvo), "Delete");
+        Item(pecas == 1 ? "✕  Remover da folha" : $"✕  Remover {pecas} peças", () => RemoverSelecao(indices), "Delete");
         MostrarMenu(menu, _preview, ponto);
     }
 
@@ -2976,7 +3003,7 @@ sealed class MainForm : Form
             mi.Click += (_, _) => acao();
             menu.Items.Add(mi);
         }
-        Item("📋  Colar nesta folha", () => Colar(), "Ctrl+V", PodeColar());
+        Item("📋  Colar aqui", () => Colar(ponto), "Ctrl+V", PodeColar());
         menu.Items.Add(new ToolStripSeparator());
         Item("＋  Nova folha em branco abaixo", NovaFolhaEmBranco, "Ctrl+Enter", ModoLivreElementos || ProntoSimples);
         Item("⧉  Duplicar esta folha", DuplicarFolha, "Ctrl+Shift+D", _paginas.Count > 0);
@@ -3334,7 +3361,15 @@ sealed class MainForm : Form
     /// Ctrl+V: peças copiadas aqui viram mais cópias; arquivos copiados no Explorador e imagens copiadas
     /// (ex.: um print) entram na lista.
     /// </summary>
-    private async void Colar()
+    /// <param name="ponto">Ponto na tela da prévia (botão direito no papel): o que for colado vai para lá.</param>
+    private async void Colar(Point? ponto = null)
+    {
+        if (ponto is Point p && _preview.PontoNaFolha(p) is var (folha, mm)) { _paginaAtual = folha; _pontoColar = mm; }
+        try { await ColarDaAreaDeTransferencia(); }
+        finally { _pontoColar = null; }
+    }
+
+    private async Task ColarDaAreaDeTransferencia()
     {
         try
         {
@@ -3406,7 +3441,7 @@ sealed class MainForm : Form
         var alvo = PecasPorFoto(indices);
         if (alvo.Count == 0) return;
         CopiarPecas(alvo, indices);
-        RemoverPecas(alvo);
+        RemoverSelecao(indices);
     }
 
     private void ColarPecas()
@@ -3548,6 +3583,7 @@ sealed class MainForm : Form
                 }
                 fixa.FolhaFixa = p;
                 fixa.MolduraFixa = celulas[c];
+                if (ModoLivreElementos) (fixa.LarguraMm, fixa.AlturaMm) = (celulas[c].Largura, celulas[c].Altura);
                 fixa.GiroFixo = giros != null && c < giros.Count ? giros[c] : 0;
                 mapa[(p, c)] = fixa;
             }
@@ -3570,25 +3606,51 @@ sealed class MainForm : Form
         if (novas.Count == 0) return false;
 
         bool manual = PaginaManual(pagina);
-        // Folhas manuais (ou em branco): todas ficam manuais e as peças entram na folha ativa.
-        if (_soltas && !manual && (_itens.Any(i => i.Fixa) || _folhasEmBranco.Count > 0))
+        // Como no Canva: colar não rearruma nada. As folhas ficam manuais (cada peça onde está) e as coladas entram
+        // na folha ativa, no lugar de onde vieram (ou onde a foto foi solta / no meio da folha).
+        if (_soltas && !manual)
         {
             FixarTodasAsFolhas();
             manual = true;
         }
+        var coladas = new List<ItemImagem>();
         if (manual)
         {
             var area = _layout.AreaUtil;
             var usadas = new HashSet<ItemImagem>(_itens);
             var ocupadas = _itens.Where(i => i.Fixa && i.FolhaFixa == pagina)
                 .Select(i => EdicaoPagina.EnvolventeGirado(i.MolduraFixa, i.GiroFixo)).ToList();
+            // Colar num ponto (botão direito no papel): o grupo copiado vai junto para lá, sem desmanchar a formação.
+            double gdx = 0, gdy = 0;
+            if (_pontoColar is PointF alvo && _posicoesCopiadas.Count > 0)
+            {
+                var caixas = _posicoesCopiadas.Select(p => EdicaoPagina.EnvolventeGirado(p.Moldura, p.Giro)).ToList();
+                double x0 = caixas.Min(c => c.X), y0 = caixas.Min(c => c.Y);
+                double x1 = caixas.Max(c => c.Direita), y1 = caixas.Max(c => c.Inferior);
+                var grupo = EdicaoPagina.Mover(new Retangulo(alvo.X - (x1 - x0) / 2, alvo.Y - (y1 - y0) / 2, x1 - x0, y1 - y0), 0, 0, area);
+                (gdx, gdy) = (grupo.X - x0, grupo.Y - y0);
+            }
             for (int k = 0; k < novas.Count; k++)
             {
                 var origem = novas[k];
-                var (l, a) = TamanhoNaFolha(origem);
-                var (moldura, giro) = k < _posicoesCopiadas.Count ? _posicoesCopiadas[k] : (new Retangulo(area.X, area.Y, l, a), 0d);
+                var (l, a) = MotorLivre.CaberNaArea(TamanhoNaFolha(origem).Largura, TamanhoNaFolha(origem).Altura, area);
+                // Sem lugar guardado (foto de fora): no ponto onde foi solta, ou no meio da folha, como no Canva.
+                double cx = _pontoColar?.X ?? area.X + area.Largura / 2, cy = _pontoColar?.Y ?? area.Y + area.Altura / 2;
+                var (moldura, giro) = k < _posicoesCopiadas.Count ? _posicoesCopiadas[k]
+                    : (EdicaoPagina.Mover(new Retangulo(cx - l / 2, cy - a / 2, l, a), 0, 0, area), 0d);
+                if (k < _posicoesCopiadas.Count) moldura = moldura with { X = moldura.X + gdx, Y = moldura.Y + gdy };
                 var caixa = EdicaoPagina.EnvolventeGirado(moldura, giro);
-                if (EdicaoPagina.LugarLivre(caixa, area, ocupadas) is Retangulo livre)
+                if (_preview.PermitirSobrepor)
+                {
+                    // Colar em cima de uma peça igual (mesmo lugar): desce um pouco, para dar para ver as duas.
+                    for (int t = 0; t < 30 && ocupadas.Any(o => Math.Abs(o.X - caixa.X) < 0.5 && Math.Abs(o.Y - caixa.Y) < 0.5); t++)
+                    {
+                        var (dx, dy) = DeslocamentoCopia(caixa, area);
+                        moldura = moldura with { X = moldura.X + dx, Y = moldura.Y + dy };
+                        caixa = caixa with { X = caixa.X + dx, Y = caixa.Y + dy };
+                    }
+                }
+                else if (EdicaoPagina.LugarLivre(caixa, area, ocupadas) is Retangulo livre)
                 {
                     moldura = moldura with { X = moldura.X + livre.X - caixa.X, Y = moldura.Y + livre.Y - caixa.Y };
                     caixa = livre;
@@ -3601,6 +3663,7 @@ sealed class MainForm : Form
                 nova.MolduraFixa = moldura;
                 nova.GiroFixo = giro;
                 _itens.Add(nova);
+                coladas.Add(nova);
             }
         }
         else
@@ -3613,7 +3676,131 @@ sealed class MainForm : Form
         }
         RecriarLinhas();
         Recalcular();
+        SelecionarItensNaFolha(coladas); // o que foi colado fica selecionado, como no Canva
         return true;
+    }
+
+    /// <summary>Ponto (mm) onde fotos soltas na folha devem ficar (arrastar arquivos para a prévia); null = meio da folha.</summary>
+    private PointF? _pontoColar;
+
+    /// <summary>Quanto uma cópia anda em relação à original (5 mm para baixo e para a direita; para dentro, na borda).</summary>
+    private static (double Dx, double Dy) DeslocamentoCopia(Retangulo caixa, Retangulo area)
+    {
+        const double passo = 5;
+        double dx = caixa.Direita + passo <= area.Direita + 0.01 ? passo : caixa.X - passo >= area.X - 0.01 ? -passo : 0;
+        double dy = caixa.Inferior + passo <= area.Inferior + 0.01 ? passo : caixa.Y - passo >= area.Y - 0.01 ? -passo : 0;
+        return (dx, dy);
+    }
+
+    /// <summary>
+    /// Terminou de mover/redimensionar/girar na folha. Nas folhas soltas, como no Canva, cada peça passa a guardar o
+    /// próprio lugar e tamanho (as folhas ficam manuais): a medida da lista mostra o tamanho de verdade e nada mais
+    /// se rearruma depois.
+    /// </summary>
+    private void AoConcluirEdicao()
+    {
+        int p = _paginaAtual;
+        bool mexida = _ajustes.Keys.Any(k => k.Pagina == p) || _girosPeca.Keys.Any(k => k.Pagina == p);
+        if (!_soltas || _modoPoster || PaginaManual(p) || !mexida || !PodeMexerEntreFolhas(avisar: false))
+        {
+            RegistrarEstado();
+            return;
+        }
+        var selecionadas = _preview.Selecionadas;
+        var mapa = FixarTodasAsFolhas();
+        var itens = selecionadas.Where(i => mapa.ContainsKey((p, i))).Select(i => mapa[(p, i)]).ToList();
+        RecriarLinhas();
+        Recalcular();
+        SelecionarItensNaFolha(itens);
+    }
+
+    /// <summary>A linha da foto selecionada na folha fica à vista na lista.</summary>
+    private void MostrarLinhaSelecionada()
+    {
+        var linha = _listaImagens.Controls.OfType<LinhaImagem>().FirstOrDefault(l => l.Selecionada);
+        if (linha == null) return;
+        var visivel = _listaImagens.ClientRectangle;
+        if (linha.Top < 0 || linha.Bottom > visivel.Bottom) _listaImagens.ScrollControlIntoView(linha);
+    }
+
+    /// <summary>Clique numa foto da lista: vai até a folha dela e seleciona as peças dela ali (como as camadas do Canva).</summary>
+    private void SelecionarFotoNaFolha(ItemImagem item)
+    {
+        if (_modoPoster) return;
+        if (!_swEditar.Checked) _swEditar.Checked = true;
+        SelecionarItensNaFolha([item]);
+        _preview.Focus();
+    }
+
+    /// <summary>A lista acende as fotos que têm peça selecionada na folha.</summary>
+    private void MarcarLinhasSelecionadas()
+    {
+        var pecas = _preview.Pecas;
+        var selecionadas = _preview.Selecionadas.Where(i => i < pecas.Count).Select(i => pecas[i]).ToHashSet();
+        foreach (var l in _listaImagens.Controls.OfType<LinhaImagem>()) l.Selecionada = selecionadas.Contains(l.Item);
+    }
+
+    /// <summary>Seleciona na prévia as peças destas entradas (na folha da primeira), indo até ela.</summary>
+    private void SelecionarItensNaFolha(IReadOnlyCollection<ItemImagem> itens)
+    {
+        if (itens.Count == 0 || _modoPoster || !_swEditar.Checked) return;
+        var conjunto = itens.ToHashSet();
+        int pagina = _paginas.FindIndex(pg => pg.Any(conjunto.Contains));
+        if (pagina < 0) return;
+        if (pagina != _paginaAtual) IrParaPagina(pagina, rolar: true);
+        _preview.Selecionar(_paginas[pagina].Select((it, k) => (it, k)).Where(t => conjunto.Contains(t.it)).Select(t => t.k));
+        MarcarLinhasSelecionadas(); // a linha acende na hora, sem esperar a prévia repintar
+    }
+
+    /// <summary>
+    /// Ctrl+D / Duplicar. Folhas soltas (livre, ou pronto com medida própria/folhas manuais): como no Canva, a cópia
+    /// aparece logo ao lado da original (5 mm para baixo e para a direita), por cima, já selecionada, e nada mais se
+    /// mexe. Grade dos tamanhos prontos: mais uma cópia, na casa seguinte.
+    /// </summary>
+    private void DuplicarSelecao(IReadOnlyList<int> indices)
+    {
+        if (!_soltas || _modoPoster || !PodeMexerEntreFolhas(avisar: false)) { DuplicarPecas(PecasPorFoto(indices)); return; }
+        _preview.CancelarRecorte();
+        int p = FolhaAtivaValida;
+        var mapa = FixarTodasAsFolhas();
+        var area = _layout.AreaUtil;
+        var originais = indices.Order().Where(i => mapa.ContainsKey((p, i))).Select(i => mapa[(p, i)]).ToList();
+        if (originais.Count == 0) { Recalcular(); return; }
+        // O grupo anda junto (a formação não muda).
+        var envolvente = EdicaoPagina.Envolvente(originais.Select(o => EdicaoPagina.EnvolventeGirado(o.MolduraFixa, o.GiroFixo)).ToList());
+        var (dx, dy) = DeslocamentoCopia(envolvente, area);
+        var novos = new List<ItemImagem>();
+        foreach (var orig in originais)
+        {
+            var copia = orig.CriarCopia();
+            copia.Copias = 1;
+            copia.FolhaFixa = p;
+            copia.MolduraFixa = orig.MolduraFixa with { X = orig.MolduraFixa.X + dx, Y = orig.MolduraFixa.Y + dy };
+            copia.GiroFixo = orig.GiroFixo;
+            _itens.Add(copia);
+            novos.Add(copia);
+        }
+        RecriarLinhas();
+        Recalcular();
+        SelecionarItensNaFolha(novos);
+    }
+
+    /// <summary>
+    /// Delete / Remover. Folhas soltas: tira só estas peças e nada mais se mexe (a folha fica, mesmo vazia, como no
+    /// Canva). Grade dos tamanhos prontos: uma cópia a menos (as outras andam).
+    /// </summary>
+    private void RemoverSelecao(IReadOnlyList<int> indices)
+    {
+        if (!_soltas || _modoPoster || !PodeMexerEntreFolhas(avisar: false)) { RemoverPecas(PecasPorFoto(indices)); return; }
+        _preview.CancelarRecorte();
+        int p = FolhaAtivaValida;
+        var mapa = FixarTodasAsFolhas();
+        foreach (var i in indices)
+            if (mapa.TryGetValue((p, i), out var item)) _itens.Remove(item); // continua guardada para o Ctrl+Z
+        if (!_itens.Any(i => i.Fixa && i.FolhaFixa == p)) _folhasEmBranco.Add(p);
+        _preview.LimparSelecao();
+        RecriarLinhas();
+        Recalcular();
     }
 
     private void DuplicarPecas(List<(ItemImagem Item, int Copias)> alvo)
@@ -3635,16 +3822,40 @@ sealed class MainForm : Form
         Recalcular();
     }
 
-    /// <summary>Refaz a lista da esquerda a partir de <see cref="_itens"/> (ordem, cópias, miniaturas).</summary>
+    /// <summary>
+    /// Deixa a lista da esquerda igual a <see cref="_itens"/> (ordem, cópias, miniaturas). Reaproveita as linhas que
+    /// já existem (só cria as das fotos novas e tira as que saíram), então a rolagem fica onde estava.
+    /// </summary>
     private void RecriarLinhas()
     {
-        foreach (var linha in _listaImagens.Controls.OfType<LinhaImagem>().ToList())
+        var rolagem = _listaImagens.AutoScrollPosition;
+        _listaImagens.SuspendLayout();
+        try
         {
-            _listaImagens.Controls.Remove(linha);
-            linha.Dispose();
+            var existentes = new Dictionary<ItemImagem, LinhaImagem>();
+            foreach (var linha in _listaImagens.Controls.OfType<LinhaImagem>().ToList())
+            {
+                if (_itens.Contains(linha.Item) && existentes.TryAdd(linha.Item, linha)) continue;
+                _listaImagens.Controls.Remove(linha);
+                linha.Dispose();
+            }
+            int base_ = _listaImagens.Controls.Contains(_dicaVazia) ? 1 : 0;
+            for (int k = 0; k < _itens.Count; k++)
+            {
+                var item = _itens[k];
+                if (existentes.TryGetValue(item, out var linha)) linha.Sincronizar();
+                else
+                {
+                    AdicionarLinha(item);
+                    linha = _listaImagens.Controls.OfType<LinhaImagem>().Last(l => l.Item == item);
+                }
+                if (_listaImagens.Controls.GetChildIndex(linha) != base_ + k) _listaImagens.Controls.SetChildIndex(linha, base_ + k);
+            }
+            _dicaVazia.Visible = _itens.Count == 0;
         }
-        foreach (var item in _itens) AdicionarLinha(item);
-        _dicaVazia.Visible = _itens.Count == 0;
+        finally { _listaImagens.ResumeLayout(); }
+        _listaImagens.AutoScrollPosition = new Point(-rolagem.X, -rolagem.Y);
+        MarcarLinhasSelecionadas();
     }
 
     private void AdicionarLinha(ItemImagem item)
@@ -3652,6 +3863,7 @@ sealed class MainForm : Form
         var linha = new LinhaImagem(item);
         linha.CopiasAlteradas += (_, _) => Recalcular();
         linha.CorteAlterado += (_, _) => Recalcular();
+        linha.Clicada += (_, _) => SelecionarFotoNaFolha(item);
         linha.MedidaAlterada += (_, _) =>
         {
             // Peça fixa numa folha manual: muda a moldura dela (o canto de cima fica no lugar).

@@ -699,6 +699,26 @@ sealed class LinhaImagem : UserControl
         _dicaAlerta.SetToolTip(_copias, verso ? "No frente e verso, a quantidade é a das cópias da frente." : "");
     }
 
+    private bool _sincronizando;
+
+    /// <summary>
+    /// A linha continua a mesma e só lê o item de novo (cópias, miniatura, nome). Assim a lista não é refeita a cada
+    /// mudança e a rolagem fica onde estava.
+    /// </summary>
+    public void Sincronizar()
+    {
+        _sincronizando = true;
+        try
+        {
+            int copias = Math.Clamp(Item.Copias, (int)_copias.Minimum, (int)_copias.Maximum);
+            if (_copias.Value != copias) _copias.Value = copias;
+        }
+        finally { _sincronizando = false; }
+        var mini = Item.ObterMiniatura();
+        if (!ReferenceEquals(_foto.Image, mini)) _foto.Image = mini;
+        if (_papel == null && _nome.Text != Item.Nome) _nome.Text = Item.Nome;
+    }
+
     /// <summary>Atualiza a miniatura depois de girar a foto.</summary>
     public void AtualizarMiniatura() => _foto.Image = Item.ObterMiniatura();
 
@@ -760,10 +780,12 @@ sealed class LinhaImagem : UserControl
             : "Proporção destravada: largura e altura livres (a foto é cortada ou sobra branco, conforme \"Cortar\"). Clique para travar.");
     }
 
-    private void MedidaDigitada(bool mudouLargura)
+    /// <param name="digitado">Valor ainda sendo digitado (cm) no campo que mudou: vale na hora, sem esperar o Enter.</param>
+    private void MedidaDigitada(bool mudouLargura, decimal? digitado = null)
     {
         if (_mostrandoMedida) return;
-        double l = (double)_numL.Value * 10, a = (double)_numA.Value * 10;
+        double l = (double)(mudouLargura && digitado is decimal dl ? dl : _numL.Value) * 10;
+        double a = (double)(!mudouLargura && digitado is decimal da ? da : _numA.Value) * 10;
         // Base do cadeado: a medida atual (no pronto, a própria da foto ou a do tamanho escolhido).
         var (bl, ba) = _pronto ? _mostrada : (Item.LarguraMm, Item.AlturaMm);
         if (Item.ProporcaoTravada && bl > 0 && ba > 0)
@@ -771,10 +793,13 @@ sealed class LinhaImagem : UserControl
             double proporcao = ba / bl;
             if (mudouLargura) a = l * proporcao; else l = a / proporcao;
             _mostrandoMedida = true;
-            _numL.Value = Math.Clamp((decimal)Math.Round(l / 10, 2), _numL.Minimum, _numL.Maximum);
-            _numA.Value = Math.Clamp((decimal)Math.Round(a / 10, 2), _numA.Minimum, _numA.Maximum);
+            // O campo em que se está digitando não é reescrito (o cursor não pula); só o outro acompanha.
+            if (digitado == null || !mudouLargura) _numL.Value = Math.Clamp((decimal)Math.Round(l / 10, 2), _numL.Minimum, _numL.Maximum);
+            if (digitado == null || mudouLargura) _numA.Value = Math.Clamp((decimal)Math.Round(a / 10, 2), _numA.Minimum, _numA.Maximum);
             _mostrandoMedida = false;
         }
+        // Nada mudou (ex.: o Enter depois de já ter valido digitando): não recalcula de novo.
+        if (Math.Abs(l - _mostrada.L) < 0.001 && Math.Abs(a - _mostrada.A) < 0.001) return;
         _mostrada = (l, a);
         if (_pronto)
         {
@@ -798,6 +823,16 @@ sealed class LinhaImagem : UserControl
         _cadeado = new Botao { Width = Tema.E(34), Height = Tema.E(36), Margin = Tema.E(new Padding(6, 0, 0, 0)) };
         _numL.ValueChanged += (_, _) => MedidaDigitada(true);
         _numA.ValueChanged += (_, _) => MedidaDigitada(false);
+        // Vale enquanto digita (sem esperar Enter ou sair do campo), como no Canva.
+        void AoDigitar(NumericUpDown n, bool largura)
+        {
+            if (_mostrandoMedida || !n.ContainsFocus) return;
+            if (decimal.TryParse(n.Text.Replace('.', ','), System.Globalization.NumberStyles.Number,
+                    System.Globalization.CultureInfo.GetCultureInfo("pt-BR"), out var v) && v >= n.Minimum && v <= n.Maximum)
+                MedidaDigitada(largura, v);
+        }
+        _numL.TextChanged += (_, _) => AoDigitar(_numL, true);
+        _numA.TextChanged += (_, _) => AoDigitar(_numA, false);
         _cadeado.Click += (_, _) =>
         {
             Item.ProporcaoTravada = !Item.ProporcaoTravada;
@@ -858,7 +893,12 @@ sealed class LinhaImagem : UserControl
             Width = Tema.E(50),
             Location = new Point(Tema.E(126), Tema.E(42)),
         };
-        copias.ValueChanged += (_, _) => { Item.Copias = (int)copias.Value; CopiasAlteradas?.Invoke(this, EventArgs.Empty); };
+        copias.ValueChanged += (_, _) =>
+        {
+            if (_sincronizando) return;
+            Item.Copias = (int)copias.Value;
+            CopiasAlteradas?.Invoke(this, EventArgs.Empty);
+        };
         _alerta = new Label
         {
             Text = "⚠",
@@ -916,14 +956,43 @@ sealed class LinhaImagem : UserControl
         foreach (var c in new Control[] { this, foto, nome, rotulo })
         {
             c.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) _inicioArraste = c.PointToScreen(e.Location); };
-            c.MouseUp += (_, _) => _inicioArraste = null;
+            c.MouseUp += (_, e) =>
+            {
+                // Clique sem arrastar: seleciona as peças desta foto na folha (como clicar numa camada no Canva).
+                if (_inicioArraste != null && e.Button == MouseButtons.Left) Clicada?.Invoke(this, EventArgs.Empty);
+                _inicioArraste = null;
+            };
             c.MouseMove += (_, e) => IniciarArrasteSePreciso(c, e);
-            if (c != this) { c.Cursor = Cursors.SizeAll; dica.SetToolTip(c, "Arraste para mudar a ordem"); }
+            if (c != this) { c.Cursor = Cursors.Hand; dica.SetToolTip(c, "Clique para selecionar na folha · arraste para mudar a ordem"); }
         }
     }
 
     private Point? _inicioArraste;
     private readonly Botao _cortar;
+
+    /// <summary>Clicou na linha (sem arrastar).</summary>
+    public event EventHandler? Clicada;
+
+    private bool _selecionada;
+    /// <summary>Alguma peça desta foto está selecionada na folha: a linha ganha o contorno de "escolhido".</summary>
+    public bool Selecionada
+    {
+        get => _selecionada;
+        set { if (_selecionada == value) return; _selecionada = value; Invalidate(); }
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        if (!_selecionada) return;
+        var g = e.Graphics;
+        var antes = g.SmoothingMode;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using var path = Tema.Arredondado(new RectangleF(1, 1, Width - 3, Height - 3), Tema.RaioCartao);
+        using var pen = new Pen(Tema.Atual.Foco, 2);
+        g.DrawPath(pen, path);
+        g.SmoothingMode = antes;
+    }
     private Encaixe _encaixeGeral = Encaixe.Preencher;
 
     /// <summary>A pessoa ligou/desligou o "Cortar para preencher" só desta foto (o item já foi atualizado).</summary>

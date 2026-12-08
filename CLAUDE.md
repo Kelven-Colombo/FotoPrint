@@ -551,6 +551,26 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   `MudarCamada` deixa as folhas manuais (`FixarTodasAsFolhas`; no pronto vira o modo "solto") e troca só a ordem das
   peças daquela folha na lista, sem mexer na posição. A seleção acompanha. Bloqueado com multiplicador > ×1 e no frente e verso.
 
+### Mexer como no Canva, ajustes de uso (08/12/2026, pedido do usuário: "a palavra-chave é UX")
+- **Atalhos da seleção valem com o foco em qualquer lugar** (menos digitando num campo ou recortando): Ctrl+D, Delete/
+  Backspace, setas (`PreviewPagina.Empurrar`), Ctrl+A, Esc limpa a seleção. Shift + clique também soma/tira peças.
+- **Duplicar / remover / colar não rearrumam nada** nas folhas soltas (`_soltas`): `DuplicarSelecao` deixa as folhas
+  manuais e põe a cópia 5 mm para baixo/direita (para dentro na borda; `DeslocamentoCopia`), por cima e selecionada;
+  `RemoverSelecao` tira só aquelas peças (folha que fica vazia vira folha em branco, não some); `ColarNaFolhaAtiva`
+  cola no lugar de origem (em cascata de 5 mm se já houver uma igual ali) e deixa o colado selecionado. Na grade
+  continua somando cópias. Mover/girar/redimensionar uma peça de folha automática deixa as folhas manuais ao soltar
+  (`AoConcluirEdicao`), então a peça fica onde foi posta mesmo depois de outras mudanças.
+- **Lista e folha conversam:** clicar numa linha (sem arrastar; `LinhaImagem.Clicada`) seleciona a peça na folha
+  (liga "Editar página" se preciso); a linha da peça selecionada fica com contorno de foco (`LinhaImagem.Selecionada`,
+  `MarcarLinhasSelecionadas` via `PreviewPagina.SelecaoMudou`) e a lista rola até ela. Peça sob o mouse ganha contorno.
+- **Medida na hora:** a medida da linha acompanha enquanto se arrasta/redimensiona a peça, e o que se digita no campo
+  vale a cada tecla (`TextChanged`, sem esperar Enter; o campo onde se digita não é reescrito).
+- **Rolagem não volta ao topo:** `RecriarLinhas` reaproveita as linhas (`LinhaImagem.Sincronizar`) e guarda a rolagem;
+  `MontarCardsPresets` também guarda a rolagem da lateral.
+- **Soltar arquivos em cima de uma folha** = entram nela, centrados no ponto do mouse (`PreviewPagina.PontoNaFolha`,
+  `_pontoColar`); fora das folhas, só entram na lista. **Botão direito no papel → "Colar aqui"** cola no ponto clicado
+  (peças copiadas vão em grupo, sem desmanchar a formação).
+
 ### Arrastar e soltar (adiantado da Fase 6)
 - Arrastar arquivos ou pastas do Explorer para qualquer parte da janela. Pastas: as imagens de dentro (sem subpastas), por nome.
 - Arrastar uma linha da lista (pela foto ou pelo nome) muda a ordem; a ordem das peças na folha segue a lista.

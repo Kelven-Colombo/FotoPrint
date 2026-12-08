@@ -312,6 +312,16 @@ sealed class PreviewPagina : Control
         return k;
     }
 
+    /// <summary>Folha e ponto (mm, no papel dela) sob um ponto da tela; null fora das folhas (soltar fotos lá).</summary>
+    public (int Folha, PointF Mm)? PontoNaFolha(Point cliente)
+    {
+        if (LayoutFolha == null || Poster != null) return null;
+        int folha = FolhaEm(cliente);
+        if (folha < 0) return null;
+        var (e, ox, oy) = TransformacaoDaFolha(N > 1 ? folha : 0);
+        return (folha, new PointF((cliente.X - ox) / e, (cliente.Y - oy) / e));
+    }
+
     /// <summary>Rola até a folha ficar no meio da tela.</summary>
     public void RolarAte(int pagina)
     {
@@ -408,6 +418,19 @@ sealed class PreviewPagina : Control
         RolarPagina?.Invoke(e.Delta < 0 ? 1 : -1);
     }
 
+    /// <summary>Peça sob o mouse (contorno de "passar o mouse", como no Canva); -1 = nenhuma.</summary>
+    private int _sobMouse = -1;
+
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        base.OnMouseLeave(e);
+        if (_sobMouse >= 0) { _sobMouse = -1; Invalidate(); }
+    }
+
+    /// <summary>A seleção mudou (clique, laço, Ctrl+A, Esc...). Avisado depois de pintar.</summary>
+    public event Action? SelecaoMudou;
+    private string _ultimaSelecao = "";
+
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
@@ -462,6 +485,8 @@ sealed class PreviewPagina : Control
         }
         if (e.Button != MouseButtons.Left) return;
         bool ctrl = ModifierKeys.HasFlag(Keys.Control);
+        // Como no Canva: Shift + clique também soma/tira da seleção (só ao clicar numa peça; nas alças o Shift é outra coisa).
+        bool somar = ctrl || ModifierKeys.HasFlag(Keys.Shift);
 
         if (_modo == ModoEdicao.MoverFoto)
         {
@@ -496,7 +521,7 @@ sealed class PreviewPagina : Control
             int i = CelulaEm(mm, soComFoto: false);
             if (i >= 0)
             {
-                if (ctrl)
+                if (somar)
                 {
                     if (!_selecao.Remove(i)) _selecao.Add(i);
                     Invalidate();
@@ -648,6 +673,9 @@ sealed class PreviewPagina : Control
 
             default:
                 AtualizarCursor(e.Location, mm);
+                // Como no Canva: a peça sob o mouse ganha um contorno.
+                int sob = _modo == ModoEdicao.Layout && !Recortando && Poster == null ? CelulaEm(mm, soComFoto: true) : -1;
+                if (sob != _sobMouse) { _sobMouse = sob; Invalidate(); }
                 break;
         }
         _ultimoPx = e.Location;
@@ -764,9 +792,18 @@ sealed class PreviewPagina : Control
             return;
         }
 
-        // Setas: empurrinho de 0,5 mm (com Shift, 5 mm) nas peças selecionadas.
-        double passo = e.Shift ? 5 : 0.5;
-        (double dx, double dy) = e.KeyCode switch
+        if (Empurrar(e.KeyCode, e.Shift)) e.Handled = true;
+    }
+
+    /// <summary>
+    /// Setas: empurrinho de 0,5 mm (com Shift, 5 mm) nas peças selecionadas. Público para a janela usar as setas
+    /// mesmo com o foco em outro lugar (como no Canva, vale para o que está selecionado).
+    /// </summary>
+    public bool Empurrar(Keys tecla, bool grande)
+    {
+        if (_modo != ModoEdicao.Layout || LayoutFolha == null || Recortando) return false;
+        double passo = grande ? 5 : 0.5;
+        (double dx, double dy) = tecla switch
         {
             Keys.Left => (-passo, 0d),
             Keys.Right => (passo, 0d),
@@ -774,12 +811,13 @@ sealed class PreviewPagina : Control
             Keys.Down => (0d, passo),
             _ => (0d, 0d),
         };
-        if ((dx == 0 && dy == 0) || _selecao.Count == 0) return;
+        if ((dx == 0 && dy == 0) || _selecao.Count == 0) return false;
         IniciarGrupo(Acao.Nenhuma);
         AplicarGrupo(PermitirSobrepor ? EdicaoPagina.MoverGrupo(_grupoInicial, dx, dy, LayoutFolha.AreaUtil)
             : EdicaoPagina.MoverGrupoSemSobrepor(_grupoInicial, _grupoInicial, dx, dy, LayoutFolha.AreaUtil, _fixos));
+        _acao = Acao.Nenhuma;
         EdicaoConcluida?.Invoke();
-        e.Handled = true;
+        return true;
     }
 
     // ---------------- Ajudantes ----------------
@@ -1082,6 +1120,13 @@ sealed class PreviewPagina : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
+        // Avisa a janela quando a seleção mudou (a lista acende as fotos selecionadas).
+        string sel = PaginaAtiva + ":" + string.Join(",", _selecao);
+        if (sel != _ultimaSelecao)
+        {
+            _ultimaSelecao = sel;
+            if (SelecaoMudou != null) BeginInvoke(() => SelecaoMudou?.Invoke());
+        }
         var tema = Tema.Atual;
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -1239,10 +1284,12 @@ sealed class PreviewPagina : Control
             return;
         }
 
-        using (var contorno = new Pen(Color.FromArgb(150, tema.Destaque), 1) { DashStyle = DashStyle.Dash })
+        using (var contorno = new Pen(Color.FromArgb(90, tema.Destaque), 1) { DashStyle = DashStyle.Dash })
+        using (var sobMouse = new Pen(tema.Destaque, 1.5f))
         using (var selecionada = new Pen(tema.Destaque, 2))
             for (int i = 0; i < Ocupadas; i++)
-                g.DrawPolygon(_selecao.Contains(i) ? selecionada : contorno, CantosNaTela(i)); // contorno girado junto
+                g.DrawPolygon(_selecao.Contains(i) ? selecionada : i == _sobMouse && _acao == Acao.Nenhuma ? sobMouse : contorno,
+                    CantosNaTela(i)); // contorno girado junto
 
         // Guias de alinhamento (só enquanto arrasta)
         if (_guias.Count > 0 && LayoutFolha != null)
