@@ -418,7 +418,10 @@ sealed partial class MainForm
 
     /// <summary>Alguma das peças está travada (🔒).</summary>
     private bool TemTravada(IReadOnlyList<int> indices) =>
-        indices.Any(i => i < _preview.Pecas.Count && _preview.Pecas[i].BloqueadaNaFolha);
+        indices.Any(_preview.Bloqueada);
+
+    /// <summary>Travar só existe no modo livre (nos tamanhos prontos a grade arruma as peças sozinha).</summary>
+    private bool PodeTravar => ModoLivreElementos && PodeMexerEntreFolhas(avisar: false);
 
     /// <summary>
     /// Travar / destravar (Alt+Shift+L, como no Canva). Travar deixa as folhas manuais (a posição fica guardada na peça).
@@ -426,9 +429,11 @@ sealed partial class MainForm
     /// </summary>
     private void AlternarTrava(IReadOnlyList<int> indices)
     {
-        if (_modoPoster || indices.Count == 0 || !PodeMexerEntreFolhas(avisar: true)) return;
-        _preview.CancelarRecorte();
+        if (_modoPoster || indices.Count == 0) return;
         bool destravar = TemTravada(indices);
+        if (!destravar && !ModoLivreElementos) { Avisar("Travar só vale no modo livre (sem tamanho pronto escolhido)."); return; }
+        if (!PodeMexerEntreFolhas(avisar: true)) return;
+        _preview.CancelarRecorte();
         int p = FolhaAtivaValida;
         List<ItemImagem> itens;
         if (destravar)

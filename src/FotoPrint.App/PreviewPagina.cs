@@ -214,7 +214,25 @@ sealed class PreviewPagina : Control
     }
 
     /// <summary>Peça travada (🔒): seleciona, mas não mexe.</summary>
-    public bool Bloqueada(int i) => i >= 0 && i < Pecas.Count && Pecas[i].BloqueadaNaFolha;
+    public bool Bloqueada(int i) => (TravasValem?.Invoke() ?? true) && i >= 0 && i < Pecas.Count && Pecas[i].BloqueadaNaFolha;
+    /// <summary>Travar só vale no modo livre (a janela diz quando).</summary>
+    public Func<bool>? TravasValem { get; set; }
+
+    /// <summary>
+    /// Como o alinhar funciona, igual ao Canva: uma peça (ou um grupo inteiro) alinha em relação à folha;
+    /// duas ou mais soltas alinham entre si.
+    /// </summary>
+    public bool AlinharEntreSi
+    {
+        get
+        {
+            var sel = _selecao.Where(i => i < Ocupadas).ToList();
+            if (sel.Count < 2) return false;
+            int grupo = Pecas[sel[0]].GrupoNaFolha;
+            bool umGrupo = grupo != 0 && sel.All(i => Pecas[i].GrupoNaFolha == grupo);
+            return !umGrupo;
+        }
+    }
     /// <summary>Alguma peça da seleção está travada: nada de mover, redimensionar, esticar ou girar.</summary>
     public bool SelecaoBloqueada => _selecao.Any(Bloqueada);
 

@@ -58,11 +58,9 @@ sealed partial class MainForm
         }
         if (_swEditar.Checked)
         {
-            var alinhar = m.Sub("⊟", "Alinhar à página");
-            void Alinhar(string ic, string texto, Alinhamento modo) => m.Item(ic, texto, () =>
-            {
-                if (!_preview.AlinharSelecao(modo, entreSi: false)) AlinharSelecao(modo); // mostra o aviso
-            }, em: alinhar);
+            // Como no Canva: uma peça (ou um grupo) alinha à folha; várias soltas, entre si.
+            var alinhar = m.Sub("⊟", _preview.AlinharEntreSi ? "Alinhar entre si" : "Alinhar à página");
+            void Alinhar(string ic, string texto, Alinhamento modo) => m.Item(ic, texto, () => AlinharSelecao(modo), em: alinhar);
             Alinhar("⤒", "Em cima", Alinhamento.Topo);
             Alinhar("↕", "No meio", Alinhamento.Meio);
             Alinhar("⤓", "Embaixo", Alinhamento.Base);
@@ -73,7 +71,7 @@ sealed partial class MainForm
         }
         if (entreFolhas && pecas >= 2) m.Item("▣", "Agrupar", () => AgruparSelecao(indices), "Ctrl+G");
         if (TemGrupo(indices)) m.Item("◫", "Desagrupar", () => DesagruparSelecao(indices), "Ctrl+Shift+G");
-        if (entreFolhas)
+        if (TemTravada(indices) || PodeTravar)
         {
             bool travada = TemTravada(indices);
             m.Item(travada ? "🔓" : "🔒", travada ? "Destravar" : "Travar", () => AlternarTrava(indices), "Alt+Shift+L",
@@ -90,6 +88,8 @@ sealed partial class MainForm
             else GirarPecas(alvo, todasAsCopias: false);
         });
         if (temOutrasCopias) m.Item("⟳", "Girar a foto no quadro (todas as cópias)", () => GirarPecas(alvo, todasAsCopias: true));
+        m.Item("⌖", "Mover a foto no quadro", () => _swMoverFoto.Checked = !_swMoverFoto.Checked, marcado: _swMoverFoto.Checked,
+            dica: "Arraste a foto para escolher a parte que aparece dentro do quadro");
         var espelhar = m.Sub("⇋", "Espelhar");
         m.Item("⇋", "Na horizontal", () => EspelharPecas(indices, horizontal: true), em: espelhar);
         m.Item("⇅", "Na vertical", () => EspelharPecas(indices, horizontal: false), em: espelhar);

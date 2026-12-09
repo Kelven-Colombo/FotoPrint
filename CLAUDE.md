@@ -234,10 +234,11 @@ Recalcula ao trocar de tamanho e ao ligar/desligar "Cortar".
 - **Guias de alinhamento** (como no Canva): ao mover, borda/centro da peça (ou do grupo) gruda na borda/centro das
   outras peças com foto, nas bordas da área útil e no centro da folha, a até 5 px na tela; linhas rosa.
   Segurar **Alt** move livre. Lógica em `Guias.Alinhar` (Core, com testes); a guia é aplicada antes do "sem sobreposição".
-- **Alinhar ▾** (botão na barra, com "Editar a página" ligado). Com 2+ peças selecionadas o menu escolhe a referência
-  (não fecha ao escolher): **"Entre as peças selecionadas"** (padrão; `EdicaoPagina.AlinharEntreSi`: bordas/centros do
-  retângulo que envolve a seleção; distribuir = pontas ficam, as do meio com espaços iguais) ou **"Em relação à folha"**
-  — esquerda/direita/topo/base
+- **Alinhar ▾** (botão na barra, com "Editar a página" ligado). **A referência é automática, como no Canva (09/12/2026):**
+  1 peça, ou um GRUPO inteiro (Ctrl+G), alinha **em relação à folha**; 2 ou mais peças soltas alinham **entre si**
+  (`PreviewPagina.AlinharEntreSi`; a escolha "Entre as peças / Em relação à folha" saiu; o menu mostra "Alinhando…").
+  Entre si (`EdicaoPagina.AlinharEntreSi`): bordas/centros do retângulo que envolve a seleção; distribuir (3+ soltas) =
+  pontas ficam, as do meio com espaços iguais. À folha: esquerda/direita/topo/base
   = bordas da área útil; centros = centro do papel. Várias peças vão juntas como um bloco (a formação não muda).
   Distribuir = espaços iguais entre as peças e até as bordas da área útil. Se sobreporia uma peça não selecionada ou
   não cabe, não aplica e avisa (`EdicaoPagina.Alinhar`). O menu tem também "Voltar a folha ao original".
@@ -622,7 +623,7 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 ### Menus, barra da peça, grupos e painel Posição, como no Canva (08/12/2026, pedido do usuário)
 - **Menu da peça** (`MontarMenuPeca`, montado com `MenuCanva`: ícone, texto e atalho em "etiqueta" à direita;
   `RenderizadorMenu` desenha cantos arredondados e ✔ à direita): Copiar, Recortar, Colar, Duplicar, Excluir | Camada ▸,
-  Alinhar à página ▸, Agrupar/Desagrupar, Posição e camadas… | girar, espelhar, recortar a foto | Foto no quadro ▸
+  Alinhar à página ▸ (ou "Alinhar entre si ▸" com várias soltas), Agrupar/Desagrupar, Posição e camadas… | girar, espelhar, recortar a foto | Foto no quadro ▸
   (cortar / inteira / esticar) | Enviar para a folha ▸. Menu do papel: Colar aqui, Selecionar tudo | nova, duplicar,
   excluir folha | Camadas desta folha…
 - **Um menu aberto por vez:** `MostrarMenu` guarda o aberto (`_menuAberto`) e fecha o anterior; trocar de janela
@@ -720,11 +721,14 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - **Espaços iguais (como no Canva):** ao mover, se o vão até a vizinha (na mesma faixa) fica igual a outro vão que já
   existe, ou a peça fica no meio de duas, gruda (mesmo limiar das guias) e mostra as marcas rosa com o valor em cm.
   Lógica em `Core.Espacos.Igualar` (com testes); só no eixo que a guia não prendeu; Alt desliga.
-- **Barra de cima conforme a seleção** (`MontarBarraSelecao`/`AtualizarBarraSelecao` em MainForm.EdicaoPagina.cs): com
-  peças selecionadas, a faixa troca o "Mover foto" por ícones: recortar a foto (1 peça), espelhar ▾, cantos, travar,
-  Organizar. Os que não cabem (1366) somem de trás para frente.
-- **Travar peça** (🔒, Alt+Shift+L, menu da peça, barra flutuante e barra de cima): `ItemImagem.Bloqueada` (só vale em
-  folha manual: `BloqueadaNaFolha`; travar deixa as folhas manuais). Travada: seleciona, mas não move, redimensiona,
+- **Barra de ferramentas na faixa de cima** (`MontarBarraSelecao`/`AtualizarBarraSelecao` em MainForm.EdicaoPagina.cs):
+  depois do Alinhar ▾, ícones de recortar a foto (1 peça), espelhar ▾, cantos, travar, Organizar e os 6 alinhamentos
+  (esquerda, centro, direita, topo, meio, base; distribuir fica no menu Alinhar). **Sempre à vista (fora do pôster),
+  acesa com peça selecionada e apagada sem seleção** (pedido de 09/12/2026). O "Mover foto" NUNCA some (também está no
+  menu da peça: "⌖ Mover a foto no quadro"). Tela estreita (1366): os alinhamentos saem juntos, depois os de trás.
+- **Travar peça** (🔒, Alt+Shift+L, menu da peça, barra flutuante e barra de cima): **só no modo livre** (09/12/2026: nos
+  tamanhos prontos atrapalhava; `PodeTravar`, `PreviewPagina.TravasValem`; lá o cadeado fica apagado e o atalho avisa).
+  `ItemImagem.Bloqueada` (só vale em folha manual: `BloqueadaNaFolha`; travar deixa as folhas manuais). Travada: seleciona, mas não move, redimensiona,
   estica, gira, nem anda com as setas/painel Organizar; excluir, recortar (Ctrl+X), girar e alinhar avisam
   (`ImpedidoPelaTrava`); laço e Ctrl+A não pegam; ao reordenar a lista ela fica no lugar. Cadeado branco no canto no lugar
   das alças. No Ctrl+Z (`FotoNaLista.Bloqueada`) e no projeto (`FotoProjeto.Bloqueada`); "Arrumar sozinho" destrava.

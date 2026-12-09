@@ -1,4 +1,4 @@
-﻿using FotoPrint.Core;
+using FotoPrint.Core;
 
 namespace FotoPrint.App;
 
@@ -19,24 +19,6 @@ sealed partial class MainForm
             (new("⋯  Distribuir na horizontal"), Alinhamento.DistribuirHorizontal),
             (new("⋮  Distribuir na vertical"), Alinhamento.DistribuirVertical),
         };
-        // Referência: a folha ou as próprias peças (com 2 ou mais selecionadas, como no Canva).
-        var refFolha = new ToolStripMenuItem("Em relação à folha");
-        var refPecas = new ToolStripMenuItem("Entre as peças selecionadas");
-        // Escolher a referência não fecha o menu (escolhe e já clica no alinhamento).
-        bool manterAberto = false;
-        menu.ItemClicked += (_, e) =>
-        {
-            if (e.ClickedItem != refFolha && e.ClickedItem != refPecas) return;
-            _alinharEntrePecas = e.ClickedItem == refPecas;
-            refPecas.Checked = _alinharEntrePecas;
-            refFolha.Checked = !_alinharEntrePecas;
-            manterAberto = true;
-        };
-        menu.Closing += (_, e) =>
-        {
-            if (manterAberto && e.CloseReason == ToolStripDropDownCloseReason.ItemClicked) e.Cancel = true;
-            manterAberto = false;
-        };
         var sobrepor = new ToolStripMenuItem("Peças podem ficar uma por cima da outra") { CheckOnClick = true };
         sobrepor.CheckedChanged += (_, _) =>
         {
@@ -50,10 +32,10 @@ sealed partial class MainForm
         soltarTudo.Click += (_, _) => SoltarFolhasManuais();
 
         menu.Items.Add(aviso);
-        menu.Items.Add(refPecas);
-        menu.Items.Add(refFolha);
-        var sepRef = new ToolStripSeparator();
-        menu.Items.Add(sepRef);
+        // Como no Canva: 1 peça (ou um grupo) = em relação à folha; 2 ou mais soltas = entre si.
+        var comoAlinha = new ToolStripMenuItem("") { Enabled = false };
+        menu.Items.Add(comoAlinha);
+        menu.Items.Add(new ToolStripSeparator());
         for (int i = 0; i < itens.Count; i++)
         {
             if (i is 3 or 6) menu.Items.Add(new ToolStripSeparator());
@@ -75,13 +57,12 @@ sealed partial class MainForm
         {
             int n = _preview.QuantidadeSelecionada;
             aviso.Visible = n == 0;
-            bool entre = _alinharEntrePecas && n >= 2;
-            refPecas.Visible = refFolha.Visible = sepRef.Visible = n >= 2;
-            refPecas.Checked = entre;
-            refFolha.Checked = !entre;
+            bool entre = _preview.AlinharEntreSi;
+            comoAlinha.Visible = n > 0;
+            comoAlinha.Text = entre ? "Alinhando as peças entre si" : n > 1 ? "Alinhando o grupo à folha" : "Alinhando à folha";
             sobrepor.Checked = _preview.PermitirSobrepor;
             foreach (var (item, modo) in itens)
-                item.Enabled = modo is Alinhamento.DistribuirHorizontal or Alinhamento.DistribuirVertical ? n >= 3 : n >= 1;
+                item.Enabled = PodeAlinhar(modo);
             desfazerFolha.Enabled = PaginaTemAjustes(_paginaAtual);
             desfazerFolha.Visible = !PaginaManual(_paginaAtual);
             // Folhas manuais (peças levadas de uma folha para outra): voltar a arrumar tudo automaticamente.
@@ -94,13 +75,18 @@ sealed partial class MainForm
         return menu;
     }
 
-    /// <summary>Alinhar com várias peças selecionadas: umas com as outras (padrão, como no Canva) ou com a folha.</summary>
-    private bool _alinharEntrePecas = true;
+    /// <summary>Distribuir precisa de 3 ou mais peças soltas; os outros, de alguma peça selecionada.</summary>
+    private bool PodeAlinhar(Alinhamento modo)
+    {
+        int n = _preview.QuantidadeSelecionada;
+        if (!_swEditar.Checked || n == 0) return false;
+        return modo is Alinhamento.DistribuirHorizontal or Alinhamento.DistribuirVertical ? n >= 3 && _preview.AlinharEntreSi : true;
+    }
 
     private void AlinharSelecao(Alinhamento modo)
     {
-        bool entre = _alinharEntrePecas && _preview.QuantidadeSelecionada >= 2;
-        if (ImpedidoPelaTrava(_preview.Selecionadas)) return;
+        bool entre = _preview.AlinharEntreSi;
+        if (!PodeAlinhar(modo) || ImpedidoPelaTrava(_preview.Selecionadas)) return;
         if (!_preview.AlinharSelecao(modo, entre))
             Avisar("Não dá para alinhar assim: as peças ficariam umas por cima das outras (afaste ou diminua alguma).", ms: 6000);
     }
@@ -225,15 +211,16 @@ sealed partial class MainForm
     private readonly Dictionary<string, Botao> _botoesSelecao = [];
 
     /// <summary>
-    /// Botões que aparecem na faixa de cima quando há peças selecionadas: recortar a foto, espelhar, arredondar os
-    /// cantos, travar e Organizar. Somem sem seleção (e os que não cabem, numa tela estreita, também).
+    /// Barra de ferramentas da faixa de cima (como no Canva): recortar a foto, espelhar, cantos, travar, Organizar e os
+    /// alinhamentos (distribuir fica no menu Alinhar). Sempre à vista; acesa quando há peça selecionada, apagada sem seleção. Em tela estreita, os
+    /// alinhamentos somem juntos (continuam no menu Alinhar) e depois os de trás.
     /// </summary>
     private FlowLayoutPanel MontarBarraSelecao(ToolTip dicas)
     {
-        var barra = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(4, 0, 0, 0), Visible = false };
-        void Botao(string id, string icone, string dica, Action<Botao> aoClicar)
+        var barra = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(4, 0, 0, 0) };
+        void Botao(string id, string icone, string dica, Action<Botao> aoClicar, int antes = 0)
         {
-            var b = new Botao { Text = icone, Width = 40, Height = 40, Estilo = EstiloBotao.Fantasma, Margin = new Padding(0, 0, 2, 0) };
+            var b = new Botao { Text = icone, Width = 36, Height = 40, Estilo = EstiloBotao.Fantasma, Margin = new Padding(antes, 0, 2, 0), Enabled = false };
             dicas.SetToolTip(b, dica);
             b.Click += (_, _) => aoClicar(b);
             _botoesSelecao[id] = b;
@@ -257,44 +244,66 @@ sealed partial class MainForm
             var fotos = PecasPorFoto(_preview.Selecionadas).Select(a => a.Item).ToList();
             if (fotos.Count > 0) MostrarPopupCantos(fotos);
         });
-        Botao("travar", "🔒", "Travar: a peça não sai do lugar (Alt+Shift+L)", _ => AlternarTrava(_preview.Selecionadas));
+        Botao("travar", "🔒", "Travar: a peça não sai do lugar (Alt+Shift+L). Só no modo livre.", _ => AlternarTrava(_preview.Selecionadas));
         Botao("organizar", "🗂", "Organizar: alinhar, medidas e camadas", _ => AbrirPainelPosicao());
+        // Alinhar: 1 peça (ou um grupo) = em relação à folha; várias = entre si (como no Canva).
+        foreach (var (id, ic, nome, modo) in new[]
+        {
+            ("al-esq", "⇤", "Alinhar à esquerda", Alinhamento.Esquerda),
+            ("al-ch", "↔", "Centralizar na horizontal", Alinhamento.CentroHorizontal),
+            ("al-dir", "⇥", "Alinhar à direita", Alinhamento.Direita),
+            ("al-topo", "⤒", "Alinhar no topo", Alinhamento.Topo),
+            ("al-meio", "↕", "Centralizar na vertical", Alinhamento.Meio),
+            ("al-base", "⤓", "Alinhar na base", Alinhamento.Base),
+        })
+        {
+            var m = modo;
+            Botao(id, ic, nome + " (1 peça ou grupo: em relação à folha; várias: entre si)", _ => AlinharSelecao(m),
+                antes: id == "al-esq" ? 8 : 0);
+        }
         return barra;
     }
+
+    private static readonly Dictionary<string, Alinhamento> _botoesAlinhar = new()
+    {
+        ["al-esq"] = Alinhamento.Esquerda, ["al-ch"] = Alinhamento.CentroHorizontal, ["al-dir"] = Alinhamento.Direita,
+        ["al-topo"] = Alinhamento.Topo, ["al-meio"] = Alinhamento.Meio, ["al-base"] = Alinhamento.Base,
+    };
 
     private void AtualizarBarraSelecao()
     {
         if (_barraSelecao == null || _preview == null) return; // ainda montando a janela
         var sel = _preview.Selecionadas;
-        bool mostrar = _swEditar.Checked && !_modoPoster && sel.Count > 0 && !_preview.Recortando;
-        // Com peças selecionadas, a faixa mostra o que dá para fazer com elas (como no Canva): o "Mover foto" sai
-        // para abrir espaço (ele só vale com "Editar página" desligado).
-        _swMoverFoto.Visible = !_modoPoster && !mostrar;
-        if (!mostrar) { _barraSelecao.Visible = false; return; }
-        bool travada = TemTravada(sel);
-        bool entre = PodeMexerEntreFolhas(avisar: false);
+        _barraSelecao.Visible = !_modoPoster;
+        if (_modoPoster) return;
+        bool ativa = _swEditar.Checked && sel.Count > 0 && !_preview.Recortando;
+        bool travada = ativa && TemTravada(sel);
         _botoesSelecao["travar"].Text = travada ? "🔓" : "🔒";
-        var querer = new Dictionary<string, bool>
+        var acesa = new Dictionary<string, bool>
         {
-            ["recortar"] = sel.Count == 1 && !travada,
-            ["espelhar"] = true,
-            ["cantos"] = _presetEfetivo?.Formato != Formato.Circulo,
-            ["travar"] = entre,
-            ["organizar"] = true,
+            ["recortar"] = ativa && sel.Count == 1 && !travada,
+            ["espelhar"] = ativa,
+            ["cantos"] = ativa && _presetEfetivo?.Formato != Formato.Circulo,
+            ["travar"] = ativa && (travada || PodeTravar),
+            ["organizar"] = _swEditar.Checked && !_preview.Recortando,
         };
-        // Telas estreitas: só os que cabem no espaço que sobra na faixa (os de trás somem primeiro).
-        // (Visible de um filho de controle escondido sempre lê false: por isso a conta usa o que se quer mostrar.)
+        foreach (var (id, modo) in _botoesAlinhar) acesa[id] = ativa && !travada && PodeAlinhar(modo);
+        // Telas estreitas: os alinhamentos saem juntos primeiro (estão no menu Alinhar), depois os de trás.
+        // (Visible de um filho de controle escondido sempre lê false: por isso a conta usa as larguras.)
         var pai = _barraSelecao.Parent;
         int ocupado = pai == null ? 0 : pai.Controls.Cast<Control>().Where(c => c.Visible && c != _barraSelecao)
             .Sum(c => c.Width + c.Margin.Horizontal) + pai.Padding.Horizontal;
         int livre = (pai?.ClientSize.Width ?? 0) - ocupado - _barraSelecao.Margin.Horizontal;
-        int usado = 0, mostrados = 0;
+        int Larg(Botao b) => b.Width + b.Margin.Horizontal;
+        int basicos = _botoesSelecao.Where(kv => !_botoesAlinhar.ContainsKey(kv.Key)).Sum(kv => Larg(kv.Value));
+        int alinhar = _botoesSelecao.Where(kv => _botoesAlinhar.ContainsKey(kv.Key)).Sum(kv => Larg(kv.Value));
+        bool verAlinhar = basicos + alinhar <= livre;
+        int usado = 0;
         foreach (var (id, b) in _botoesSelecao)
         {
-            bool ver = querer[id] && (usado += b.Width + b.Margin.Horizontal) <= livre;
-            b.Visible = ver;
-            if (ver) mostrados++;
+            bool ehAlinhar = _botoesAlinhar.ContainsKey(id);
+            b.Visible = ehAlinhar ? verAlinhar : (usado += Larg(b)) <= livre;
+            b.Enabled = acesa[id];
         }
-        _barraSelecao.Visible = mostrados > 0;
     }
 }

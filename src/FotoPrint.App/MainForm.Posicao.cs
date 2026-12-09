@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using FotoPrint.Core;
 
 namespace FotoPrint.App;
@@ -61,12 +61,9 @@ sealed partial class MainForm
         _posCamadaGrade = camada;
         col.Controls.Add(camada);
 
-        col.Controls.Add(Rotulo("Alinhar à página"));
+        col.Controls.Add(Rotulo("Alinhar"));
         var alinhar = Grade(2, 3);
-        void Alinhar(string texto, Alinhamento modo) => alinhar.Controls.Add(BotaoPos(texto, null, () =>
-        {
-            if (!_preview.AlinharSelecao(modo, entreSi: false)) AlinharSelecao(modo); // mostra o aviso
-        }));
+        void Alinhar(string texto, Alinhamento modo) => alinhar.Controls.Add(BotaoPos(texto, null, () => AlinharSelecao(modo)));
         Alinhar("⤒  Em cima", Alinhamento.Topo);
         Alinhar("⇤  À esquerda", Alinhamento.Esquerda);
         Alinhar("↕  No meio", Alinhamento.Meio);

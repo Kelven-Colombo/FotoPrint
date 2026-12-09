@@ -137,7 +137,7 @@ sealed partial class MainForm : Form
             "Ctrl+C / Ctrl+V: copiar / colar.  Ctrl+D: duplicar.  Delete: remover.  Botão direito: menu da foto.\n" +
             "Duplo clique numa foto: recortar.");
         _btnAlinhar = new Botao { Text = "Alinhar  ▾", Width = 100, Height = 40, Visible = false, Margin = new Padding(0, 0, 6, 0) };
-        dicas.SetToolTip(_btnAlinhar, "Alinhar ou distribuir as peças selecionadas, em relação à folha.");
+        dicas.SetToolTip(_btnAlinhar, "Alinhar ou distribuir: 1 peça (ou um grupo) em relação à folha; várias, entre si.");
         _menuAlinhar = MontarMenuAlinhar();
         _btnAlinhar.Click += (_, _) => _menuAlinhar.Show(_btnAlinhar, 0, _btnAlinhar.Height + 2);
         // Só no modo pôster: ver o pôster inteiro ou folha por folha.
@@ -172,7 +172,7 @@ sealed partial class MainForm : Form
             int acoesInteiras = acoes.Controls.Cast<Control>().Where(x => x.Visible && x != btnPresets && x != btnConfig).Sum(x => x.Width + x.Margin.Horizontal)
                                 + Med(168 + 146 + 4) + acoes.Padding.Horizontal;
             int meio = _swMoverFoto.Width + _swMoverFoto.Margin.Horizontal + _swEditar.Width + _swEditar.Margin.Horizontal
-                       + Med(106 + 166 + 36 + 36 + 6 + 8 + 16);
+                       + Med(106 + 5 * 38 + 4 + 36 + 36 + 6 + 8 + 16);
             bool c = cabecalho.Width < marcaInteira + acoesInteiras + meio;
             if (c == compacto || !_escalada) return;
             compacto = c;
@@ -423,7 +423,7 @@ sealed partial class MainForm : Form
             if (TemTravada(sel)) return [new("🔓", "travar", "Destravar (Alt+Shift+L)"), new("…", "mais", "Mais opções")];
             if (TemGrupo(sel)) b.Add(new("◫", "desagrupar", "Desagrupar (Ctrl+Shift+G)"));
             else if (sel.Count >= 2 && PodeMexerEntreFolhas(avisar: false)) b.Add(new("▣", "agrupar", "Agrupar (Ctrl+G)"));
-            if (PodeMexerEntreFolhas(avisar: false)) b.Add(new("🔒", "travar", "Travar: não sai do lugar (Alt+Shift+L)"));
+            if (PodeTravar) b.Add(new("🔒", "travar", "Travar: não sai do lugar (Alt+Shift+L)"));
             b.Add(new("📐", "posicao", "Organizar: alinhar, medidas e camadas"));
             b.Add(new("…", "mais", "Mais opções"));
             return b;
@@ -442,6 +442,7 @@ sealed partial class MainForm : Form
                 case "mais": MostrarMenu(MontarMenuPeca(sel), _preview, ponto); break;
             }
         };
+        _preview.TravasValem = () => ModoLivreElementos;
         _preview.EdicaoConcluida += AoConcluirEdicao;
         _preview.SelecaoMudou += () => { AtualizarBarraSelecao(); MarcarLinhasSelecionadas(); MostrarLinhaSelecionada(); PedirAtualizarPosicao(); };
         _preview.RolarPagina += direcao => IrParaPagina(_paginaAtual + direcao);
