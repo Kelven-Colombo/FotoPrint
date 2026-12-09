@@ -16,8 +16,11 @@ sealed partial class MainForm
     private ListaCamadas _listaCamadas = null!;
     private Label _posVazio = null!, _posCamadasVazio = null!;
     private Control _posCamadaGrade = null!, _posAlinharGrade = null!, _posAvancados = null!;
-    private NumericUpDown _posLargura = null!, _posAltura = null!, _posX = null!, _posY = null!, _posGiro = null!, _posCantos = null!;
-    private Botao _posTrava = null!;
+    private NumericUpDown _posLargura = null!, _posAltura = null!, _posX = null!, _posY = null!, _posGiro = null!;
+    private ControleCantos _posCantos = null!;
+    /// <summary>Fotos arrastadas para fora da folha: ficam apagadas no painel Camadas para poder voltar.</summary>
+    private readonly List<ItemImagem> _foraDasFolhas = [];
+    private Botao _posTrava = null!, _btnPosicao = null!;
     private bool _posTravada = true, _carregandoPosicao, _posPedido;
     private readonly System.Windows.Forms.Timer _timerPosicao = new() { Interval = 600 };
 
@@ -80,11 +83,12 @@ sealed partial class MainForm
         av.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 48));
         _posLargura = CampoPos(0.5m, 300, 2, 0.1m);
         _posAltura = CampoPos(0.5m, 300, 2, 0.1m);
-        _posX = CampoPos(-50, 300, 2, 0.1m);
-        _posY = CampoPos(-50, 300, 2, 0.1m);
+        _posX = CampoPos(-300, 300, 2, 0.1m);
+        _posY = CampoPos(-300, 300, 2, 0.1m);
         _posGiro = CampoPos(-360, 720, 1, 1);
-        _posCantos = CampoPos(0, 100, 0, 5);
-        dicas.SetToolTip(_posCantos, "Arredondar os cantos: 0 = retos, 100 = totalmente redondos (vale para todas as cópias da foto)");
+        _posCantos = new ControleCantos(comTitulo: false) { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 8, 6) };
+        dicas.SetToolTip(_posCantos.CampoDeslizador, "Arredondar os cantos: 0 = retos, 100 = totalmente redondos (vale para todas as cópias da foto)");
+        dicas.SetToolTip(_posCantos.CampoNumero, "Arredondar os cantos: 0 = retos, 100 = totalmente redondos (vale para todas as cópias da foto)");
         _posTrava = new Botao { Text = "🔒", Width = 40, Height = 36, Estilo = EstiloBotao.Fantasma, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 0, 6) };
         dicas.SetToolTip(_posTrava, "Travado: mudar a largura muda a altura na mesma proporção (e vice-versa)");
         _posTrava.Click += (_, _) =>
@@ -104,13 +108,24 @@ sealed partial class MainForm
         av.Controls.Add(_posX, 0, 3);
         av.Controls.Add(_posY, 1, 3);
         av.Controls.Add(RotuloCampo("Girar (°)"), 0, 4);
-        av.Controls.Add(RotuloCampo("Cantos (%)"), 1, 4);
         av.Controls.Add(_posGiro, 0, 5);
-        av.Controls.Add(_posCantos, 1, 5);
         dicas.SetToolTip(_posX, "Distância da borda esquerda do papel até a foto");
         dicas.SetToolTip(_posY, "Distância da borda de cima do papel até a foto");
         _posAvancados = av;
         col.Controls.Add(av);
+        col.Controls.Add(Rotulo("Arredondamento dos cantos"));
+        col.Controls.Add(_posCantos);
+        _posCantos.Mudou += v =>
+        {
+            if (_carregandoPosicao || !_painelPosicao.Visible) return;
+            var fotos = FotosSelecionadas();
+            if (fotos.Count == 0 || fotos.All(f => Math.Abs(f.Arredondar - v) < 0.001)) return;
+            foreach (var f in fotos) f.Arredondar = v;
+            _preview.Invalidate();
+            _timerPosicao.Stop();
+            _timerPosicao.Start();
+        };
+        _posCantos.Concluiu += (_, _) => ConcluirEdicaoPosicao();
         _posOrganizar.Controls.Add(col);
         _posOrganizar.HorizontalScroll.Maximum = 0;
 
@@ -120,7 +135,7 @@ sealed partial class MainForm
         _posCamadasVazio = new Label { Text = "Nenhuma foto nesta folha.", Dock = DockStyle.Top, Height = 44, Tag = "secundario", TextAlign = ContentAlignment.MiddleLeft, Visible = false };
         var dicaCamadas = new Label
         {
-            Text = "A de cima fica por cima na folha. Arraste pela alça ⠿ para mudar a ordem.",
+            Text = "Todas as folhas. Em cada uma, a de cima fica por cima. Arraste para mudar a ordem.",
             Dock = DockStyle.Top, Height = 40, Tag = "secundario", Font = Tema.Fonte(8.5f), TextAlign = ContentAlignment.TopLeft,
         };
         _posCamadas.Controls.Add(_listaCamadas);
@@ -128,13 +143,27 @@ sealed partial class MainForm
         _posCamadas.Controls.Add(dicaCamadas);
         _posCamadas.Resize += (_, _) => _listaCamadas.Width = _posCamadas.ClientSize.Width;
         _listaCamadas.Clicou += ClicouNaCamada;
-        _listaCamadas.MenuPedido += (indice, ponto) =>
+        _listaCamadas.MenuPedido += (folha, indice, ponto) =>
         {
-            if (!_preview.Selecionadas.Contains(indice)) ClicouNaCamada(indice, false);
+            if (folha != FolhaAtivaValida || !_preview.Selecionadas.Contains(indice)) ClicouNaCamada(folha, indice, false);
             var sel = _preview.Selecionadas;
             if (sel.Count > 0) MostrarMenu(MontarMenuPeca(sel), _listaCamadas, ponto);
         };
-        _listaCamadas.Reordenou += (indice, posicao) => MoverCamadaPara(indice, posicao);
+        _listaCamadas.Reordenou += (folha, indice, posicao) =>
+        {
+            if (folha != FolhaAtivaValida) IrParaPagina(folha, rolar: true);
+            MoverCamadaPara(indice, posicao);
+        };
+        _listaCamadas.ClicouFolha += folha => IrParaPagina(folha, rolar: true);
+        _listaCamadas.Repor += ReporNaFolha;
+        _listaCamadas.MenuFora += (item, ponto) =>
+        {
+            var m = new MenuCanva();
+            m.Item("↩", $"Repor na folha {FolhaAtivaValida + 1}", () => ReporNaFolha(item));
+            m.Item("🗑", "Excluir de vez", () => { _foraDasFolhas.Remove(item); RegistrarEstado(); AtualizarPainelPosicao(); },
+                dica: "Ctrl+Z traz de volta");
+            MostrarMenu(m.Pronto(), _listaCamadas, ponto);
+        };
 
         painel.Controls.Add(_posOrganizar);
         painel.Controls.Add(_posCamadas);
@@ -144,7 +173,7 @@ sealed partial class MainForm
         _painelEsquerdo.Controls.Add(painel);
         _painelEsquerdo.Resize += (_, _) => { if (painel.Visible) painel.Bounds = _painelEsquerdo.ClientRectangle; };
 
-        foreach (var n in new[] { _posLargura, _posAltura, _posX, _posY, _posGiro, _posCantos })
+        foreach (var n in new[] { _posLargura, _posAltura, _posX, _posY, _posGiro })
         {
             n.ValueChanged += (_, _) => AplicarCampoPosicao(n, n.Value);
             // Vale a cada tecla, sem esperar o Enter (como a medida na lista).
@@ -248,7 +277,7 @@ sealed partial class MainForm
             }
             bool redondo = _presetEfetivo?.Formato == Formato.Circulo;
             _posCantos.Enabled = caixa != null && !redondo;
-            if (FotosSelecionadas() is [var primeira, ..]) Mostrar(_posCantos, primeira.Arredondar * 100);
+            if (FotosSelecionadas() is [var primeira, ..]) _posCantos.Valor = primeira.Arredondar;
             if (caixa is { } c)
             {
                 Mostrar(_posX, Medidas.MmParaCm(c.X));
@@ -268,25 +297,50 @@ sealed partial class MainForm
 
     private void AtualizarCamadas()
     {
-        var linhas = new List<ListaCamadas.Linha>();
-        if (_paginas.Count > 0)
+        if (_listaCamadas.Arrastando) return;
+        // Todas as folhas, cada uma com as peças da frente para o fundo.
+        var folhas = new List<ListaCamadas.Folha>();
+        for (int p = 0; p < _paginas.Count; p++)
         {
-            int p = FolhaAtivaValida;
             var pecas = _paginas[p];
             var celulas = CelulasDaPagina(p);
+            var linhas = new List<ListaCamadas.Linha>();
             for (int i = Math.Min(pecas.Count, celulas.Count) - 1; i >= 0; i--)
                 linhas.Add(new(i, pecas[i], $"{Medidas.FormatarCm(celulas[i].Largura)} × {Medidas.FormatarCm(celulas[i].Altura)} cm",
                     pecas[i].GrupoNaFolha != 0));
+            folhas.Add(new(p, linhas));
         }
+        var fora = _foraDasFolhas.Select(f => new ListaCamadas.Fora(f,
+            f.Fixa ? $"{Medidas.FormatarCm(f.MolduraFixa.Largura)} × {Medidas.FormatarCm(f.MolduraFixa.Altura)} cm" : "fora da folha")).ToList();
         _listaCamadas.Width = _posCamadas.ClientSize.Width;
-        _listaCamadas.Definir(linhas, _preview.Selecionadas);
-        _posCamadasVazio.Visible = linhas.Count == 0;
+        int ativa = _paginas.Count > 0 ? FolhaAtivaValida : -1;
+        _listaCamadas.Definir(folhas, ativa, _preview.Selecionadas, fora);
+        _posCamadasVazio.Visible = folhas.Count == 0 && fora.Count == 0;
+        // A peça selecionada (ou o título da folha ativa) fica à vista.
+        var sel = _preview.Selecionadas;
+        var alvo = sel.Count > 0 ? _listaCamadas.RetanguloDa(ativa, sel[0]) : null;
+        if (alvo is { } r && _ultimaCamadaVista != (ativa, sel[0]))
+        {
+            _ultimaCamadaVista = (ativa, sel[0]);
+            _posCamadas.ScrollControlIntoView(_listaCamadas);
+            int topo = -_posCamadas.AutoScrollPosition.Y, alt = _posCamadas.ClientSize.Height;
+            int y = r.Y + _listaCamadas.Top + topo;
+            if (y < topo || y + r.Height > topo + alt)
+                _posCamadas.AutoScrollPosition = new Point(0, Math.Max(0, y - alt / 3));
+        }
     }
 
+    private (int, int) _ultimaCamadaVista = (-1, -1);
+
     /// <summary>Clique numa linha das camadas: seleciona a peça na folha (Ctrl/Shift soma ou tira).</summary>
-    private void ClicouNaCamada(int indice, bool somar)
+    private void ClicouNaCamada(int folha, int indice, bool somar)
     {
         if (!_swEditar.Checked) _swEditar.Checked = true;
+        if (folha != FolhaAtivaValida)
+        {
+            IrParaPagina(folha, rolar: true);
+            somar = false;
+        }
         var sel = _preview.Selecionadas.ToHashSet();
         var grupo = _preview.ComGrupo(indice).ToList();
         if (!somar) sel = [.. grupo];
@@ -326,14 +380,6 @@ sealed partial class MainForm
             if (Math.Abs(x - c.X) < 0.01 && Math.Abs(y - c.Y) < 0.01) return;
             _preview.PosicionarSelecao(x, y);
         }
-        else if (n == _posCantos)
-        {
-            var fotos = FotosSelecionadas();
-            double v = Math.Clamp((double)valor / 100, 0, 1);
-            if (fotos.Count == 0 || fotos.All(f => Math.Abs(f.Arredondar - v) < 0.001)) return;
-            foreach (var f in fotos) f.Arredondar = v;
-            _preview.Invalidate();
-        }
         else if (n == _posGiro)
         {
             if (_preview.PecaSozinha is not { } p || Math.Abs((double)valor - p.Giro) < 0.05) return;
@@ -354,5 +400,81 @@ sealed partial class MainForm
         if (!_timerPosicao.Enabled) return;
         _timerPosicao.Stop();
         _preview.ConcluirEdicao();
+    }
+
+    // ---------------- Fora da folha (arrastou para fora, como no Canva) ----------------
+
+    /// <summary>
+    /// Peças arrastadas inteiras para fora do papel: saem da folha (não são impressas) e ficam apagadas no painel
+    /// Camadas, em "Fora das folhas", para poder repor. Guardam o lugar de antes do arraste. Um passo do Ctrl+Z.
+    /// </summary>
+    private void TirarDaFolha(IReadOnlyList<(int Indice, Retangulo Moldura, double Giro)> pecas)
+    {
+        if (_modoPoster || pecas.Count == 0) return;
+        if (!PodeMexerEntreFolhas(avisar: false))
+        {
+            // Com multiplicador ou frente e verso não dá para tirar só uma peça: ela fica onde foi solta.
+            AoConcluirEdicao();
+            return;
+        }
+        _preview.CancelarRecorte();
+        int p = FolhaAtivaValida;
+        _historicoSuspenso++;
+        int tiradas = 0;
+        try
+        {
+            var mapa = FixarTodasAsFolhas();
+            foreach (var (i, moldura, giro) in pecas)
+            {
+                if (!mapa.TryGetValue((p, i), out var item)) continue;
+                item.FolhaFixa = p;
+                item.MolduraFixa = moldura;
+                item.GiroFixo = giro;
+                item.Grupo = 0;
+                _itens.Remove(item);
+                if (!_foraDasFolhas.Contains(item)) _foraDasFolhas.Add(item);
+                tiradas++;
+            }
+            if (!_itens.Any(i => i.Fixa && i.FolhaFixa == p)) _folhasEmBranco.Add(p);
+        }
+        finally { _historicoSuspenso--; }
+        _preview.LimparSelecao();
+        RecriarLinhas();
+        Recalcular();
+        if (tiradas > 0)
+            MostrarAvisoTelaCheia((tiradas == 1 ? "Foto tirada da folha" : $"{tiradas} fotos tiradas da folha")
+                + "  ·  ficam em Posição e camadas para repor (Ctrl+Z desfaz)", 3500);
+    }
+
+    /// <summary>Volta para a folha ativa uma foto que estava fora (no lugar de antes, por cima das outras).</summary>
+    private void ReporNaFolha(ItemImagem item)
+    {
+        if (!_foraDasFolhas.Contains(item) || _modoPoster || !PodeMexerEntreFolhas(avisar: true)) return;
+        _preview.CancelarRecorte();
+        int p = _paginas.Count > 0 ? FolhaAtivaValida : 0;
+        _historicoSuspenso++;
+        try
+        {
+            FixarTodasAsFolhas();
+            _foraDasFolhas.Remove(item);
+            item.FolhaFixa = p;
+            item.Copias = 1;
+            // Se o lugar guardado não cai no papel (o papel mudou), vai para o meio da área útil.
+            var papel = new Retangulo(0, 0, _layout.Papel.LarguraMm, _layout.Papel.AlturaMm);
+            var caixa = EdicaoPagina.EnvolventeGirado(item.MolduraFixa, item.GiroFixo);
+            if (item.MolduraFixa.Largura <= 0 || !EdicaoPagina.Sobrepoe(caixa, papel))
+            {
+                var area = _layout.AreaUtil;
+                var m = item.MolduraFixa.Largura > 0 ? item.MolduraFixa : new Retangulo(0, 0, Math.Min(100, area.Largura), Math.Min(100, area.Altura));
+                item.MolduraFixa = m with { X = area.X + (area.Largura - m.Largura) / 2, Y = area.Y + (area.Altura - m.Altura) / 2 };
+            }
+            _itens.Add(item); // a última da lista fica por cima
+            _folhasEmBranco.Remove(p);
+        }
+        finally { _historicoSuspenso--; }
+        RecriarLinhas();
+        Recalcular();
+        SelecionarItensNaFolha([item]);
+        AtualizarPainelPosicao();
     }
 }

@@ -103,17 +103,13 @@ sealed partial class MainForm
         if (esticadas || _preview.PermitirEsticar)
             m.Item("⤢", "Esticar (deformar)", () => { if (!esticadas) EsticarPecas(indices); }, marcado: esticadas, em: quadro,
                 dica: "Puxe as alças dos lados (ou Shift + canto) para esticar à vontade.");
-        // Cantos arredondados, como no Canva (até ficar totalmente redondo).
+        // Cantos arredondados, como no Canva: um deslizador com o valor (até ficar totalmente redondo).
         if (_presetEfetivo?.Formato != Formato.Circulo)
         {
-            var cantos = m.Sub("▢", "Arredondar os cantos");
-            double atual = alvo.Count > 0 ? alvo[0].Item.Arredondar : 0;
-            bool iguais = alvo.All(a => Math.Abs(a.Item.Arredondar - atual) < 0.001);
-            foreach (var (texto, valor) in new[] { ("Retos", 0.0), ("Pouco", 0.1), ("Médio", 0.25), ("Bastante", 0.5), ("Totalmente redondo", 1.0) })
-                m.Item(null, texto, () => ArredondarFotos(alvo.Select(a => a.Item), valor),
-                    marcado: iguais && Math.Abs(atual - valor) < 0.001, em: cantos);
-            m.Linha(cantos);
-            m.Item("📐", "Escolher a medida…", () => AbrirPainelPosicao(), em: cantos, dica: "No painel Posição, de 0 a 100%");
+            var fotos = alvo.Select(a => a.Item).ToList();
+            double atual = fotos.Count > 0 ? fotos[0].Arredondar : 0;
+            m.Item("▢", "Arredondar os cantos…", () => MostrarPopupCantos(fotos), atual > 0 ? $"{atual * 100:0}" : null,
+                dica: "Deslizador de 0 (retos) a 100 (totalmente redondo)");
         }
         m.Linha();
 
@@ -131,6 +127,47 @@ sealed partial class MainForm
             if (enviar.DropDownItems.Count == 0) m.Menu.Items.Remove(enviar);
         }
         return m.Pronto();
+    }
+
+    /// <summary>
+    /// "Arredondamento dos cantos", como no Canva: janelinha com o deslizador e o valor, ao lado do mouse. Muda ao vivo;
+    /// ao fechar, vira um passo do Ctrl+Z.
+    /// </summary>
+    private void MostrarPopupCantos(IReadOnlyList<ItemImagem> fotos)
+    {
+        if (fotos.Count == 0) return;
+        var painel = new Panel { Size = new Size(Tema.E(330), Tema.E(92)), Padding = new Padding(Tema.E(16), Tema.E(12), Tema.E(14), Tema.E(10)), Tag = "superficie" };
+        var controle = new ControleCantos { Dock = DockStyle.Fill };
+        painel.Controls.Add(controle);
+        var antes = fotos.Select(f => f.Arredondar).ToList();
+        controle.Valor = fotos[0].Arredondar;
+        var host = new ToolStripControlHost(painel) { AutoSize = false, Size = painel.Size, Margin = Padding.Empty, Padding = Padding.Empty };
+        var popup = new ToolStripDropDown { Padding = new Padding(1), Renderer = new RenderizadorMenu(), BackColor = Tema.Atual.Superficie };
+        popup.Items.Add(host);
+        Tema.Aplicar(painel);
+        painel.BackColor = Tema.Atual.Superficie;
+        var sel = _preview.Selecionadas;
+        controle.Mudou += v =>
+        {
+            foreach (var f in fotos) f.Arredondar = v;
+            _preview.Invalidate();
+        };
+        controle.CampoNumero.KeyDown += (_, e) => { if (e.KeyCode is Keys.Enter or Keys.Escape) popup.Close(); };
+        popup.Closed += (_, _) =>
+        {
+            if (fotos.Select(f => f.Arredondar).SequenceEqual(antes)) { BeginInvoke(popup.Dispose); return; }
+            BeginInvoke(() =>
+            {
+                popup.Dispose();
+                Recalcular();
+                _preview.Selecionar(sel);
+                AtualizarPainelPosicao();
+            });
+        };
+        FecharMenuAberto();
+        var onde = Cursor.Position;
+        popup.Show(new Point(onde.X + Tema.E(8), onde.Y + Tema.E(8)));
+        controle.CampoDeslizador.Focus();
     }
 
     /// <summary>Cores do tema no menu e descarte ao fechar.</summary>

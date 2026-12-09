@@ -965,13 +965,29 @@ sealed class LinhaImagem : UserControl
             c.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) _inicioArraste = c.PointToScreen(e.Location); };
             c.MouseUp += (_, e) =>
             {
+                if (_arrastando)
+                {
+                    _arrastando = false;
+                    _inicioArraste = null;
+                    ArrasteTerminou?.Invoke(this);
+                    return;
+                }
                 // Clique sem arrastar: seleciona as peças desta foto na folha (como clicar numa camada no Canva).
                 if (_inicioArraste != null && e.Button == MouseButtons.Left) Clicada?.Invoke(this, EventArgs.Empty);
                 // Botão direito: o mesmo menu da peça na folha (como no painel de camadas do Canva).
                 if (e.Button == MouseButtons.Right) MenuPedido?.Invoke(this, PointToClient(c.PointToScreen(e.Location)));
                 _inicioArraste = null;
             };
-            c.MouseMove += (_, e) => IniciarArrasteSePreciso(c, e);
+            c.MouseMove += (_, e) =>
+            {
+                if (_arrastando) ArrasteMoveu?.Invoke(c.PointToScreen(e.Location));
+                else IniciarArrasteSePreciso(c, e);
+            };
+            // Perdeu o mouse no meio do arraste (outra janela por cima): termina onde está.
+            c.MouseCaptureChanged += (_, _) =>
+            {
+                if (_arrastando && !c.Capture) { _arrastando = false; ArrasteTerminou?.Invoke(this); }
+            };
             if (c == this)
                 MouseMove += (_, e) => { if (_inicioArraste == null) Cursor = NaAlca(e.Location) ? Cursors.SizeAll : Cursors.Default; };
             if (c != this) { c.Cursor = Cursors.Hand; dica.SetToolTip(c, "Clique para selecionar na folha · arraste (ou pela alça ⠿) para mudar a ordem; a de baixo na lista fica por cima na folha"); }
@@ -979,7 +995,15 @@ sealed class LinhaImagem : UserControl
     }
 
     private Point? _inicioArraste;
+    private bool _arrastando;
     private readonly Botao _cortar;
+
+    /// <summary>Começou a arrastar a linha (ponto na tela): a janela mostra o arraste animado.</summary>
+    public event Action<LinhaImagem, Point>? ArrasteComecou;
+    /// <summary>O mouse andou durante o arraste (ponto na tela).</summary>
+    public event Action<Point>? ArrasteMoveu;
+    /// <summary>Soltou (ou perdeu o mouse).</summary>
+    public event Action<LinhaImagem>? ArrasteTerminou;
 
     /// <summary>Clicou na linha (sem arrastar).</summary>
     public event EventHandler? Clicada;
@@ -1071,7 +1095,9 @@ sealed class LinhaImagem : UserControl
         var limite = SystemInformation.DragSize;
         if (Math.Abs(agora.X - inicio.X) < limite.Width && Math.Abs(agora.Y - inicio.Y) < limite.Height) return;
         _inicioArraste = null;
-        DoDragDrop(new DataObject(typeof(LinhaImagem).FullName!, this), DragDropEffects.Move);
+        _arrastando = true;
+        ArrasteComecou?.Invoke(this, inicio);
+        ArrasteMoveu?.Invoke(agora);
     }
 }
 

@@ -198,8 +198,8 @@ sealed partial class MainForm
         var ordem = mapa.Where(kv => kv.Key.Pagina == p).OrderBy(kv => kv.Key.Indice).Select(kv => kv.Value).ToList();
         if (!mapa.TryGetValue((p, indice), out var alvo)) return;
         var sel = alvo.Grupo != 0 ? ordem.Where(i => i.Grupo == alvo.Grupo).ToHashSet() : new HashSet<ItemImagem> { alvo };
-        // A posição conta na ordem SEM as peças levadas (o lugar onde a barra azul aparecia).
-        int antes = ordem.Take(Math.Clamp(posicao, 0, ordem.Count)).Count(i => !sel.Contains(i));
+        // A posição é o lugar final da peça na ordem de desenho (0 = fundo); as outras andam para abrir espaço.
+        int antes = Math.Clamp(posicao, 0, ordem.Count - sel.Count);
         var resto = ordem.Where(i => !sel.Contains(i)).ToList();
         resto.InsertRange(antes, ordem.Where(sel.Contains));
         if (resto.SequenceEqual(ordem)) { RecriarLinhas(); Recalcular(); return; }
@@ -210,6 +210,8 @@ sealed partial class MainForm
     {
         // Na lista, as peças desta folha ocupam os mesmos lugares, na ordem nova (a de baixo da lista fica por cima).
         var lugares = ordem.Select(i => _itens.IndexOf(i)).Where(i => i >= 0).Order().ToList();
+        // Segurança: só troca se todas as peças estão na lista (senão alguma sumiria).
+        if (lugares.Count != nova.Count || nova.Distinct().Count() != nova.Count) { RecriarLinhas(); Recalcular(); return; }
         for (int k = 0; k < lugares.Count && k < nova.Count; k++) _itens[lugares[k]] = nova[k];
         RecriarLinhas();
         Recalcular();
@@ -279,14 +281,14 @@ sealed partial class MainForm
         if (livre) (item.LarguraMm, item.AlturaMm) = (naFolha.Largura, naFolha.Altura);
         if (livre && item.Fixa)
         {
-            item.MolduraFixa = giro == 0 ? naFolha : EdicaoPagina.CaberGirado(naFolha, giro, _layout.AreaUtil);
+            item.MolduraFixa = giro == 0 ? naFolha : EdicaoPagina.CaberGirado(naFolha, giro, EdicaoPagina.SemLimite);
             item.GiroFixo = giro;
         }
         else if (!livre && Math.Abs(giro - giroAntes) > 0.01)
         {
             // Tamanho pronto: a casa não muda de tamanho com o recorte; só o giro feito na alça ↻ do recorte.
             var celulas = CelulasDaPagina(pagina);
-            if (indice < celulas.Count) DefinirGiro(pagina, indice, giro, EdicaoPagina.CaberGirado(celulas[indice], giro, _layout.AreaUtil));
+            if (indice < celulas.Count) DefinirGiro(pagina, indice, giro, EdicaoPagina.CaberGirado(celulas[indice], giro, EdicaoPagina.SemLimite));
         }
         RecriarLinhas();
         Recalcular();

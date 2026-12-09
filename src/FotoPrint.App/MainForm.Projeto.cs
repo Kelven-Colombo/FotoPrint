@@ -66,7 +66,7 @@ sealed partial class MainForm
     private void NovoProjeto()
     {
         if (!ConfirmarDescartarProjeto() || _estadoInicial == null) return;
-        Restaurar(_estadoInicial with { Itens = [] });
+        Restaurar(_estadoInicial with { Itens = [], Fora = null });
         _arquivoProjeto = null;
         _estadoSalvo = null;
         ZerarHistorico();
@@ -227,6 +227,7 @@ sealed partial class MainForm
     private void AplicarProjeto(string arquivo, ProjetoDados dados,
         List<FotoNaLista> itens)
     {
+        _foraDasFolhas.Clear();
         {
             // Tamanho: o de fábrica pelo nome; um personalizado igual, se existir aqui; senão o que veio no projeto.
             var salvo = dados.Preset ?? _presetAtual;

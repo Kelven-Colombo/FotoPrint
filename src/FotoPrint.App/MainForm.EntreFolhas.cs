@@ -501,6 +501,9 @@ sealed partial class MainForm
         linha.CopiasAlteradas += (_, _) => Recalcular();
         linha.CorteAlterado += (_, _) => Recalcular();
         linha.Clicada += (_, _) => SelecionarFotoNaFolha(item);
+        linha.ArrasteComecou += ComecarArrasteLinha;
+        linha.ArrasteMoveu += tela => _arrasteLista?.Mover(tela);
+        linha.ArrasteTerminou += _ => _arrasteLista?.Soltar();
         linha.MenuPedido += (l, ponto) =>
         {
             // Seleciona as peças desta foto na folha e abre o mesmo menu da peça ali na linha.

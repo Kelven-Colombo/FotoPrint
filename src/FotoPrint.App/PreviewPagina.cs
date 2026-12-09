@@ -231,6 +231,22 @@ sealed class PreviewPagina : Control
     /// </summary>
     public bool PermitirSobrepor { get; set; } = true;
 
+    /// <summary>Sem limite para mexer: as peças podem passar da margem e até sair do papel (como no Canva).</summary>
+    private static Retangulo Livre => EdicaoPagina.SemLimite;
+
+    /// <summary>
+    /// Peças arrastadas INTEIRAS para fora do papel (índice, moldura e giro de antes do arraste): a janela tira da
+    /// folha. As que ficaram só um pouco para fora continuam (o que passa do papel não sai na impressão).
+    /// </summary>
+    public event Action<IReadOnlyList<(int Indice, Retangulo Moldura, double Giro)>>? SairamDaFolha;
+
+    /// <summary>Retângulo do papel (mm).</summary>
+    private Retangulo PapelMm => new(0, 0, LayoutFolha!.Papel.LarguraMm, LayoutFolha.Papel.AlturaMm);
+
+    /// <summary>Peças do grupo que está sendo levado e já estão inteiras fora do papel.</summary>
+    private List<int> ForaDoPapel() =>
+        LayoutFolha == null ? [] : _grupo.Where(i => i < Ocupadas && !EdicaoPagina.Sobrepoe(Caixa(i), PapelMm)).ToList();
+
     /// <param name="entreSi">Alinhar as peças umas com as outras (várias selecionadas) em vez de em relação à folha.</param>
     public bool AlinharSelecao(Alinhamento modo, bool entreSi = false)
     {
@@ -264,8 +280,8 @@ sealed class PreviewPagina : Control
         if (_modo != ModoEdicao.Layout || LayoutFolha == null || CaixaDaSelecao is not { } caixa) return;
         IniciarGrupo(Acao.Nenhuma);
         double dx = x - caixa.X, dy = y - caixa.Y;
-        AplicarGrupo(PermitirSobrepor ? EdicaoPagina.MoverGrupo(_grupoInicial, dx, dy, LayoutFolha.AreaUtil)
-            : EdicaoPagina.MoverGrupoSemSobrepor(_grupoInicial, _grupoInicial, dx, dy, LayoutFolha.AreaUtil, _fixos));
+        AplicarGrupo(PermitirSobrepor ? EdicaoPagina.MoverGrupo(_grupoInicial, dx, dy, Livre)
+            : EdicaoPagina.MoverGrupoSemSobrepor(_grupoInicial, _grupoInicial, dx, dy, Livre, _fixos));
         _acao = Acao.Nenhuma;
         Invalidate();
     }
@@ -277,7 +293,7 @@ sealed class PreviewPagina : Control
         largura = Math.Max(5, largura);
         altura = Math.Max(5, altura);
         double cx = p.Moldura.X + p.Moldura.Largura / 2, cy = p.Moldura.Y + p.Moldura.Altura / 2;
-        var nova = EdicaoPagina.CaberGirado(new Retangulo(cx - largura / 2, cy - altura / 2, largura, altura), p.Giro, LayoutFolha.AreaUtil);
+        var nova = EdicaoPagina.CaberGirado(new Retangulo(cx - largura / 2, cy - altura / 2, largura, altura), p.Giro, Livre);
         EdicaoIniciada?.Invoke();
         CelulasAlteradas?.Invoke(new Dictionary<int, Retangulo> { [p.Indice] = nova });
         Invalidate();
@@ -289,7 +305,7 @@ sealed class PreviewPagina : Control
         if (_modo != ModoEdicao.Layout || LayoutFolha == null || PecaSozinha is not { } p) return;
         giro = ((giro % 360) + 360) % 360;
         EdicaoIniciada?.Invoke();
-        GiroAlterado?.Invoke(p.Indice, giro, EdicaoPagina.CaberGirado(p.Moldura, giro, LayoutFolha.AreaUtil));
+        GiroAlterado?.Invoke(p.Indice, giro, EdicaoPagina.CaberGirado(p.Moldura, giro, Livre));
         Invalidate();
     }
 
@@ -684,7 +700,7 @@ sealed class PreviewPagina : Control
                 _destinoFolha = outra;
                 _guias = [];
                 double dx = mm.X - _inicioMm.X, dy = mm.Y - _inicioMm.Y - (outra - PaginaAtiva) * PassoFolhaMm;
-                var caixas = EdicaoPagina.MoverGrupo(_grupoInicial, dx, dy, LayoutFolha.AreaUtil);
+                var caixas = EdicaoPagina.MoverGrupo(_grupoInicial, dx, dy, Livre);
                 _fantasmas = caixas;
                 Invalidate();
                 break;
@@ -699,13 +715,14 @@ sealed class PreviewPagina : Control
                 if (!ModifierKeys.HasFlag(Keys.Alt))
                 {
                     var (escala, _, _) = Transformacao();
-                    var envolvente = EdicaoPagina.Mover(EdicaoPagina.Envolvente(_grupoInicial), dx, dy, area);
+                    var envolvente = EdicaoPagina.Mover(EdicaoPagina.Envolvente(_grupoInicial), dx, dy, Livre);
                     var (gx, gy, _) = Guias.Alinhar(envolvente, _fixos, area, LayoutFolha.Papel, LimiarGuiaPx / escala);
                     dx = envolvente.X + gx - EdicaoPagina.Envolvente(_grupoInicial).X;
                     dy = envolvente.Y + gy - EdicaoPagina.Envolvente(_grupoInicial).Y;
                 }
-                var novos = PermitirSobrepor ? EdicaoPagina.MoverGrupo(_grupoInicial, dx, dy, area)
-                    : EdicaoPagina.MoverGrupoSemSobrepor(_grupoInicial, _grupoUltimo, dx, dy, area, _fixos);
+                // Como no Canva, a peça vai para onde o mouse levar, até para fora do papel (a margem só "puxa" pelo imã).
+                var novos = PermitirSobrepor ? EdicaoPagina.MoverGrupo(_grupoInicial, dx, dy, Livre)
+                    : EdicaoPagina.MoverGrupoSemSobrepor(_grupoInicial, _grupoUltimo, dx, dy, Livre, _fixos);
                 // Guias que valem na posição final (depois de encostar em outra peça, pode ter mudado).
                 _guias = ModifierKeys.HasFlag(Keys.Alt) ? []
                     : Guias.Alinhar(EdicaoPagina.Envolvente(novos), _fixos, area, LayoutFolha.Papel, 0.02).Linhas;
@@ -714,13 +731,13 @@ sealed class PreviewPagina : Control
             }
 
             case Acao.Redimensionar:
-                var desejado = EdicaoPagina.RedimensionarGrupo(_grupoInicial, _canto, mm.X, mm.Y, LayoutFolha.AreaUtil);
+                var desejado = EdicaoPagina.RedimensionarGrupo(_grupoInicial, _canto, mm.X, mm.Y, Livre);
                 AplicarGrupo(PermitirSobrepor ? desejado.ToList() : EdicaoPagina.SemSobrepor(_grupoUltimo, desejado, _fixos));
                 break;
 
             case Acao.Esticar:
             {
-                var esticado = EdicaoPagina.EsticarGrupo(_grupoInicial, _bordas, mm.X, mm.Y, LayoutFolha.AreaUtil);
+                var esticado = EdicaoPagina.EsticarGrupo(_grupoInicial, _bordas, mm.X, mm.Y, Livre);
                 var novos = PermitirSobrepor ? esticado : EdicaoPagina.SemSobrepor(_grupoUltimo, esticado, _fixos);
                 _grupoUltimo = novos;
                 var mudancas = new Dictionary<int, Retangulo>();
@@ -762,8 +779,8 @@ sealed class PreviewPagina : Control
             {
                 double giro = AjustarGiro(_giroInicial + AnguloAte(_molduraGiro, mm) - _anguloInicial);
                 _giroAtual = giro;
-                // Nunca recusa: se girada não couber, diminui só o necessário e fica dentro da margem.
-                var moldura = EdicaoPagina.CaberGirado(_molduraGiro, giro, LayoutFolha.AreaUtil);
+                // Gira no lugar (pode passar da margem, como no Canva).
+                var moldura = EdicaoPagina.CaberGirado(_molduraGiro, giro, Livre);
                 GiroAlterado?.Invoke(_indiceGiro, giro, moldura);
                 break;
             }
@@ -855,6 +872,16 @@ sealed class PreviewPagina : Control
                 Esticou?.Invoke(esticadas);
                 EdicaoConcluida?.Invoke();
                 break;
+            case Acao.Mover when ForaDoPapel() is { Count: > 0 } fora:
+            {
+                // Soltou fora do papel: essas saem da folha (as outras do grupo ficam onde foram soltas).
+                var saem = fora.Select(i => (i, _moldurasIniciais[_grupo.IndexOf(i)], Giro(i))).ToList();
+                _acao = Acao.Nenhuma;
+                _selecao.ExceptWith(fora);
+                Invalidate();
+                SairamDaFolha?.Invoke(saem);
+                break;
+            }
             case Acao.Foto:
             case Acao.Mover:
             case Acao.Redimensionar:
@@ -918,8 +945,8 @@ sealed class PreviewPagina : Control
         };
         if ((dx == 0 && dy == 0) || _selecao.Count == 0) return false;
         IniciarGrupo(Acao.Nenhuma);
-        AplicarGrupo(PermitirSobrepor ? EdicaoPagina.MoverGrupo(_grupoInicial, dx, dy, LayoutFolha.AreaUtil)
-            : EdicaoPagina.MoverGrupoSemSobrepor(_grupoInicial, _grupoInicial, dx, dy, LayoutFolha.AreaUtil, _fixos));
+        AplicarGrupo(PermitirSobrepor ? EdicaoPagina.MoverGrupo(_grupoInicial, dx, dy, Livre)
+            : EdicaoPagina.MoverGrupoSemSobrepor(_grupoInicial, _grupoInicial, dx, dy, Livre, _fixos));
         _acao = Acao.Nenhuma;
         EdicaoConcluida?.Invoke();
         return true;
@@ -1249,7 +1276,7 @@ sealed class PreviewPagina : Control
         string angulo = _recAngulo > 0.05 && _recAngulo < 359.95 ? $"  ·  {_recAngulo:0.#}°" : "";
         string texto = $"{Medidas.FormatarTamanhoCm(_recSel.Largura, _recSel.Altura)}{angulo}  ·  Enter aplica, Esc cancela";
         var tam = TextRenderer.MeasureText(texto, Font);
-        var etiqueta = new Rectangle((int)(meioX - tam.Width / 2 - 6), (int)topo - tam.Height - 14, tam.Width + 12, tam.Height + 6);
+        var etiqueta = NaTela(new Rectangle((int)(meioX - tam.Width / 2 - 6), (int)topo - tam.Height - 14, tam.Width + 12, tam.Height + 6));
         if (etiqueta.Top < 4) etiqueta.Y = (int)baixo + 10;
         etiqueta.X = Math.Clamp(etiqueta.X, 4, Math.Max(4, Width - etiqueta.Width - 4));
         using (var fundo = new SolidBrush(tema.Destaque))
@@ -1330,6 +1357,7 @@ sealed class PreviewPagina : Control
         float lp = (float)(papel.LarguraMm * escala), ap = (float)(papel.AlturaMm * escala);
 
         if (Recortando && _recIndice >= Ocupadas) CancelarRecorte();
+        if (!Recortando && _modo == ModoEdicao.Layout && _destinoFolha < 0) DesenharForaDoPapel(g, tema, papel);
         if (Recortando) DesenharRecorte(g, tema);
         else DesenharEdicao(g, tema);
 
@@ -1343,19 +1371,26 @@ sealed class PreviewPagina : Control
 
     private void DesenharFolha(Graphics g, Paleta tema, Papel papel, float escala, float ox, float oy,
         IReadOnlyList<ItemImagem> pecas, IReadOnlyList<Retangulo> celulas, IReadOnlyList<double>? giros,
-        IReadOnlyDictionary<int, int>? esticando = null)
+        IReadOnlyDictionary<int, int>? esticando = null, bool soPecas = false)
     {
         float lp = (float)(papel.LarguraMm * escala), ap = (float)(papel.AlturaMm * escala);
-        using (var sombra = new SolidBrush(Color.FromArgb(tema.Escuro ? 120 : 45, 0, 0, 0)))
-            g.FillRectangle(sombra, ox + 3, oy + 4, lp, ap);
-        g.FillRectangle(Brushes.White, ox, oy, lp, ap); // o papel é branco nos dois temas
+        if (!soPecas)
+        {
+            using (var sombra = new SolidBrush(Color.FromArgb(tema.Escuro ? 120 : 45, 0, 0, 0)))
+                g.FillRectangle(sombra, ox + 3, oy + 4, lp, ap);
+            g.FillRectangle(Brushes.White, ox, oy, lp, ap); // o papel é branco nos dois temas
+        }
 
         var estado = g.Save();
         g.TranslateTransform(ox, oy);
         g.ScaleTransform(escala, escala);
+        // O que passa do papel não aparece (nem sai na impressão); a parte de fora da peça selecionada é
+        // desenhada apagada depois (DesenharForaDoPapel).
+        if (!soPecas) g.IntersectClip(new RectangleF(0, 0, (float)papel.LarguraMm, (float)papel.AlturaMm));
 
         // Faixa da borda onde nada é impresso (margem da impressora / margem de segurança).
         var area = LayoutFolha!.AreaUtil;
+        if (!soPecas)
         using (var faixa = new Region(new RectangleF(0, 0, (float)papel.LarguraMm, (float)papel.AlturaMm)))
         using (var hachura = new HatchBrush(HatchStyle.BackwardDiagonal, Color.FromArgb(90, 150, 150, 160), Color.FromArgb(18, 150, 150, 160)))
         {
@@ -1374,6 +1409,44 @@ sealed class PreviewPagina : Control
             },
             larguraLinhaCorteMm: 1f / escala, linhasAteBorda: LinhasAteBorda, mostrarCelulasVazias: true,
             giros: giros, esticando: esticando);
+        g.Restore(estado);
+    }
+
+    /// <summary>Etiqueta sempre inteira dentro da prévia (a peça pode estar saindo pela beirada).</summary>
+    private Rectangle NaTela(Rectangle r)
+    {
+        int x = Math.Clamp(r.X, 6, Math.Max(6, Width - r.Width - 6));
+        int y = Math.Clamp(r.Y, 6, Math.Max(6, Height - r.Height - 6));
+        return r with { X = x, Y = y };
+    }
+
+    /// <summary>
+    /// Como no Canva: a parte da peça selecionada (ou sendo levada) que passa do papel aparece apagada por cima do
+    /// fundo, para a pessoa ver onde a peça está; o resto do que passa do papel não aparece.
+    /// </summary>
+    private void DesenharForaDoPapel(Graphics g, Paleta tema, Papel papel)
+    {
+        var indices = (_acao is Acao.Mover or Acao.Redimensionar or Acao.Girar or Acao.Esticar ? _grupo : [.. _selecao])
+            .Where(i => i < Ocupadas).ToList();
+        if (indices.Count == 0) return;
+        var (e, ox, oy) = Transformacao();
+        var folhaTela = new RectangleF(ox, oy, (float)(papel.LarguraMm * e), (float)(papel.AlturaMm * e));
+        using var regiao = new Region();
+        regiao.MakeEmpty();
+        foreach (int i in indices)
+        {
+            using var path = new GraphicsPath();
+            path.AddPolygon(CantosNaTela(i));
+            regiao.Union(path);
+        }
+        regiao.Exclude(folhaTela);
+        if (regiao.IsEmpty(g)) return;
+        var estado = g.Save();
+        g.SetClip(regiao, CombineMode.Intersect);
+        DesenharFolha(g, tema, papel, e, ox, oy, Pecas, CelulasAtuais, GiroDasPecas,
+            _acao == Acao.Esticar ? _esticando : null, soPecas: true);
+        using (var veu = new SolidBrush(Color.FromArgb(tema.Escuro ? 150 : 140, tema.FundoPreview)))
+            g.FillRegion(veu, regiao);
         g.Restore(estado);
     }
 
@@ -1450,6 +1523,21 @@ sealed class PreviewPagina : Control
             for (int i = 0; i < Ocupadas; i++)
                 g.DrawPolygon(_selecao.Contains(i) ? selecionada : sobGrupo.Contains(i) ? sobMouse : contorno,
                     CantosNaTela(i)); // contorno girado junto
+        }
+
+        // Levando para fora do papel: avisa que, soltando ali, a foto sai da folha.
+        if (_acao == Acao.Mover && ForaDoPapel() is { Count: > 0 } fora)
+        {
+            var envFora = ParaTela(EdicaoPagina.Envolvente(fora.Select(Caixa).ToList()));
+            string textoFora = fora.Count == _grupo.Count(i => i < Ocupadas)
+                ? (fora.Count == 1 ? "Soltar aqui tira a foto da folha" : "Soltar aqui tira as fotos da folha")
+                : $"{fora.Count} vão sair da folha";
+            var tamFora = TextRenderer.MeasureText(textoFora, Font);
+            var etiquetaFora = NaTela(new Rectangle((int)(envFora.X + envFora.Width / 2 - tamFora.Width / 2f - 8), (int)envFora.Y - tamFora.Height - 14, tamFora.Width + 16, tamFora.Height + 8));
+            using (var fundo = new SolidBrush(tema.Perigo))
+            using (var path = Tema.Arredondado(etiquetaFora, 6))
+                g.FillPath(fundo, path);
+            TextRenderer.DrawText(g, textoFora, Font, etiquetaFora, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
 
         // Guias de alinhamento (só enquanto arrasta)
@@ -1538,7 +1626,7 @@ sealed class PreviewPagina : Control
         else texto = $"{_selecao.Count} peças  ·  {Medidas.FormatarTamanhoCm(env.Largura, env.Altura)}";
         var tam = TextRenderer.MeasureText(texto, Font);
         // Etiqueta em cima da peça (embaixo fica a alça ↻); se não couber em cima, vai para baixo da alça.
-        var etiqueta = new Rectangle((int)(sel.X + sel.Width / 2 - tam.Width / 2 - 6), (int)sel.Top - tam.Height - 14, tam.Width + 12, tam.Height + 6);
+        var etiqueta = NaTela(new Rectangle((int)(sel.X + sel.Width / 2 - tam.Width / 2 - 6), (int)sel.Top - tam.Height - 14, tam.Width + 12, tam.Height + 6));
         if (etiqueta.Top < 4) etiqueta.Y = (int)sel.Bottom + DistanciaAlcaGiro + 16;
         using (var fundo = new SolidBrush(tema.Destaque))
         using (var path = Tema.Arredondado(etiqueta, 6))

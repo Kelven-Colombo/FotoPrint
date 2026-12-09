@@ -244,6 +244,21 @@ sealed partial class MainForm
         if (folhasAjustadas > 0) avisos.Add($"{folhasAjustadas} folha(s) com peças movidas ou redimensionadas à mão.");
         int faltam = Fila.PecasFaltando(pecas, _layout.PorFolha);
         if (faltam > 0) avisos.Add($"A última folha não está cheia (cabem mais {faltam}).");
+        // Peças levadas além da margem (como no Canva, elas podem): a parte de fora sai cortada.
+        int passam = 0;
+        var area = _layout.AreaUtil;
+        for (int p = 0; p < _paginas.Count; p++)
+        {
+            var celulas = CelulasDaPagina(p);
+            var giros = GiroDasPecas(p);
+            for (int i = 0; i < celulas.Count && i < _paginas[p].Count; i++)
+            {
+                var c = EdicaoPagina.EnvolventeGirado(celulas[i], Renderizador.GiroDaPeca(giros, i));
+                if (c.X < area.X - 0.05 || c.Y < area.Y - 0.05 || c.Direita > area.Direita + 0.05 || c.Inferior > area.Inferior + 0.05) passam++;
+            }
+        }
+        if (passam > 0) avisos.Add($"{passam} foto(s) passam da margem: a parte de fora pode sair cortada.");
+        if (_foraDasFolhas.Count > 0) avisos.Add($"{_foraDasFolhas.Count} foto(s) fora das folhas (em Posição e camadas) não vão ser impressas.");
         return new ResumoImpressao(linhas, avisos);
     }
 }

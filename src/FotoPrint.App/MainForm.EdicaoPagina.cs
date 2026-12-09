@@ -165,7 +165,7 @@ sealed partial class MainForm
         {
             _girosPeca.TryGetValue((_paginaAtual, i), out var giro);
             giro += 90;
-            DefinirGiro(_paginaAtual, i, giro, EdicaoPagina.CaberGirado(celulas[i], giro, _layout.AreaUtil));
+            DefinirGiro(_paginaAtual, i, giro, EdicaoPagina.CaberGirado(celulas[i], giro, EdicaoPagina.SemLimite));
         }
         AtualizarCelulasPreview();
         _preview.Invalidate();

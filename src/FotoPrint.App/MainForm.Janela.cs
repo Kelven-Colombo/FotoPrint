@@ -152,8 +152,8 @@ sealed partial class MainForm
         else if (_avisoTelaCheia != null) _avisoTelaCheia.Visible = false;
     }
 
-    /// <summary>Avisinho "F11 ou Esc para sair" por alguns segundos no topo da folha.</summary>
-    private void MostrarAvisoTelaCheia()
+    /// <summary>Avisinho "F11 ou Esc para sair" (ou outro texto) por alguns segundos no topo da folha.</summary>
+    private void MostrarAvisoTelaCheia(string? texto = null, int ms = 2500)
     {
         if (_avisoTelaCheia == null)
         {
@@ -170,6 +170,8 @@ sealed partial class MainForm
             _timerAviso = new System.Windows.Forms.Timer { Interval = 2500 };
             _timerAviso.Tick += (_, _) => { _timerAviso.Stop(); _avisoTelaCheia.Visible = false; };
         }
+        _avisoTelaCheia.Text = texto ?? "Tela cheia  ·  F11 ou Esc para sair";
+        _timerAviso!.Interval = ms;
         _avisoTelaCheia.Location = new Point((_preview.Width - _avisoTelaCheia.PreferredSize.Width) / 2, 16);
         _avisoTelaCheia.Visible = true;
         _avisoTelaCheia.BringToFront();
@@ -203,7 +205,6 @@ sealed partial class MainForm
     private void AoArrastarPorCima(DragEventArgs e)
     {
         if (e.Data?.GetDataPresent(DataFormats.FileDrop) == true) e.Effect = DragDropEffects.Copy;
-        else if (e.Data?.GetData(typeof(LinhaImagem)) is LinhaImagem linha) { e.Effect = DragDropEffects.Move; ReordenarDurante(linha, e); }
         else e.Effect = DragDropEffects.None;
     }
 
@@ -222,27 +223,38 @@ sealed partial class MainForm
             }
             else await AdicionarArquivos(arquivos);
         }
-        else if (e.Data?.GetData(typeof(LinhaImagem)) is LinhaImagem)
+    }
+
+    private ArrasteLista? _arrasteLista;
+
+    /// <summary>
+    /// Começou a arrastar uma linha da lista: um controle por cima da lista mostra o arraste animado (a linha
+    /// levantada segue o mouse e as outras abrem espaço). Ao soltar, a ordem nova vale para a lista e para a folha.
+    /// </summary>
+    private void ComecarArrasteLinha(LinhaImagem linha, Point tela)
+    {
+        if (_arrasteLista != null) return;
+        var linhas = _listaImagens.Controls.OfType<LinhaImagem>().Where(l => l.Visible).ToList<Control>();
+        int k = linhas.IndexOf(linha);
+        if (k < 0 || linhas.Count < 2) return;
+        var arraste = _arrasteLista = new ArrasteLista(_listaImagens, linhas, k, tela) { Bounds = _rolagemLista.Bounds };
+        _rolagemLista.Parent!.Controls.Add(arraste);
+        arraste.BringToFront();
+        arraste.Terminou += (ordem, rolagem) =>
         {
-            SincronizarOrdem();
-        }
-    }
-
-    /// <summary>Enquanto arrasta uma linha da lista, move ela para a posição sob o mouse.</summary>
-    private void ReordenarDurante(LinhaImagem arrastada, DragEventArgs e)
-    {
-        var ponto = _listaImagens.PointToClient(new Point(e.X, e.Y));
-        if (_listaImagens.GetChildAtPoint(ponto) is LinhaImagem alvo && alvo != arrastada)
-            _listaImagens.Controls.SetChildIndex(arrastada, _listaImagens.Controls.GetChildIndex(alvo));
-    }
-
-    /// <summary>A ordem das imagens (e das peças na folha) segue a ordem da lista na tela.</summary>
-    private void SincronizarOrdem()
-    {
-        var ordem = _listaImagens.Controls.OfType<LinhaImagem>().Select(l => l.Item).ToList();
-        _itens.Clear();
-        _itens.AddRange(ordem);
-        Recalcular();
+            _arrasteLista = null;
+            if (ordem != null)
+            {
+                var itens = ordem.Select(j => ((LinhaImagem)linhas[j]).Item).ToList();
+                _itens.Clear();
+                _itens.AddRange(itens);
+                RecriarLinhas();
+                _listaImagens.AutoScrollPosition = new Point(0, rolagem);
+                Recalcular();
+            }
+            arraste.Parent?.Controls.Remove(arraste);
+            BeginInvoke(arraste.Dispose);
+        };
     }
 
     private static Label Rotulo(string texto) => new()

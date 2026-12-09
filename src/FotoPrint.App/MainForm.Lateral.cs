@@ -406,6 +406,7 @@ sealed partial class MainForm
         _swEditar.Visible = modo == 0;
         _swMoverFoto.Visible = !_modoPoster;
         _btnCompletar.Visible = !_modoPoster;
+        _btnPosicao.Enabled = !_modoPoster;
         AtualizarBotoesVisao();
     }
 

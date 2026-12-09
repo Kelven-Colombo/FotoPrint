@@ -14,7 +14,8 @@ sealed partial class MainForm
         bool Cortar, bool Contorno, bool Espaco, decimal EspacoCm, bool LinhasBorda, bool Margem, decimal MargemCm, decimal Multiplicador,
         Dictionary<(int Pagina, int Celula), Retangulo> Ajustes, Dictionary<(int Pagina, int Celula), double> Giros, string ChaveLayout,
         bool ModoPoster, decimal Colunas, decimal Linhas, bool PorTamanho, decimal LarguraFinal, bool PosterCortar, bool Emendas,
-        ConfigLivre Livre, bool FrenteVersoLigado, bool MargemCurta, bool Verso180, int[]? Brancas = null);
+        ConfigLivre Livre, bool FrenteVersoLigado, bool MargemCurta, bool Verso180, int[]? Brancas = null,
+        List<FotoNaLista>? Fora = null);
 
     private const int LimiteHistorico = 80;
     private readonly List<EstadoTela> _historico = [];
@@ -36,11 +37,12 @@ sealed partial class MainForm
         new Dictionary<(int, int), Retangulo>(_ajustes), new Dictionary<(int, int), double>(_girosPeca), _chaveLayout,
         _modoPoster, _numColunas.Value, _numLinhas.Value, _posterPorTamanho, _numLarguraFinal.Value,
         _swPosterCortar.Checked, _swEmendas.Checked, LivreAtual(), _frenteVerso, _uniao == UniaoMargem.Curta, _verso180Manual,
-        [.. _folhasEmBranco.Order()]);
+        [.. _folhasEmBranco.Order()], _foraDasFolhas.Select(FotoNaLista.De).ToList());
 
     private static bool Iguais(EstadoTela a, EstadoTela b) =>
         a.Itens.SequenceEqual(b.Itens)
         && (a.Brancas ?? []).SequenceEqual(b.Brancas ?? [])
+        && (a.Fora ?? []).SequenceEqual(b.Fora ?? [])
         // Tamanho livre: o preset é refeito a cada mudança; vale comparar as opções dele.
         && a.Livre == b.Livre
         && (a.FrenteVersoLigado, a.MargemCurta, a.Verso180) == (b.FrenteVersoLigado, b.MargemCurta, b.Verso180)
@@ -114,6 +116,12 @@ sealed partial class MainForm
             _numMargem.Enabled = e.Margem;
             _multiplicador.Value = e.Multiplicador;
             _folhasEmBranco = [.. e.Brancas ?? []];
+            _foraDasFolhas.Clear();
+            foreach (var f in e.Fora ?? [])
+            {
+                f.AplicarNoItem();
+                _foraDasFolhas.Add(f.Item);
+            }
 
             _ajustes.Clear();
             foreach (var (chave, r) in e.Ajustes) _ajustes[chave] = r;

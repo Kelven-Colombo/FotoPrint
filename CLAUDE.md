@@ -194,8 +194,8 @@ Recalcula ao trocar de tamanho e ao ligar/desligar "Cortar".
 - **Girar a peça na folha — ângulo livre** (como Word/Canva): com uma peça selecionada em "Editar a página", alça **↻**
   embaixo dela; arrastar gira em qualquer ângulo ("imã" de 3° em 0/45/90…, Shift = passos de 15°), mostrando o ângulo.
   Também "↻ Girar a peça na folha" no menu da peça / Ctrl+R (+90°). A peça INTEIRA (moldura + foto) gira no centro.
-  **Nunca recusa**: se girada não couber, diminui na proporção só o necessário e fica dentro da área útil
-  (`EdicaoPagina.CaberGirado`); girar ignora a regra de não sobrepor (mover depois volta a respeitar).
+  **Nunca recusa**: gira no lugar, mesmo passando da margem (desde 08/12/2026, 3ª rodada; antes diminuía para caber:
+  `EdicaoPagina.CaberGirado` com `EdicaoPagina.SemLimite`); girar ignora a regra de não sobrepor (mover depois volta a respeitar).
   Modelo: `_ajustes` guarda a moldura RETA (tamanho original, centrada no lugar) e `_girosPeca[(folha, célula)]` o ângulo
   (double). Seleção/mover/redimensionar/guias/alinhar trabalham na CAIXA girada (`EnvolventeGirado`) e convertem de
   volta com `MolduraPelaCaixa`; clique usa `PontoDentroGirado`; o contorno de seleção é desenhado girado.
@@ -216,7 +216,8 @@ Recalcula ao trocar de tamanho e ao ligar/desligar "Cortar".
   Desde 03/12/2026 as peças coladas entram na **folha ativa** (ver "Folhas contínuas e entre folhas"); com multiplicador,
   frente e verso ou pôster, continua somando cópias. **Ctrl+X** (ou "Recortar" no menu da peça) = copiar + remover.
 - **Editar a página** (chave, **começa LIGADA** desde 07/12/2026, pedido do usuário): clicar seleciona, arrastar move, alças nos cantos redimensionam
-  mantendo a proporção; setas = 0,5 mm (Shift = 5 mm). Nunca sai da área útil (`EdicaoPagina`, mínimo 5 mm).
+  mantendo a proporção; setas = 0,5 mm (Shift = 5 mm). Mínimo 5 mm. **Pode passar da margem e sair do papel** (ver
+  "Fora da folha", 08/12/2026); o imã das guias continua puxando para as bordas da área útil.
   **Seleção múltipla**: Ctrl + clique soma/tira; arrastar no fundo faz laço (pega o que o laço tocar); Ctrl+A; Esc limpa.
   O grupo move junto e redimensiona como um bloco (alças no retângulo que envolve todos).
   **Sobreposição (07/12/2026):** por padrão as peças PODEM ficar uma por cima da outra, como no Canva
@@ -628,11 +629,15 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   - *Organizar:* Para frente / Para trás / Para o topo / Para o fundo (`MudarCamada`), Alinhar à página (6 botões),
     Avançados: largura × altura (cm, 🔒 = proporção; só com 1 peça; `PreviewPagina.MedirSelecao`, mesmo centro), X e Y
     (canto do espaço da seleção a partir da borda do papel; `PosicionarSelecao`) e Girar em graus (`GirarSelecao`).
-    Nada sai da área útil (mínimo 5 mm). Vale a cada tecla; vira UM passo do Ctrl+Z ao parar de digitar (600 ms) ou
+    Mínimo 5 mm; X/Y podem ser negativos (passar da margem). Arredondamento dos cantos com deslizador (`ControleCantos`).
+    Vale a cada tecla; vira UM passo do Ctrl+Z ao parar de digitar (600 ms) ou
     sair do campo (`ConcluirEdicaoPosicao` → `PreviewPagina.ConcluirEdicao`).
-  - *Camadas:* as peças da folha ativa da FRENTE para o FUNDO (a de cima da lista fica por cima na folha), com alça ⠿,
-    miniatura, nome e medida. Clique seleciona (Ctrl/Shift soma), botão direito = menu da peça, arrastar muda a ordem
-    (barra azul; `MoverCamadaPara`, grupo vai junto). Atualiza sozinho (`PedirAtualizarPosicao`, uma vez por ciclo).
+  - *Camadas:* TODAS as folhas (título "Folha N", a ativa marcada), cada uma com as peças da FRENTE para o FUNDO (a de
+    cima da lista fica por cima na folha), com alça ⠿, miniatura, nome e medida. Clique seleciona (Ctrl/Shift soma; peça
+    de outra folha ativa a folha), botão direito = menu da peça, título = vai para a folha, arrastar muda a ordem dentro
+    da folha (`MoverCamadaPara(indice, lugar final na ordem de desenho)`, grupo vai junto). Embaixo, "Fora das folhas".
+    Atualiza sozinho (`PedirAtualizarPosicao`, uma vez por ciclo; não muda no meio de um arraste).
+  - Botão **"🗂 Posição e camadas"** (destacado, embaixo do "Adicionar imagens", `_btnPosicao`) abre na aba Camadas.
 - **Rodinha do mouse nunca muda número** (`Campos.SemRodinha`, em todo `NumericUpDown` vestido): ela rola o painel em
   volta. Mudar valor = digitar ou setinhas.
 - **Lista de imagens = camadas (08/12/2026, 2ª rodada):** cada linha tem a alça ⠿ à esquerda (cursor de mover); arrastar
@@ -640,8 +645,9 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   cima na folha** (no painel Camadas é o contrário, a da frente em cima, como no Canva). Linha com altura fixa
   (`AlturaNormal`/`AlturaComMedida`; a linha da medida não é mais AutoSize) para o contorno de selecionada ficar inteiro;
   o cadeado tem sempre a mesma caixa (só o ícone muda).
-- **Cantos arredondados** (menu da peça → "▢ Arredondar os cantos": Retos, Pouco 10%, Médio 25%, Bastante 50%,
-  Totalmente redondo; ou "Cantos (%)" no painel Posição): `ItemImagem.Arredondar` (0–1; raio = valor × metade do lado
+- **Cantos arredondados** (menu da peça → "▢ Arredondar os cantos…" abre uma janelinha com deslizador + valor 0–100,
+  como no Canva, `MostrarPopupCantos`/`ControleCantos`/`Deslizador`, muda ao vivo e vira um passo do Ctrl+Z ao fechar;
+  ou o mesmo deslizador no painel Posição): `ItemImagem.Arredondar` (0–1; raio = valor × metade do lado
   menor), vale para todas as cópias da foto. Renderizador (prévia, impressão, PNG/JPEG) e PDF recortam e desenham a
   linha de corte arredondadas (`Renderizador.RaioDosCantos`/`AdicionarArredondado`; PDF `AddRoundedRectangle`). Com a
   foto inteira (sem cortar) quem arredonda é a foto. Não vale nos presets redondos. No Ctrl+Z e no projeto
@@ -653,9 +659,27 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   (A4, 20×25, 13×18, 10×15, 9×13, 6×8). A ordem que a pessoa arrumar à mão continua valendo.
 - **Cursor:** fundo da folha com seta normal (não a cruz). **"Opções da impressão" sempre abre recolhida.**
 
+### Arrastar como no Canva e fora da folha (08/12/2026, 3ª rodada, pedido do usuário)
+- **Arrastar para mudar a ordem** (lista de imagens e painel Camadas): a linha levantada (sombra, contorno forte) segue
+  o mouse e, assim que o meio dela passa do meio da vizinha, as outras deslizam para abrir espaço (animação curta); o
+  lugar onde vai cair fica tracejado e as linhas que andaram ficam acesas. Ao soltar, desliza até o lugar e só então a
+  ordem muda. Conta e animação em `ReordenarAnimado`. Na lista de imagens o arraste do Windows (DoDragDrop, que só
+  trocava com o mouse em cima da outra linha) saiu: `LinhaImagem.ArrasteComecou/Moveu/Terminou` e o controle
+  `ArrasteLista` cobre a lista enquanto arrasta (desenha uma "foto" de cada linha; rola sozinho perto das bordas).
+- **Fora da folha:** as peças não ficam mais presas à margem nem ao papel (`EdicaoPagina.SemLimite` em mover,
+  redimensionar, esticar, girar, setas e painel Posição; alinhar continua na área útil). O que passa do papel não
+  aparece (recorte no papel) e não sai na impressão; a parte de fora da peça selecionada/levada aparece apagada
+  (`DesenharForaDoPapel`). Soltar uma peça INTEIRA fora do papel (e fora de outra folha) tira ela da folha
+  (`PreviewPagina.SairamDaFolha` → `TirarDaFolha`): vai para `_foraDasFolhas`, apagada em "Fora das folhas" no painel
+  Camadas, com o lugar de antes guardado; clique = repor na folha ativa (`ReporNaFolha`, por cima das outras), botão
+  direito = repor / excluir de vez. Etiqueta vermelha "Soltar aqui tira a foto da folha" enquanto leva; aviso no topo
+  ao soltar. No Ctrl+Z (`EstadoTela.Fora`); não vai para o projeto (Novo/Abrir limpam). A confirmação da impressão
+  avisa peças que passam da margem e fotos fora das folhas.
+
 ### Arrastar e soltar (adiantado da Fase 6)
 - Arrastar arquivos ou pastas do Explorer para qualquer parte da janela. Pastas: as imagens de dentro (sem subpastas), por nome.
-- Arrastar uma linha da lista (pela foto ou pelo nome) muda a ordem; a ordem das peças na folha segue a lista.
+- Arrastar uma linha da lista (pela alça, foto ou nome) muda a ordem (animado, ver "Arrastar como no Canva"); a ordem
+  das peças na folha segue a lista.
 
 ## Projeto (.fotoprint) e PDF — feito (09/11/2026)
 - Botão **"📁 Arquivo ▾"** no cabeçalho: Novo (Ctrl+N), Abrir (Ctrl+O), Salvar (Ctrl+S), Salvar como (Ctrl+Shift+S),

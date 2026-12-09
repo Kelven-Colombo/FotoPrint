@@ -217,6 +217,13 @@ sealed partial class MainForm : Form
         linhaMult.Controls.Add(_multiplicador, 1, 0);
         esquerda.Controls.Add(linhaMult);
         esquerda.Controls.Add(_btnCompletar);
+        // Posição e camadas (como o painel do Canva) ganhou botão próprio, bem à vista, logo abaixo do Adicionar.
+        _btnPosicao = new Botao { Text = "🗂  Posição e camadas", Dock = DockStyle.Top, Height = 44, Estilo = EstiloBotao.Ligado, Font = Tema.Fonte(10, FontStyle.Bold) };
+        dicas.SetToolTip(_btnPosicao, "Todas as fotos de todas as folhas, da frente para o fundo: arraste para mudar a ordem. " +
+            "Também medidas, posição, giro e cantos arredondados da foto selecionada.");
+        _btnPosicao.Click += (_, _) => AbrirPainelPosicao(camadas: true);
+        esquerda.Controls.Add(_btnPosicao);
+        esquerda.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 8 });
         esquerda.Controls.Add(btnAdicionar);
         var tituloImagens = Titulo("Imagens");
         tituloImagens.Height = 34;
@@ -268,7 +275,7 @@ sealed partial class MainForm : Form
             {
                 _paginaCurta = curta;
                 _rotuloZoom.Visible = !curta;
-                BeginInvoke(() => { if (_modoPoster) IrParaPagina(_paginaAtual); else AtualizarRotuloPagina(); });
+                if (IsHandleCreated) BeginInvoke(() => { if (_modoPoster) IrParaPagina(_paginaAtual); else AtualizarRotuloPagina(); });
             }
             barraZoom.Location = new Point(_preview.Width - barraZoom.Width - folga, _preview.Height - barraZoom.Height - folga);
             barraPaginas.Location = new Point(folga, _preview.Height - barraPaginas.Height - folga);
@@ -425,6 +432,7 @@ sealed partial class MainForm : Form
         _preview.PaginaAtivada += p => IrParaPagina(p);
         _preview.PaginaVisivelMudou += _ => AtualizarRotuloPagina();
         _preview.MoverParaFolha += MoverEntreFolhas;
+        _preview.SairamDaFolha += TirarDaFolha;
         _preview.MenuPeca += (indices, ponto) => MostrarMenuPeca(indices, ponto);
         _preview.MenuFolha += MostrarMenuFolha;
         _preview.GiroAlterado += (indice, giro, moldura) =>

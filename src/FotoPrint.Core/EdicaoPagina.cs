@@ -23,6 +23,12 @@ public static class EdicaoPagina
     // ---------------- Peça girada em qualquer ângulo ----------------
     // A peça é guardada "reta" (moldura original, centrada no lugar dela) + um ângulo em graus (horário).
 
+    /// <summary>
+    /// "Sem limite": as peças podem ir para qualquer lugar, até para fora do papel (como no Canva). Passar como área
+    /// em Mover/Redimensionar/Esticar/CaberGirado quando a peça não deve ficar presa à área útil.
+    /// </summary>
+    public static readonly Retangulo SemLimite = new(-100_000, -100_000, 200_000, 200_000);
+
     /// <summary>Caixa reta que envolve a peça girada (o espaço que ela ocupa na folha).</summary>
     public static Retangulo EnvolventeGirado(Retangulo moldura, double graus)
     {
