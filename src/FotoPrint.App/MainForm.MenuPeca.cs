@@ -203,6 +203,41 @@ sealed partial class MainForm
     }
 
     /// <summary>Botão direito no papel (fora das peças): colar e mexer na folha (nova, duplicar, excluir).</summary>
+    /// <summary>
+    /// Proporções do recorte (botão "Proporção ▾" da barra do recorte), como a "Taxa de proporção" do Fotos do
+    /// Windows: forma livre, a da foto, a da peça (nos tamanhos prontos) e tamanhos de foto/documento.
+    /// </summary>
+    private void MostrarProporcoesRecorte(Point ponto)
+    {
+        if (!_preview.Recortando) return;
+        var atual = _preview.ProporcaoDoRecorte;
+        bool deitada = _preview.RecorteDeitado;
+        var m = new MenuCanva();
+        m.Item("⬚", ProporcaoRecorte.Livre.Nome, () => _preview.DefinirProporcaoRecorte(ProporcaoRecorte.Livre),
+            marcado: atual == ProporcaoRecorte.Livre, dica: "Arraste as alças à vontade (Shift num canto mantém a proporção)");
+        m.Item("🖼", ProporcaoRecorte.Original.Nome, () => _preview.DefinirProporcaoRecorte(ProporcaoRecorte.Original),
+            marcado: atual == ProporcaoRecorte.Original, dica: "A proporção da foto inteira");
+        var (pl, pa) = _preview.PecaNoRecorte;
+        if (!ModoLivreElementos && pl > 0 && pa > 0)
+        {
+            var peca = new ProporcaoRecorte("Do tamanho da peça", pl, pa, Medidas.FormatarTamanhoCm(pl, pa));
+            m.Item("▭", $"Do tamanho da peça ({Medidas.FormatarTamanhoCm(pl, pa)})",
+                () => _preview.DefinirProporcaoRecorte(peca, pl > pa), marcado: atual.Nome == peca.Nome,
+                dica: "O recorte fica com a forma da peça, então nada da foto é cortado de novo ao encaixar");
+        }
+        m.Linha();
+        foreach (var p in ProporcaoRecorte.Prontas)
+        {
+            var pr = p;
+            string? detalhe = p.Detalhe;
+            m.Item(pr.Largura == pr.Altura ? "▢" : "▭", pr.NomeNa(deitada), () => _preview.DefinirProporcaoRecorte(pr),
+                marcado: atual == pr, dica: detalhe);
+        }
+        m.Linha();
+        m.Item("⇄", deitada ? "Deixar em pé" : "Deixar deitado", () => _preview.InverterProporcaoRecorte());
+        MostrarMenu(m.Pronto(), _preview, ponto);
+    }
+
     private void MostrarMenuFolha(Point ponto)
     {
         if (_modoPoster) return;

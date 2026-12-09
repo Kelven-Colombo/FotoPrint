@@ -81,3 +81,69 @@ public class RecorteTests
             Recorte.EmFracao(new Retangulo(60, 30, 25, 25), new Retangulo(10, 20, 100, 50)));
     }
 }
+
+public class RecorteProporcaoTests
+{
+    private static readonly Retangulo Foto = new(0, 0, 150, 100);
+
+    private static void Perto(double esperado, double v) => Assert.Equal(esperado, v, 6);
+
+    [Fact]
+    public void NaProporcao_MaiorQueCabe_CentradoNoRecorteAtual()
+    {
+        // Quadrado numa foto 150 × 100: 100 × 100, centrado onde estava o recorte (centro em x = 75).
+        var r = Recorte.NaProporcao(new Retangulo(25, 0, 100, 100), Foto, 1);
+        Perto(25, r.X); Perto(0, r.Y); Perto(100, r.Largura); Perto(100, r.Altura);
+        // Recorte encostado na direita: o quadrado é empurrado para dentro da foto.
+        r = Recorte.NaProporcao(new Retangulo(140, 40, 10, 10), Foto, 1);
+        Perto(50, r.X); Perto(150, r.Direita);
+        // Em pé (2:3) usa a altura toda.
+        r = Recorte.NaProporcao(new Retangulo(0, 0, 150, 100), Foto, 2.0 / 3);
+        Perto(100, r.Altura); Perto(200.0 / 3, r.Largura); Perto(75, r.X + r.Largura / 2);
+    }
+
+    [Fact]
+    public void NaProporcao_LadoIgualAoDaFoto_ComArredondamento_NaoQuebra()
+    {
+        // Foto em posição "quebrada" (0,1 + 0,2 ≠ 0,3 em double) e a proporção da própria foto.
+        var foto = new Retangulo(0.1, 0.2, 0.2 + 1e-12, 0.3);
+        var r = Recorte.NaProporcao(foto, foto, foto.Largura / foto.Altura);
+        Perto(foto.Largura, r.Largura);
+        r = Recorte.NaProporcao(new Retangulo(37.123, 12.7, 3, 4), new Retangulo(37.1, 12.3, 101.6, 67.733333), 1.5);
+        Assert.True(r.Largura > 0);
+    }
+
+    [Fact]
+    public void AlcaTravada_NoLado_MudaOOutroEixoCentrado()
+    {
+        var ini = new Retangulo(50, 25, 40, 40); // quadrado, centro (70, 45)
+        var r = Recorte.ArrastarAlcaTravada(ini, Foto, LadosRecorte.Direita, 20, 0, 2, 1);
+        Perto(60, r.Largura); Perto(60, r.Altura); Perto(50, r.X); Perto(45, r.Y + r.Altura / 2);
+        // Não cabe na altura (centro em y = 45 → no máximo 90 de altura): para em 90 × 90.
+        r = Recorte.ArrastarAlcaTravada(ini, Foto, LadosRecorte.Direita, 200, 0, 2, 1);
+        Perto(90, r.Largura); Perto(90, r.Altura); Perto(0, r.Y);
+        // Lado de cima.
+        r = Recorte.ArrastarAlcaTravada(ini, Foto, LadosRecorte.Topo, 0, -10, 2, 1);
+        Perto(50, r.Altura); Perto(50, r.Largura); Perto(65, r.Inferior); Perto(70, r.X + r.Largura / 2);
+    }
+
+    [Fact]
+    public void AlcaTravada_NoCanto_MantemAProporcao()
+    {
+        var r = Recorte.ArrastarAlcaTravada(new Retangulo(10, 10, 30, 40), Foto, LadosRecorte.Direita | LadosRecorte.Base, 30, 5, 2, 0.75);
+        Perto(0.75, r.Largura / r.Altura);
+        Perto(10, r.X); Perto(10, r.Y);
+    }
+
+    [Fact]
+    public void Prontas_NomeEValorNaOrientacao()
+    {
+        var p = ProporcaoRecorte.Prontas.First(x => x.Nome == "10 × 15");
+        Assert.Equal("10 × 15", p.NomeNa(false));
+        Assert.Equal("15 × 10", p.NomeNa(true));
+        Perto(1.5, p.Na(true)); Perto(2.0 / 3, p.Na(false));
+        Assert.Equal("16 : 9", ProporcaoRecorte.Prontas.First(x => x.Nome == "9 : 16").NomeNa(true));
+        Assert.Equal("Quadrado", ProporcaoRecorte.Prontas[0].NomeNa(true));
+        Assert.Equal("A4", ProporcaoRecorte.Prontas.First(x => x.Nome == "A4").NomeNa(true));
+    }
+}

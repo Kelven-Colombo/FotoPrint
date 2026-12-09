@@ -488,6 +488,13 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   girado ao contrário em `Local`) e é desenhado girado. Alça **↻** embaixo do recorte gira a peça na mesma tela
   (imã de 3° em 45°, Shift 15°); Enter aplica recorte + giro (`RecorteAplicado` leva o ângulo). No modo livre com peças
   movidas/giradas à mão, aplicar o recorte deixa as folhas manuais (`FixarTodasAsFolhas`) para nada sair do lugar.
+- **Proporções prontas (09/12/2026, como a "Taxa de proporção" do Fotos do Windows):** durante o recorte, barra embaixo
+  da foto: **[▭ Forma livre ▾] [⇄] [✔ Aplicar] [✕]**. O ▾ abre a lista (`MostrarProporcoesRecorte`): Forma livre,
+  Original (a da foto), "Do tamanho da peça" (só nos tamanhos prontos) e `Core.ProporcaoRecorte.Prontas` (Quadrado, 3 × 4,
+  5 × 7, 10 × 15, 13 × 18, 15 × 21, 20 × 25, A4, 9 : 16). Escolher = o maior recorte nessa proporção que cabe na foto,
+  no mesmo lugar (`Recorte.NaProporcao`); com proporção escolhida TODAS as alças a mantêm (`ArrastarAlcaTravada`: no
+  meio de um lado, o outro eixo acompanha centrado). ⇄ troca em pé ↔ deitada (o nome vira "15 × 10"); começa na
+  orientação do recorte. A etiqueta em cima mostra só a medida (Enter/Esc continuam valendo, nas dicas dos botões).
 - Vale para **todas as cópias** da foto. Guardado em `ItemImagem.Recorte` (fração 0–1 da foto SEM o giro escolhido,
   já com EXIF; `Core.Recorte` com testes: girar/desgirar, alças, pixels). `LarguraPx/AlturaPx` já são do recorte
   (`LarguraTotalPx/AlturaTotalPx` = foto inteira), então encaixe, DPI, pôster e medida natural seguem sozinhos.

@@ -447,6 +447,7 @@ sealed partial class MainForm : Form
         };
         _preview.ZoomMudou += AtualizarZoom;
         _preview.RecorteAplicado += AplicarRecorte;
+        _preview.ProporcaoRecortePedida += MostrarProporcoesRecorte;
         AtualizarZoom();
 
         // Sempre abre na folha inteira, com a foto sem cortes (como o "Imprimir Imagens" do Windows).

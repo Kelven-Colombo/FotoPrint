@@ -63,10 +63,10 @@ public static class Recorte
         double minimo, double proporcao = 0)
     {
         double esq = inicial.X, topo = inicial.Y, dir = inicial.Direita, baixo = inicial.Inferior;
-        if (lados.HasFlag(LadosRecorte.Esquerda)) esq = Math.Clamp(esq + dx, foto.X, dir - minimo);
-        if (lados.HasFlag(LadosRecorte.Direita)) dir = Math.Clamp(dir + dx, esq + minimo, foto.Direita);
-        if (lados.HasFlag(LadosRecorte.Topo)) topo = Math.Clamp(topo + dy, foto.Y, baixo - minimo);
-        if (lados.HasFlag(LadosRecorte.Base)) baixo = Math.Clamp(baixo + dy, topo + minimo, foto.Inferior);
+        if (lados.HasFlag(LadosRecorte.Esquerda)) esq = Prender(esq + dx, foto.X, dir - minimo);
+        if (lados.HasFlag(LadosRecorte.Direita)) dir = Prender(dir + dx, esq + minimo, foto.Direita);
+        if (lados.HasFlag(LadosRecorte.Topo)) topo = Prender(topo + dy, foto.Y, baixo - minimo);
+        if (lados.HasFlag(LadosRecorte.Base)) baixo = Prender(baixo + dy, topo + minimo, foto.Inferior);
 
         bool canto = (lados.HasFlag(LadosRecorte.Esquerda) || lados.HasFlag(LadosRecorte.Direita))
                   && (lados.HasFlag(LadosRecorte.Topo) || lados.HasFlag(LadosRecorte.Base));
@@ -81,6 +81,65 @@ public static class Recorte
         return new Retangulo(esq, topo, dir - esq, baixo - topo);
     }
 
+    /// <summary>
+    /// Recorte numa proporção pronta (largura/altura), como no "Taxa de proporção" do Fotos do Windows: o MAIOR
+    /// retângulo nessa proporção que cabe na foto, centrado onde o recorte atual está (empurrado para dentro da foto).
+    /// </summary>
+    public static Retangulo NaProporcao(Retangulo atual, Retangulo foto, double proporcao)
+    {
+        if (proporcao <= 0 || foto.Largura <= 0 || foto.Altura <= 0) return atual;
+        double l = foto.Largura, a = l / proporcao;
+        if (a > foto.Altura) { a = foto.Altura; l = a * proporcao; }
+        double cx = atual.X + atual.Largura / 2, cy = atual.Y + atual.Altura / 2;
+        // Max: com o lado igual ao da foto, "Direita - l" pode sair um fio menor que X (arredondamento).
+        double x = Math.Clamp(cx - l / 2, foto.X, Math.Max(foto.X, foto.Direita - l));
+        double y = Math.Clamp(cy - a / 2, foto.Y, Math.Max(foto.Y, foto.Inferior - a));
+        return new Retangulo(x, y, l, a);
+    }
+
+    /// <summary>
+    /// Arrasta uma alça com a proporção TRAVADA (escolhida numa proporção pronta). Canto: como o Shift.
+    /// Meio de um lado: aquele lado anda e o outro eixo cresce/encolhe junto, centrado; se não couber na foto, para
+    /// no maior tamanho que cabe.
+    /// </summary>
+    public static Retangulo ArrastarAlcaTravada(Retangulo inicial, Retangulo foto, LadosRecorte lados, double dx, double dy,
+        double minimo, double proporcao)
+    {
+        bool horizontal = lados.HasFlag(LadosRecorte.Esquerda) || lados.HasFlag(LadosRecorte.Direita);
+        bool vertical = lados.HasFlag(LadosRecorte.Topo) || lados.HasFlag(LadosRecorte.Base);
+        if (proporcao <= 0 || (horizontal && vertical)) return ArrastarAlca(inicial, foto, lados, dx, dy, minimo, proporcao);
+        if (!horizontal && !vertical) return inicial;
+        double esq = inicial.X, topo = inicial.Y, dir = inicial.Direita, baixo = inicial.Inferior;
+        double cx = (esq + dir) / 2, cy = (topo + baixo) / 2;
+        double minL = Math.Max(minimo, minimo * proporcao), minA = minL / proporcao;
+        if (horizontal)
+        {
+            // Quanto a altura pode crescer centrada (limite da foto) → limite da largura.
+            double maxA = 2 * Math.Min(cy - foto.Y, foto.Inferior - cy);
+            double l;
+            if (lados.HasFlag(LadosRecorte.Esquerda)) { esq = Prender(esq + dx, foto.X, dir - minL); l = dir - esq; }
+            else { dir = Prender(dir + dx, esq + minL, foto.Direita); l = dir - esq; }
+            l = Math.Max(minL, Math.Min(l, maxA * proporcao));
+            if (lados.HasFlag(LadosRecorte.Esquerda)) esq = dir - l; else dir = esq + l;
+            double a = l / proporcao;
+            return new Retangulo(esq, cy - a / 2, l, a);
+        }
+        else
+        {
+            double maxL = 2 * Math.Min(cx - foto.X, foto.Direita - cx);
+            double a;
+            if (lados.HasFlag(LadosRecorte.Topo)) { topo = Prender(topo + dy, foto.Y, baixo - minA); a = baixo - topo; }
+            else { baixo = Prender(baixo + dy, topo + minA, foto.Inferior); a = baixo - topo; }
+            a = Math.Max(minA, Math.Min(a, maxL / proporcao));
+            if (lados.HasFlag(LadosRecorte.Topo)) topo = baixo - a; else baixo = topo + a;
+            double l = a * proporcao;
+            return new Retangulo(cx - l / 2, topo, l, a);
+        }
+    }
+
+    /// <summary>Clamp que não quebra quando o mínimo passa do máximo (arredondamento, recorte menor que o mínimo).</summary>
+    private static double Prender(double v, double min, double max) => max < min ? min : Math.Clamp(v, min, max);
+
     /// <summary>Arrasta o recorte inteiro (mesmo tamanho), sem sair da foto.</summary>
     public static Retangulo Mover(Retangulo inicial, Retangulo foto, double dx, double dy) => inicial with
     {
@@ -92,4 +151,43 @@ public static class Recorte
     public static Retangulo EmFracao(Retangulo recorte, Retangulo foto) => new(
         (recorte.X - foto.X) / foto.Largura, (recorte.Y - foto.Y) / foto.Altura,
         recorte.Largura / foto.Largura, recorte.Altura / foto.Altura);
+}
+
+/// <summary>
+/// Proporção pronta do recorte. <see cref="Largura"/> × <see cref="Altura"/> é a forma "em pé" (ou quadrada);
+/// a tela vira deitada conforme o recorte. Proporção 0 = livre; Original = a da foto (decidida na tela).
+/// </summary>
+public sealed record ProporcaoRecorte(string Nome, double Largura, double Altura, string? Detalhe = null)
+{
+    public double Valor => Altura > 0 ? Largura / Altura : 0;
+
+    /// <summary>Proporção na orientação pedida (deitada = troca os lados).</summary>
+    public double Na(bool deitada) => Valor <= 0 ? 0 : deitada ? Math.Max(Valor, 1 / Valor) : Math.Min(Valor, 1 / Valor);
+
+    /// <summary>Nome na orientação (ex.: "10 × 15" em pé, "15 × 10" deitada, "16 : 9"; quadrado, A4 e livre não mudam).</summary>
+    public string NomeNa(bool deitada)
+    {
+        string sep = Nome.Contains('×') ? " × " : Nome.Contains(':') ? " : " : "";
+        if (sep == "" || Largura == Altura) return Nome;
+        double menor = Math.Min(Largura, Altura), maior = Math.Max(Largura, Altura);
+        static string F(double v) => v.ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+        return deitada ? F(maior) + sep + F(menor) : F(menor) + sep + F(maior);
+    }
+
+    public static readonly ProporcaoRecorte Livre = new("Forma livre", 0, 0);
+    public static readonly ProporcaoRecorte Original = new("Original", 0, 0, "a da foto");
+
+    /// <summary>As prontas, pensadas na loja: tamanhos de foto e de documento, e as de tela/redes.</summary>
+    public static readonly IReadOnlyList<ProporcaoRecorte> Prontas =
+    [
+        new("Quadrado", 1, 1, "1 : 1"),
+        new("3 × 4", 3, 4, "documento"),
+        new("5 × 7", 5, 7),
+        new("10 × 15", 10, 15, "2 : 3 · também 20 × 30"),
+        new("13 × 18", 13, 18),
+        new("15 × 21", 15, 21),
+        new("20 × 25", 20, 25, "4 : 5"),
+        new("A4", 210, 297, "21 × 29,7"),
+        new("9 : 16", 9, 16, "story, tela de celular"),
+    ];
 }

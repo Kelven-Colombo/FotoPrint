@@ -24,7 +24,7 @@
     <Company>MC Serviços</Company>
     <Copyright>MC Serviços</Copyright>
     <Description>FotoPrint - impressão de fotos em layouts</Description>
-    <Version>1.4.9</Version>
+    <Version>1.5.0</Version>
     <ApplicationIcon>FotoPrint.ico</ApplicationIcon>
     <!-- Só as mensagens do .NET em português: o .exe fica menor. -->
     <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>

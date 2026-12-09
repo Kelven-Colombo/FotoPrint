@@ -534,6 +534,11 @@ sealed class PreviewPagina : Control
         {
             if (e.Button != MouseButtons.Left) return;
             // O recorte trabalha "dentro" da peça: com a peça girada na folha, o mouse é girado ao contrário.
+            if (BotaoRecorteEm(e.Location) is { } br)
+            {
+                ClicouBarraRecorte(br.Id, new Point((int)br.R.Left, (int)br.R.Bottom + 6));
+                return;
+            }
             var local = Local(mm);
             _recInicioLocal = local;
             _recSelInicial = _recSel;
@@ -753,11 +758,19 @@ sealed class PreviewPagina : Control
 
             case Acao.RecorteAlca:
             {
-                // Shift num canto: mantém a proporção do recorte.
-                double prop = ModifierKeys.HasFlag(Keys.Shift) ? _recSelInicial.Largura / _recSelInicial.Altura : 0;
                 var local = Local(mm);
-                _recSel = Core.Recorte.ArrastarAlca(_recSelInicial, _recFoto, _recLados,
-                    local.X - _recInicioLocal.X, local.Y - _recInicioLocal.Y, minimo: 2, prop);
+                double travada = RazaoRecorte();
+                if (travada > 0)
+                    // Proporção pronta escolhida: qualquer alça mantém a proporção.
+                    _recSel = Core.Recorte.ArrastarAlcaTravada(_recSelInicial, _recFoto, _recLados,
+                        local.X - _recInicioLocal.X, local.Y - _recInicioLocal.Y, minimo: 2, travada);
+                else
+                {
+                    // Shift num canto: mantém a proporção do recorte.
+                    double prop = ModifierKeys.HasFlag(Keys.Shift) ? _recSelInicial.Largura / _recSelInicial.Altura : 0;
+                    _recSel = Core.Recorte.ArrastarAlca(_recSelInicial, _recFoto, _recLados,
+                        local.X - _recInicioLocal.X, local.Y - _recInicioLocal.Y, minimo: 2, prop);
+                }
                 Invalidate();
                 break;
             }
@@ -788,6 +801,7 @@ sealed class PreviewPagina : Control
             default:
                 AtualizarCursor(e.Location, mm);
                 if (AtualizarBotaoSob(e.Location)) { Cursor = Cursors.Hand; break; }
+                if (AtualizarBotaoRecorteSob(e.Location)) { Cursor = Cursors.Hand; break; }
                 // Como no Canva: a peça sob o mouse ganha um contorno.
                 int sob = _modo == ModoEdicao.Layout && !Recortando && Poster == null ? CelulaEm(mm, soComFoto: true) : -1;
                 if (sob != _sobMouse) { _sobMouse = sob; Invalidate(); }
@@ -1124,6 +1138,9 @@ sealed class PreviewPagina : Control
         _recCentro = new PointF((float)(celula.X + celula.Largura / 2), (float)(celula.Y + celula.Altura / 2));
         _recAngulo = Giro(i);
         _recIndice = i;
+        _recProporcao = ProporcaoRecorte.Livre;
+        _recDeitada = _recSel.Largura > _recSel.Altura;
+        _recBotaoSob = -1;
         _acao = Acao.Nenhuma;
         _selecao.Clear();
         Focus();
@@ -1274,7 +1291,7 @@ sealed class PreviewPagina : Control
             .Select(p => { var m = DoLocal(p); return PontoTela(m.X, m.Y); }).ToList();
         float topo = cantos.Min(p => p.Y), baixo = Math.Max(cantos.Max(p => p.Y), ag.Y + 12), meioX = cantos.Average(p => p.X);
         string angulo = _recAngulo > 0.05 && _recAngulo < 359.95 ? $"  ·  {_recAngulo:0.#}°" : "";
-        string texto = $"{Medidas.FormatarTamanhoCm(_recSel.Largura, _recSel.Altura)}{angulo}  ·  Enter aplica, Esc cancela";
+        string texto = $"{Medidas.FormatarTamanhoCm(_recSel.Largura, _recSel.Altura)}{angulo}";
         var tam = TextRenderer.MeasureText(texto, Font);
         var etiqueta = NaTela(new Rectangle((int)(meioX - tam.Width / 2 - 6), (int)topo - tam.Height - 14, tam.Width + 12, tam.Height + 6));
         if (etiqueta.Top < 4) etiqueta.Y = (int)baixo + 10;
@@ -1283,13 +1300,191 @@ sealed class PreviewPagina : Control
         using (var path = Tema.Arredondado(etiqueta, 6))
             g.FillPath(fundo, path);
         TextRenderer.DrawText(g, texto, Font, etiqueta, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        DesenharBarraRecorte(g, tema);
+    }
+
+    // ---------------- Barra do recorte: proporções prontas (como no Fotos do Windows) ----------------
+
+    private ProporcaoRecorte _recProporcao = ProporcaoRecorte.Livre;
+    /// <summary>Proporção pronta deitada (true) ou em pé.</summary>
+    private bool _recDeitada;
+    private int _recBotaoSob = -1;
+
+    /// <summary>A proporção escolhida no recorte (Forma livre, Original ou uma pronta).</summary>
+    public ProporcaoRecorte ProporcaoDoRecorte => _recProporcao;
+    public bool RecorteDeitado => _recDeitada;
+    /// <summary>Largura/altura da foto como aparece no recorte (para "Original").</summary>
+    public double ProporcaoDaFotoNoRecorte => _recFoto.Altura > 0 ? _recFoto.Largura / _recFoto.Altura : 1;
+
+    /// <summary>Medida (mm) da peça que está sendo recortada, como está na folha.</summary>
+    public (double Largura, double Altura) PecaNoRecorte =>
+        Recortando && _recIndice < CelulasAtuais.Count ? (CelulasAtuais[_recIndice].Largura, CelulasAtuais[_recIndice].Altura) : (0, 0);
+
+    /// <summary>Pediu a lista de proporções (botão "Proporção ▾"): ponto logo abaixo do botão.</summary>
+    public event Action<Point>? ProporcaoRecortePedida;
+
+    /// <summary>Largura/altura travada agora (0 = forma livre).</summary>
+    private double RazaoRecorte()
+    {
+        if (_recProporcao == ProporcaoRecorte.Livre) return 0;
+        if (_recProporcao == ProporcaoRecorte.Original)
+        {
+            double r = ProporcaoDaFotoNoRecorte;
+            return (r >= 1) == _recDeitada || Math.Abs(r - 1) < 1e-9 ? r : 1 / r;
+        }
+        return _recProporcao.Na(_recDeitada);
+    }
+
+    /// <summary>Escolhe uma proporção: o recorte vira o maior que cabe nela, no mesmo lugar.</summary>
+    /// <param name="deitada">Orientação (null = a da foto em "Original", a do recorte atual nas outras).</param>
+    public void DefinirProporcaoRecorte(ProporcaoRecorte p, bool? deitada = null)
+    {
+        if (!Recortando) return;
+        _recProporcao = p;
+        if (deitada != null) _recDeitada = deitada.Value;
+        else if (p == ProporcaoRecorte.Original) _recDeitada = ProporcaoDaFotoNoRecorte >= 1;
+        double r = RazaoRecorte();
+        if (r > 0) _recSel = Core.Recorte.NaProporcao(_recSel, _recFoto, r);
+        Invalidate();
+    }
+
+    /// <summary>⇄: troca em pé ↔ deitada (na forma livre, troca largura e altura do recorte).</summary>
+    public void InverterProporcaoRecorte()
+    {
+        if (!Recortando) return;
+        _recDeitada = !_recDeitada;
+        double r = RazaoRecorte();
+        if (r <= 0) r = _recSel.Altura / _recSel.Largura; // forma livre: o recorte deita/levanta
+        _recSel = Core.Recorte.NaProporcao(_recSel, _recFoto, r);
+        Invalidate();
+    }
+
+    private void ClicouBarraRecorte(string id, Point abaixo)
+    {
+        switch (id)
+        {
+            case "proporcao": ProporcaoRecortePedida?.Invoke(abaixo); break;
+            case "inverter": InverterProporcaoRecorte(); break;
+            case "aplicar": AplicarRecorte(); break;
+            case "cancelar": CancelarRecorte(); break;
+        }
+    }
+
+    private (RectangleF Barra, List<(RectangleF R, string Id, string Icone, string? Texto, string Dica)> Botoes)? LayoutBarraRecorte()
+    {
+        if (!Recortando || _acao is Acao.RecorteAlca or Acao.RecorteMover or Acao.RecorteGirar) return null;
+        var fonte = Tema.Fonte(9.5f, FontStyle.Bold);
+        string nome = _recProporcao == ProporcaoRecorte.Livre || _recProporcao == ProporcaoRecorte.Original
+            ? _recProporcao.Nome : _recProporcao.NomeNa(_recDeitada);
+        var defs = new List<(string Id, string Icone, string? Texto, string Dica)>
+        {
+            ("proporcao", "▭", nome + "  ▾", "Proporção do recorte: forma livre, a da foto ou um tamanho pronto (3 × 4, 10 × 15...)"),
+            ("inverter", "⇄", null, _recDeitada ? "Deixar em pé" : "Deixar deitado"),
+            ("aplicar", "✔", "Aplicar", "Aplicar o recorte (Enter)"),
+            ("cancelar", "✕", null, "Cancelar (Esc)"),
+        };
+        float lado = Tema.E(34), folga = Tema.E(5), icone = Tema.E(16);
+        var larguras = defs.Select(d => d.Texto == null ? lado
+            : icone + Tema.E(8) + TextRenderer.MeasureText(d.Texto, fonte).Width + Tema.E(22)).ToList();
+        float w = larguras.Sum() + 2 * folga + Tema.E(6), h = lado + 2 * folga;
+        // Embaixo de tudo (foto, alça ↻); sem espaço, em cima da etiqueta da medida.
+        var cantos = new[] { new PointF((float)_recFoto.X, (float)_recFoto.Y), new PointF((float)_recFoto.Direita, (float)_recFoto.Y),
+            new PointF((float)_recFoto.X, (float)_recFoto.Inferior), new PointF((float)_recFoto.Direita, (float)_recFoto.Inferior) }
+            .Select(p => { var m = DoLocal(p); return PontoTela(m.X, m.Y); }).ToList();
+        var ag = PosicaoAlcaGiroRecorte();
+        float baixo = Math.Max(cantos.Max(p => p.Y), ag.Y + 12), meioX = cantos.Average(p => p.X);
+        float y = baixo + Tema.E(12);
+        float limite = Height - h - Tema.E(64); // as pílulas de página e zoom ficam embaixo
+        if (y > limite) y = Math.Max(4, limite);
+        float x = Math.Clamp(meioX - w / 2, 4, Math.Max(4, Width - w - 4));
+        var lista = new List<(RectangleF, string, string, string?, string)>();
+        float cx = x + folga;
+        for (int k = 0; k < defs.Count; k++)
+        {
+            if (k == 2) cx += Tema.E(6); // separa "aplicar/cancelar"
+            lista.Add((new RectangleF(cx, y + folga, larguras[k], lado), defs[k].Id, defs[k].Icone, defs[k].Texto, defs[k].Dica));
+            cx += larguras[k];
+        }
+        return (new RectangleF(x, y, w, h), lista);
+    }
+
+    private (RectangleF R, string Id)? BotaoRecorteEm(Point px)
+    {
+        if (LayoutBarraRecorte() is not { } lb) return null;
+        foreach (var b in lb.Botoes) if (b.R.Contains(px)) return (b.R, b.Id);
+        return null;
+    }
+
+    private bool AtualizarBotaoRecorteSob(Point px)
+    {
+        int sob = -1;
+        string? dica = null;
+        if (LayoutBarraRecorte() is { } lb)
+            for (int k = 0; k < lb.Botoes.Count; k++)
+                if (lb.Botoes[k].R.Contains(px)) { sob = k; dica = lb.Botoes[k].Dica; }
+        if (sob != _recBotaoSob)
+        {
+            _recBotaoSob = sob;
+            Invalidate();
+            if (dica != null) _dicaBarra.Show(dica, this, px.X + 12, px.Y + 22, 2500); else _dicaBarra.Hide(this);
+        }
+        return sob >= 0;
+    }
+
+    private void DesenharBarraRecorte(Graphics g, Paleta tema)
+    {
+        if (LayoutBarraRecorte() is not { } lb) return;
+        var (barra, botoes) = lb;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        float raio = Tema.E(10);
+        using (var sombra = new SolidBrush(Color.FromArgb(tema.Escuro ? 110 : 40, 0, 0, 0)))
+        using (var formaSombra = Tema.Arredondado(new RectangleF(barra.X + 1, barra.Y + 3, barra.Width, barra.Height), raio))
+            g.FillPath(sombra, formaSombra);
+        using (var fundo = new SolidBrush(tema.Superficie))
+        using (var borda = new Pen(tema.Borda))
+        using (var forma = Tema.Arredondado(barra, raio))
+        {
+            g.FillPath(fundo, forma);
+            g.DrawPath(borda, forma);
+        }
+        var fonte = Tema.Fonte(9.5f, FontStyle.Bold);
+        float icone = Tema.E(16);
+        for (int k = 0; k < botoes.Count; k++)
+        {
+            var (r, id, ic, texto, _) = botoes[k];
+            var dentro = RectangleF.Inflate(r, -2, -2);
+            bool aplicar = id == "aplicar";
+            if (aplicar)
+                using (var principal = new SolidBrush(k == _recBotaoSob ? ControlPaint.Light(tema.Principal, 0.15f) : tema.Principal))
+                using (var forma = Tema.Arredondado(dentro, Tema.E(8)))
+                    g.FillPath(principal, forma);
+            else if (k == _recBotaoSob || (id == "proporcao" && _recProporcao != ProporcaoRecorte.Livre))
+                using (var hover = new SolidBrush(id == "proporcao" && _recProporcao != ProporcaoRecorte.Livre && k != _recBotaoSob
+                    ? tema.LigadoFundo : tema.SuperficieHover))
+                using (var forma = Tema.Arredondado(dentro, Tema.E(8)))
+                    g.FillPath(hover, forma);
+            var cor = aplicar ? Color.White : id == "proporcao" && _recProporcao != ProporcaoRecorte.Livre ? tema.TextoDestaque : tema.Texto;
+            if (texto == null)
+            {
+                Icones.Desenhar(g, ic, new RectangleF(r.X + (r.Width - icone) / 2, r.Y + (r.Height - icone) / 2, icone, icone), cor);
+                continue;
+            }
+            float ix = r.X + Tema.E(11);
+            Icones.Desenhar(g, ic, new RectangleF(ix, r.Y + (r.Height - icone) / 2, icone, icone), cor);
+            var rt = Rectangle.Round(new RectangleF(ix + icone + Tema.E(6), r.Y, r.Right - ix - icone - Tema.E(6), r.Height));
+            TextRenderer.DrawText(g, texto, fonte, rt, cor, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        }
     }
 
     protected override void OnMouseDoubleClick(MouseEventArgs e)
     {
         base.OnMouseDoubleClick(e);
         if (e.Button != MouseButtons.Left || LayoutFolha == null || Preset == null || Poster != null) return;
-        if (Recortando) { AplicarRecorte(); return; }
+        if (Recortando)
+        {
+            if (BotaoRecorteEm(e.Location) == null) AplicarRecorte(); // clique duplo nos botões da barra não aplica
+            return;
+        }
         int i = CelulaEm(ParaMm(e.Location), soComFoto: true);
         if (i < 0) return;
         _acao = Acao.Nenhuma;
