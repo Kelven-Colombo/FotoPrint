@@ -1,0 +1,41 @@
+<DrawingImage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+  <DrawingImage.Drawing>
+    <DrawingGroup>
+      <GeometryDrawing>
+        <GeometryDrawing.Brush>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#1F2A3F" Offset="0"/>
+            <GradientStop Color="#0B111D" Offset="1"/>
+          </LinearGradientBrush>
+        </GeometryDrawing.Brush>
+        <GeometryDrawing.Geometry><RectangleGeometry Rect="0,0,256,256" RadiusX="56" RadiusY="56"/></GeometryDrawing.Geometry>
+      </GeometryDrawing>
+      <GeometryDrawing>
+        <GeometryDrawing.Pen>
+          <Pen Thickness="4">
+            <Pen.Brush>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#40FFFFFF" Offset="0"/>
+                <GradientStop Color="#0CFFFFFF" Offset="1"/>
+              </LinearGradientBrush>
+            </Pen.Brush>
+          </Pen>
+        </GeometryDrawing.Pen>
+        <GeometryDrawing.Geometry><RectangleGeometry Rect="2,2,252,252" RadiusX="54" RadiusY="54"/></GeometryDrawing.Geometry>
+      </GeometryDrawing>
+      <DrawingGroup>
+        <!-- Impressora (papel em cima + corpo, branco) e a foto saindo embaixo (ciano, com uma montanha vazada). -->
+        <GeometryDrawing Brush="White" Geometry="M 90,56 L 166,56 L 166,86 L 191,86 Q 196,86 196,91 L 196,137 Q 196,142 191,142 L 65,142 Q 60,142 60,137 L 60,91 Q 60,86 65,86 L 90,86 Z"/>
+        <GeometryDrawing>
+          <GeometryDrawing.Brush>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+              <GradientStop Color="#62DDF7" Offset="0"/>
+              <GradientStop Color="#2E7BDA" Offset="1"/>
+            </LinearGradientBrush>
+          </GeometryDrawing.Brush>
+          <GeometryDrawing.Geometry>F0 M 80,148 L 176,148 L 176,200 L 80,200 Z M 94,192 L 118,164 L 134,182 L 146,170 L 164,192 Z</GeometryDrawing.Geometry>
+        </GeometryDrawing>
+      </DrawingGroup>
+    </DrawingGroup>
+  </DrawingImage.Drawing>
+</DrawingImage>

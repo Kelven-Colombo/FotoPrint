@@ -73,7 +73,10 @@
 - Testes: xUnit no projeto `FotoPrint.Core.Tests`
 - Publicação: `powershell -ExecutionPolicy Bypass -File publicar.ps1` (roda os testes e gera `dist\FotoPrint.exe`:
   self-contained, single-file, compactado, só recursos pt-BR). Não precisa instalar .NET nos PCs da loja.
-  Ícone: `src/FotoPrint.App/FotoPrint.ico` (gerado por script; usado no .exe e em todas as janelas via `Tema.Icone`).
+  Ícone: `src/FotoPrint.App/FotoPrint.ico` (usado no .exe e em todas as janelas via `Tema.Icone`). Desde 08/12/2026 segue o
+  padrão de ícones do usuário (skill `icone-padrao`): duas fotos sobrepostas, a de trás branca e a da frente em ciano com
+  uma montanha vazada. Desenho em `icone/icone.xaml` (as outras ideias ficaram como `icone/ideia-*.xaml`); gerar de novo:
+  `powershell -STA -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\skills\icone-padrao\gerar-icone.ps1" -Xaml icone\icone.xaml -Saida icone\saida -Ico src\FotoPrint.App\FotoPrint.ico`.
 
 ## Estrutura da solução
 ```

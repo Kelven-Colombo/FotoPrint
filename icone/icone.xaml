@@ -1,0 +1,41 @@
+<DrawingImage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+  <DrawingImage.Drawing>
+    <DrawingGroup>
+      <GeometryDrawing>
+        <GeometryDrawing.Brush>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#1F2A3F" Offset="0"/>
+            <GradientStop Color="#0B111D" Offset="1"/>
+          </LinearGradientBrush>
+        </GeometryDrawing.Brush>
+        <GeometryDrawing.Geometry><RectangleGeometry Rect="0,0,256,256" RadiusX="56" RadiusY="56"/></GeometryDrawing.Geometry>
+      </GeometryDrawing>
+      <GeometryDrawing>
+        <GeometryDrawing.Pen>
+          <Pen Thickness="4">
+            <Pen.Brush>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#40FFFFFF" Offset="0"/>
+                <GradientStop Color="#0CFFFFFF" Offset="1"/>
+              </LinearGradientBrush>
+            </Pen.Brush>
+          </Pen>
+        </GeometryDrawing.Pen>
+        <GeometryDrawing.Geometry><RectangleGeometry Rect="2,2,252,252" RadiusX="54" RadiusY="54"/></GeometryDrawing.Geometry>
+      </GeometryDrawing>
+      <DrawingGroup>
+        <!-- Duas fotos: a de trás branca (em L, abraçando a da frente) e a da frente ciano com a montanha vazada. -->
+        <GeometryDrawing Brush="White" Geometry="M 97,60 L 191,60 Q 196,60 196,65 L 196,151 Q 196,156 191,156 L 166,156 L 166,94 L 92,94 L 92,65 Q 92,60 97,60 Z"/>
+        <GeometryDrawing>
+          <GeometryDrawing.Brush>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+              <GradientStop Color="#62DDF7" Offset="0"/>
+              <GradientStop Color="#2E7BDA" Offset="1"/>
+            </LinearGradientBrush>
+          </GeometryDrawing.Brush>
+          <GeometryDrawing.Geometry>F0 M 65,100 L 155,100 Q 160,100 160,105 L 160,191 Q 160,196 155,196 L 65,196 Q 60,196 60,191 L 60,105 Q 60,100 65,100 Z M 74,186 L 100,150 L 118,172 L 130,160 L 148,186 Z</GeometryDrawing.Geometry>
+        </GeometryDrawing>
+      </DrawingGroup>
+    </DrawingGroup>
+  </DrawingImage.Drawing>
+</DrawingImage>

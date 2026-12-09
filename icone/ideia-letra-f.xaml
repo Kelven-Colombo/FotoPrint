@@ -1,0 +1,42 @@
+<DrawingImage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+  <DrawingImage.Drawing>
+    <DrawingGroup>
+      <GeometryDrawing>
+        <GeometryDrawing.Brush>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#1F2A3F" Offset="0"/>
+            <GradientStop Color="#0B111D" Offset="1"/>
+          </LinearGradientBrush>
+        </GeometryDrawing.Brush>
+        <GeometryDrawing.Geometry><RectangleGeometry Rect="0,0,256,256" RadiusX="56" RadiusY="56"/></GeometryDrawing.Geometry>
+      </GeometryDrawing>
+      <GeometryDrawing>
+        <GeometryDrawing.Pen>
+          <Pen Thickness="4">
+            <Pen.Brush>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#40FFFFFF" Offset="0"/>
+                <GradientStop Color="#0CFFFFFF" Offset="1"/>
+              </LinearGradientBrush>
+            </Pen.Brush>
+          </Pen>
+        </GeometryDrawing.Pen>
+        <GeometryDrawing.Geometry><RectangleGeometry Rect="2,2,252,252" RadiusX="54" RadiusY="54"/></GeometryDrawing.Geometry>
+      </GeometryDrawing>
+      <DrawingGroup>
+        <DrawingGroup.Transform><TranslateTransform X="-4"/></DrawingGroup.Transform>
+        <!-- F: haste e barra do meio brancas; a barra de cima vira uma folha (ciano, com o canto dobrado). -->
+        <GeometryDrawing Brush="White" Geometry="M 71,60 L 110,60 L 110,114 L 165,114 Q 170,114 170,119 L 170,147 Q 170,152 165,152 L 110,152 L 110,196 L 71,196 Q 66,196 66,191 L 66,65 Q 66,60 71,60 Z"/>
+        <GeometryDrawing>
+          <GeometryDrawing.Brush>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+              <GradientStop Color="#62DDF7" Offset="0"/>
+              <GradientStop Color="#2E7BDA" Offset="1"/>
+            </LinearGradientBrush>
+          </GeometryDrawing.Brush>
+          <GeometryDrawing.Geometry>M 116,60 L 172,60 L 200,88 L 200,108 L 116,108 Z</GeometryDrawing.Geometry>
+        </GeometryDrawing>
+      </DrawingGroup>
+    </DrawingGroup>
+  </DrawingImage.Drawing>
+</DrawingImage>
