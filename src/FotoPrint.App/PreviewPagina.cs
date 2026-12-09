@@ -1711,7 +1711,7 @@ sealed class PreviewPagina : Control
         }
 
         using (var contorno = new Pen(Color.FromArgb(90, tema.Destaque), 1) { DashStyle = DashStyle.Dash })
-        using (var sobMouse = new Pen(tema.Destaque, 1.5f))
+        using (var sobMouse = new Pen(tema.Destaque, 2))
         using (var selecionada = new Pen(tema.Destaque, 2))
         {
             var sobGrupo = _sobMouse >= 0 && _acao == Acao.Nenhuma ? ComGrupo(_sobMouse).ToHashSet() : [];

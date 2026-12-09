@@ -84,15 +84,16 @@ sealed class Botao : Button
             case EstiloBotao.Secundario:
                 fundo = !Enabled ? p.Superficie : _sobre ? p.SuperficieHover : p.CartaoInterno;
                 texto = p.Texto;
-                borda = p.BordaCartao;
+                borda = Enabled && _sobre ? p.ContornoHover : p.BordaCartao;
                 break;
             case EstiloBotao.Ligado:
-                fundo = p.LigadoFundo;
+                fundo = Enabled && _sobre ? Tema.Misturar(p.LigadoFundo, p.Foco, 0.12f) : p.LigadoFundo;
                 texto = p.LigadoTexto;
-                borda = p.LigadoBorda;
+                borda = Enabled && _sobre ? p.Foco : p.LigadoBorda;
                 break;
             default:
                 fundo = Enabled && _sobre ? p.SuperficieHover : Color.Transparent;
+                if (Enabled && _sobre) borda = p.ContornoHover;
                 luz = Color.Transparent;
                 texto = p.Texto;
                 break;
@@ -324,7 +325,8 @@ sealed class CardPreset : Control
 
         var fundo = _selecionado ? p.LigadoFundo : _sobre ? p.SuperficieHover : p.Superficie;
         Tema.DesenharBloco(g, new RectangleF(1, 1, Width - 2.5f, Height - 2.5f), Tema.RaioCartao, fundo,
-            _selecionado ? p.LigadoBorda : Focused ? p.Foco : p.BordaCartao, _selecionado ? 2 : 1);
+            _selecionado ? (_sobre ? p.Foco : p.LigadoBorda) : Focused ? p.Foco : _sobre ? p.ContornoHover : p.BordaCartao,
+            _selecionado || _sobre ? 2 : 1);
 
         // Miniatura da folha (sempre branca) com as peças.
         int alturaMini = Height - Tema.E(24);
@@ -426,7 +428,8 @@ sealed class CardPoster : Control
         g.Clear(Parent?.BackColor ?? p.Fundo);
         var fundo = _selecionado ? p.LigadoFundo : _sobre ? p.SuperficieHover : p.Superficie;
         Tema.DesenharBloco(g, new RectangleF(1, 1, Width - 2.5f, Height - 2.5f), Tema.RaioCartao, fundo,
-            _selecionado ? p.LigadoBorda : Focused ? p.Foco : p.BordaCartao, _selecionado ? 2 : 1);
+            _selecionado ? (_sobre ? p.Foco : p.LigadoBorda) : Focused ? p.Foco : _sobre ? p.ContornoHover : p.BordaCartao,
+            _selecionado || _sobre ? 2 : 1);
 
         // Miniatura: grade de folhas (cada folha com a proporção do A4, em pé ou deitada).
         int cols = _plano?.Colunas ?? Preset.Colunas, lins = _plano?.Linhas ?? Preset.Linhas;
@@ -563,6 +566,8 @@ sealed class Segmentado : Control
                 using var path = Tema.Arredondado(r, raioOpcao);
                 using var b = new SolidBrush(p.SuperficieHover);
                 g.FillPath(b, path);
+                using var pen = new Pen(p.ContornoHover, 1.25f);
+                g.DrawPath(pen, path);
             }
             var (icone, rotulo, _) = Icones.Separar(_opcoes[i]);
             var fonte = sel ? Tema.Fonte(Font.Size, FontStyle.Bold) : Font;
@@ -949,6 +954,7 @@ sealed class LinhaImagem : UserControl
 
         Controls.AddRange([foto, nome, rotulo, copias, cortar, girar, remover]);
         MontarLinhaMedida();
+        AcompanharMouse(this);
         Resize += (_, _) =>
         {
             remover.Location = new Point(ClientSize.Width - remover.Width - Tema.E(6), Tema.E(44));
@@ -1018,6 +1024,23 @@ sealed class LinhaImagem : UserControl
         set { if (_selecionada == value) return; _selecionada = value; Invalidate(); }
     }
 
+    private bool _sobre;
+    /// <summary>
+    /// Mouse em cima da linha (ou de qualquer coisa dentro dela): contorno de destaque, como no Canva. Os controles de
+    /// dentro cobrem a linha, então todos avisam; sair de um para o outro não conta como sair da linha.
+    /// </summary>
+    private void AcompanharMouse(Control c)
+    {
+        c.MouseEnter += (_, _) => { if (!_sobre) { _sobre = true; Invalidate(); } };
+        c.MouseLeave += (_, _) =>
+        {
+            bool dentro = !IsDisposed && ClientRectangle.Contains(PointToClient(Cursor.Position));
+            if (_sobre != dentro) { _sobre = dentro; Invalidate(); }
+        };
+        foreach (Control k in c.Controls) AcompanharMouse(k);
+        c.ControlAdded += (_, e) => { if (e.Control != null) AcompanharMouse(e.Control); };
+    }
+
     /// <summary>Alça ⠿ na ponta esquerda: segurar e arrastar muda a ordem (e a camada na folha).</summary>
     private bool NaAlca(Point p) => p.X < Tema.E(22);
 
@@ -1035,11 +1058,11 @@ sealed class LinhaImagem : UserControl
                     g.FillEllipse(ponto, cx + (c - 0.5f) * esp - d / 2, cy + l * esp - d / 2, d, d);
             g.SmoothingMode = aa;
         }
-        if (!_selecionada) return;
+        if (!_selecionada && !_sobre) return;
         var antes = g.SmoothingMode;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         using var path = Tema.Arredondado(new RectangleF(1, 1, Width - 3, Height - 3), Tema.RaioCartao);
-        using var pen = new Pen(Tema.Atual.Foco, 2);
+        using var pen = new Pen(_selecionada ? Tema.Atual.Foco : Tema.Atual.ContornoHover, _selecionada ? 2 : 1.5f);
         g.DrawPath(pen, path);
         g.SmoothingMode = antes;
     }

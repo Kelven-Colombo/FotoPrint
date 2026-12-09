@@ -699,7 +699,14 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   por `RecalcularMantendoPecas` (MainForm.Impressora.cs): com peças mexidas, deixa as folhas manuais antes; onde não dá
   (frente e verso, ×N), devolve os ajustes se a grade nova tiver as mesmas casas, senão avisa na confirmação.
   `NoTamanho` não vira a peça só porque a grade passou a deitá-la. Mudanças da pessoa (margem de segurança, tamanho,
-  espaço) continuam rearrumando as folhas automáticas como antes.
+  espaço) continuam rearrumando as folhas automáticas como antes. A mesma `FixaNaArea` era a causa de "esticar /
+  cortar / recortar uma peça que passa da folha puxa ela (e as outras) de volta para dentro" (conferido: 1.5.0 puxava,
+  1.5.1 não).
+- **Hover mais forte, como no Canva (09/12/2026):** `Paleta.ContornoHover` (azul da marca no claro, ciano no escuro,
+  meio transparente) + `SuperficieHover` mais forte. Sob o mouse: botões neutros e fantasmas ganham fundo + contorno,
+  botões "ligados" contorno `Foco`, cards de tamanho/pôster contorno de 2 px, opções do `Segmentado` fundo + contorno,
+  linhas da lista de imagens (`LinhaImagem.AcompanharMouse`: todos os controles de dentro avisam) e do painel Camadas
+  contorno, peça na folha contorno de 2 px. Menus continuam só com o fundo.
 
 ### Arrastar e soltar (adiantado da Fase 6)
 - Arrastar arquivos ou pastas do Explorer para qualquer parte da janela. Pastas: as imagens de dentro (sem subpastas), por nome.

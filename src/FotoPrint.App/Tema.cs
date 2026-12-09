@@ -11,7 +11,8 @@ sealed record Paleta(
     Color Barra,             // cabeçalho e rodapé
     Color Superficie,        // cartões
     Color CartaoInterno,     // cartão dentro de cartão, botão neutro
-    Color SuperficieHover,   // sob o mouse
+    Color SuperficieHover,   // sob o mouse (fundo)
+    Color ContornoHover,     // sob o mouse (contorno, como no Canva)
     Color Borda,             // campos
     Color BordaCartao,       // contorno de cartões e botões
     Color Texto,
@@ -53,7 +54,8 @@ static class Tema
         Barra: Cor(0xFFFFFF),
         Superficie: Cor(0xFFFFFF),
         CartaoInterno: Cor(0xFFFFFF),
-        SuperficieHover: Cor(0xEBEEF3),
+        SuperficieHover: Cor(0xE3E8F0),
+        ContornoHover: Color.FromArgb(210, 0x5B, 0x86, 0xE5),
         Borda: Cor(0xD5DAE2),
         BordaCartao: Cor(0xE1E5EB),
         Texto: Cor(0x14171D),
@@ -87,7 +89,8 @@ static class Tema
         Barra: Cor(0x0B0E13),
         Superficie: Cor(0x141921),
         CartaoInterno: Cor(0x1E2530),
-        SuperficieHover: Cor(0x2A323F),
+        SuperficieHover: Cor(0x2F3846),
+        ContornoHover: Color.FromArgb(190, 0x4C, 0xC9, 0xF0),
         Borda: Cor(0x353F4E),
         BordaCartao: Color.FromArgb(26, 255, 255, 255),
         Texto: Cor(0xEDF0F4),

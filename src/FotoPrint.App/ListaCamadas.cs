@@ -1,4 +1,4 @@
-using System.Drawing.Drawing2D;
+﻿using System.Drawing.Drawing2D;
 
 namespace FotoPrint.App;
 
@@ -409,13 +409,14 @@ sealed class ListaCamadas : Control
     {
         var face = levada ? t.LigadoFundo : sel ? t.LigadoFundo : afetada ? Tema.Misturar(t.Superficie, t.LigadoFundo, 0.55f)
             : sob ? t.SuperficieHover : t.Superficie;
-        var borda = levada ? t.Foco : sel ? t.LigadoBorda : afetada ? Tema.Misturar(t.BordaCartao, t.Foco, 0.5f) : t.BordaCartao;
+        var borda = levada ? t.Foco : sel ? (sob ? t.Foco : t.LigadoBorda) : afetada ? Tema.Misturar(t.BordaCartao, t.Foco, 0.5f)
+            : sob ? t.ContornoHover : t.BordaCartao;
         if (opacidade < 1)
         {
             face = Tema.Misturar(t.Fundo, face, opacidade + 0.2f);
             borda = Tema.Misturar(t.Fundo, borda, opacidade + 0.2f);
         }
-        Tema.DesenharBloco(g, r, Tema.E(10f), face, borda, levada ? Tema.E(2f) : sel ? 1.5f : 1);
+        Tema.DesenharBloco(g, r, Tema.E(10f), face, borda, levada ? Tema.E(2f) : sel || sob ? 1.5f : 1);
 
         // Alça ⠿ (2 colunas de 3 pontos): é por ela que se vê que dá para arrastar.
         if (opacidade >= 1)
