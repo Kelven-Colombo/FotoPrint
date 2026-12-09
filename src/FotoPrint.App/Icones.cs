@@ -1,4 +1,4 @@
-using System.Drawing.Drawing2D;
+﻿using System.Drawing.Drawing2D;
 using System.Globalization;
 
 namespace FotoPrint.App;
@@ -81,6 +81,7 @@ static class Icones
         ["📐"] = "R 4 4 16 16 2 M 4 9.5 L 20 9.5 M 9.5 9.5 L 9.5 20",
         ["⠿"] = "O 9 6 1 O 15 6 1 O 9 12 1 O 15 12 1 O 9 18 1 O 15 18 1",
         ["◧"] = "R 4 4 16 16 2.5 M 12 4 L 12 20",
+        ["▦"] = "R 3 5 7.5 14 1.5 R 13.5 5 7.5 14 1.5",
         ["…"] = "O 5 12 1.4 O 12 12 1.4 O 19 12 1.4",
     };
 

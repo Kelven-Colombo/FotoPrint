@@ -33,6 +33,10 @@ sealed class PreviewPagina : Control
     private const float LimiarGuiaPx = 5f;
     private static readonly Color CorGuia = Color.FromArgb(236, 72, 153);
     private List<Guia> _guias = [];
+    /// <summary>Espaços iguais enquanto move (setinhas rosa com a medida, como no Canva).</summary>
+    private List<Espaco> _espacos = [];
+    /// <summary>Onde está o mouse (na tela): a etiqueta de medida/ângulo/posição anda junto com ele.</summary>
+    private Point _mouseAgora;
 
     public LayoutPagina? LayoutFolha { get; set; }
     public Preset? Preset { get; set; }
@@ -195,7 +199,8 @@ sealed class PreviewPagina : Control
     public void SelecionarTudo()
     {
         if (_modo != ModoEdicao.Layout) return;
-        for (int i = 0; i < Ocupadas; i++) _selecao.Add(i);
+        _selecao.Clear();
+        for (int i = 0; i < Ocupadas; i++) if (!Bloqueada(i)) _selecao.Add(i); // travadas ficam de fora, como no Canva
         Invalidate();
     }
 
@@ -207,6 +212,11 @@ sealed class PreviewPagina : Control
             foreach (var i in indices) if (i >= 0 && i < Ocupadas) _selecao.UnionWith(ComGrupo(i));
         Invalidate();
     }
+
+    /// <summary>Peça travada (🔒): seleciona, mas não mexe.</summary>
+    public bool Bloqueada(int i) => i >= 0 && i < Pecas.Count && Pecas[i].BloqueadaNaFolha;
+    /// <summary>Alguma peça da seleção está travada: nada de mover, redimensionar, esticar ou girar.</summary>
+    public bool SelecaoBloqueada => _selecao.Any(Bloqueada);
 
     /// <summary>A peça e as outras do mesmo grupo nesta folha (Ctrl+G): clicar numa pega o grupo todo, como no Canva.</summary>
     public IEnumerable<int> ComGrupo(int i)
@@ -251,6 +261,7 @@ sealed class PreviewPagina : Control
     public bool AlinharSelecao(Alinhamento modo, bool entreSi = false)
     {
         if (_modo != ModoEdicao.Layout || LayoutFolha == null || _selecao.Count == 0) return true;
+        if (SelecaoBloqueada) return false; // quem chama avisa
         IniciarGrupo(Acao.Nenhuma);
         var resultado = entreSi && _grupoInicial.Count > 1
             ? EdicaoPagina.AlinharEntreSi(_grupoInicial, modo, LayoutFolha.AreaUtil, _fixos, PermitirSobrepor)
@@ -277,7 +288,7 @@ sealed class PreviewPagina : Control
     /// <summary>Leva a seleção (como um bloco) até o canto x, y (mm), sem sair da área útil.</summary>
     public void PosicionarSelecao(double x, double y)
     {
-        if (_modo != ModoEdicao.Layout || LayoutFolha == null || CaixaDaSelecao is not { } caixa) return;
+        if (_modo != ModoEdicao.Layout || LayoutFolha == null || SelecaoBloqueada || CaixaDaSelecao is not { } caixa) return;
         IniciarGrupo(Acao.Nenhuma);
         double dx = x - caixa.X, dy = y - caixa.Y;
         AplicarGrupo(PermitirSobrepor ? EdicaoPagina.MoverGrupo(_grupoInicial, dx, dy, Livre)
@@ -289,7 +300,7 @@ sealed class PreviewPagina : Control
     /// <summary>Nova largura × altura (mm) da peça selecionada, no mesmo centro; nunca sai da área útil.</summary>
     public void MedirSelecao(double largura, double altura)
     {
-        if (_modo != ModoEdicao.Layout || LayoutFolha == null || PecaSozinha is not { } p) return;
+        if (_modo != ModoEdicao.Layout || LayoutFolha == null || SelecaoBloqueada || PecaSozinha is not { } p) return;
         largura = Math.Max(5, largura);
         altura = Math.Max(5, altura);
         double cx = p.Moldura.X + p.Moldura.Largura / 2, cy = p.Moldura.Y + p.Moldura.Altura / 2;
@@ -302,7 +313,7 @@ sealed class PreviewPagina : Control
     /// <summary>Giro (graus) da peça selecionada; se girada não couber, diminui só o necessário.</summary>
     public void GirarSelecao(double giro)
     {
-        if (_modo != ModoEdicao.Layout || LayoutFolha == null || PecaSozinha is not { } p) return;
+        if (_modo != ModoEdicao.Layout || LayoutFolha == null || SelecaoBloqueada || PecaSozinha is not { } p) return;
         giro = ((giro % 360) + 360) % 360;
         EdicaoIniciada?.Invoke();
         GiroAlterado?.Invoke(p.Indice, giro, EdicaoPagina.CaberGirado(p.Moldura, giro, Livre));
@@ -399,6 +410,19 @@ sealed class PreviewPagina : Control
     }
 
     /// <summary>Folha e ponto (mm, no papel dela) sob um ponto da tela; null fora das folhas (soltar fotos lá).</summary>
+    /// <summary>
+    /// Foto da lista sendo arrastada para cima de uma folha: mostra onde ela vai cair ("Soltar na folha N").
+    /// <paramref name="moldura"/> null apaga.
+    /// </summary>
+    public void MostrarFotoChegando(int folha, Retangulo? moldura)
+    {
+        if (_acao != Acao.Nenhuma) return;
+        bool tinha = _destinoFolha >= 0;
+        if (moldura is Retangulo r) { _destinoFolha = folha; _fantasmas = [r]; }
+        else { _destinoFolha = -1; _fantasmas = []; if (!tinha) return; }
+        Invalidate();
+    }
+
     public (int Folha, PointF Mm)? PontoNaFolha(Point cliente)
     {
         if (LayoutFolha == null || Poster != null) return null;
@@ -600,7 +624,7 @@ sealed class PreviewPagina : Control
                 return;
             }
             // Alça ↻ (uma peça selecionada): girar livremente, como no Word/Canva.
-            if (_selecao.Count == 1 && !ctrl && NaAlcaGiro(e.Location))
+            if (_selecao.Count == 1 && !ctrl && !SelecaoBloqueada && NaAlcaGiro(e.Location))
             {
                 _indiceGiro = _selecao.Min;
                 _molduraGiro = CelulasAtuais[_indiceGiro];
@@ -610,12 +634,12 @@ sealed class PreviewPagina : Control
                 EdicaoIniciada?.Invoke();
                 return;
             }
-            if (!ctrl && PodeEsticar && AlcaLadoEm(e.Location) is var lado && lado != Bordas.Nenhuma)
+            if (!ctrl && PodeEsticar && !SelecaoBloqueada && AlcaLadoEm(e.Location) is var lado && lado != Bordas.Nenhuma)
             {
                 IniciarEsticar(lado);
                 return;
             }
-            if (_selecao.Count > 0 && !ctrl && AlcaEm(e.Location) is Canto canto)
+            if (_selecao.Count > 0 && !ctrl && !SelecaoBloqueada && AlcaEm(e.Location) is Canto canto)
             {
                 // Shift num canto: estica sem manter a proporção (deforma), como no Word.
                 if (ModifierKeys.HasFlag(Keys.Shift) && PodeEsticar) { IniciarEsticar(BordasDoCanto(canto)); return; }
@@ -638,6 +662,7 @@ sealed class PreviewPagina : Control
                     _selecao.Clear();
                     _selecao.UnionWith(membros);
                 }
+                if (SelecaoBloqueada) { Invalidate(); return; } // travada: só seleciona
                 IniciarGrupo(Acao.Mover);
                 return;
             }
@@ -668,6 +693,7 @@ sealed class PreviewPagina : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        _mouseAgora = e.Location;
         if (LayoutFolha == null || Preset == null) return;
         var mm = ParaMm(e.Location);
         if (_acao is Acao.Mover or Acao.Laco && N > 1)
@@ -704,6 +730,7 @@ sealed class PreviewPagina : Control
                 if (_destinoFolha < 0) AplicarGrupo(_grupoInicial);
                 _destinoFolha = outra;
                 _guias = [];
+                _espacos = [];
                 double dx = mm.X - _inicioMm.X, dy = mm.Y - _inicioMm.Y - (outra - PaginaAtiva) * PassoFolhaMm;
                 var caixas = EdicaoPagina.MoverGrupo(_grupoInicial, dx, dy, Livre);
                 _fantasmas = caixas;
@@ -722,8 +749,11 @@ sealed class PreviewPagina : Control
                     var (escala, _, _) = Transformacao();
                     var envolvente = EdicaoPagina.Mover(EdicaoPagina.Envolvente(_grupoInicial), dx, dy, Livre);
                     var (gx, gy, _) = Guias.Alinhar(envolvente, _fixos, area, LayoutFolha.Papel, LimiarGuiaPx / escala);
-                    dx = envolvente.X + gx - EdicaoPagina.Envolvente(_grupoInicial).X;
-                    dy = envolvente.Y + gy - EdicaoPagina.Envolvente(_grupoInicial).Y;
+                    // Onde a guia de borda/centro não pegou, gruda no espaço igual (fileiras com o mesmo espaço).
+                    var guiado = envolvente with { X = envolvente.X + gx, Y = envolvente.Y + gy };
+                    var (ex, ey, _) = Espacos.Igualar(guiado, _fixos, LimiarGuiaPx / escala, Math.Abs(gx) < 1e-9, Math.Abs(gy) < 1e-9);
+                    dx = guiado.X + ex - EdicaoPagina.Envolvente(_grupoInicial).X;
+                    dy = guiado.Y + ey - EdicaoPagina.Envolvente(_grupoInicial).Y;
                 }
                 // Como no Canva, a peça vai para onde o mouse levar, até para fora do papel (a margem só "puxa" pelo imã).
                 var novos = PermitirSobrepor ? EdicaoPagina.MoverGrupo(_grupoInicial, dx, dy, Livre)
@@ -731,6 +761,7 @@ sealed class PreviewPagina : Control
                 // Guias que valem na posição final (depois de encostar em outra peça, pode ter mudado).
                 _guias = ModifierKeys.HasFlag(Keys.Alt) ? []
                     : Guias.Alinhar(EdicaoPagina.Envolvente(novos), _fixos, area, LayoutFolha.Papel, 0.02).Linhas;
+                _espacos = ModifierKeys.HasFlag(Keys.Alt) ? [] : Espacos.Igualar(EdicaoPagina.Envolvente(novos), _fixos, 0).Marcas;
                 AplicarGrupo(novos);
                 break;
             }
@@ -843,7 +874,7 @@ sealed class PreviewPagina : Control
     /// <summary>Onde fica a alça ↻ na tela (embaixo da peça selecionada), ou null.</summary>
     private PointF? PosicaoAlcaGiro()
     {
-        if (_modo != ModoEdicao.Layout || _selecao.Count != 1 || _selecao.Min >= Ocupadas) return null;
+        if (_modo != ModoEdicao.Layout || _selecao.Count != 1 || _selecao.Min >= Ocupadas || SelecaoBloqueada) return null;
         var caixa = ParaTela(Caixa(_selecao.Min));
         return new PointF(caixa.X + caixa.Width / 2, caixa.Bottom + DistanciaAlcaGiro);
     }
@@ -875,7 +906,7 @@ sealed class PreviewPagina : Control
                 if (laco.Largura > 0.5 || laco.Altura > 0.5)
                 {
                     for (int i = 0; i < Ocupadas; i++)
-                        if (EdicaoPagina.Sobrepoe(laco, Caixa(i))) _selecao.UnionWith(ComGrupo(i));
+                        if (!Bloqueada(i) && EdicaoPagina.Sobrepoe(laco, Caixa(i))) _selecao.UnionWith(ComGrupo(i));
                 }
                 Invalidate();
                 break;
@@ -905,7 +936,7 @@ sealed class PreviewPagina : Control
         }
         _acao = Acao.Nenhuma;
         _indiceFoto = -1;
-        if (_guias.Count > 0) { _guias = []; Invalidate(); }
+        if (_guias.Count > 0 || _espacos.Count > 0) { _guias = []; _espacos = []; Invalidate(); }
     }
 
     private Retangulo RetanguloLaco()
@@ -948,6 +979,7 @@ sealed class PreviewPagina : Control
     public bool Empurrar(Keys tecla, bool grande)
     {
         if (_modo != ModoEdicao.Layout || LayoutFolha == null || Recortando) return false;
+        if (SelecaoBloqueada) return true; // travada: as setas não mexem
         double passo = grande ? 5 : 0.5;
         (double dx, double dy) = tecla switch
         {
@@ -1006,6 +1038,24 @@ sealed class PreviewPagina : Control
         for (int i = Ocupadas - 1; i >= 0; i--)
             if (EdicaoPagina.PontoDentroGirado(celulas[i], Giro(i), mm.X, mm.Y)) return i;
         return -1;
+    }
+
+    /// <summary>Alça branca com sombra suave e contorno cinza fino (como no Canva): se vê sobre qualquer foto.</summary>
+    private static void DesenharAlcaBranca(Graphics g, GraphicsPath forma)
+    {
+        var antes = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var sombra = (GraphicsPath)forma.Clone())
+        {
+            using var m = new Matrix();
+            m.Translate(0, 1.5f);
+            sombra.Transform(m);
+            using var pen = new Pen(Color.FromArgb(60, 0, 0, 0), 3f) { LineJoin = LineJoin.Round };
+            g.DrawPath(pen, sombra);
+        }
+        g.FillPath(Brushes.White, forma);
+        using (var borda = new Pen(Color.FromArgb(150, 120, 128, 140), 1f)) g.DrawPath(borda, forma);
+        g.SmoothingMode = antes;
     }
 
     /// <summary>Retângulo (em mm) que envolve a seleção (peças já giradas): é nele que ficam as alças.</summary>
@@ -1711,8 +1761,9 @@ sealed class PreviewPagina : Control
         }
 
         using (var contorno = new Pen(Color.FromArgb(90, tema.Destaque), 1) { DashStyle = DashStyle.Dash })
-        using (var sobMouse = new Pen(tema.Destaque, 2))
-        using (var selecionada = new Pen(tema.Destaque, 2))
+        // Como no Canva: contorno grosso e bem visível na peça sob o mouse e mais ainda na selecionada.
+        using (var sobMouse = new Pen(tema.Destaque, 2.5f) { LineJoin = LineJoin.Round })
+        using (var selecionada = new Pen(tema.Destaque, 3) { LineJoin = LineJoin.Round })
         {
             var sobGrupo = _sobMouse >= 0 && _acao == Acao.Nenhuma ? ComGrupo(_sobMouse).ToHashSet() : [];
             for (int i = 0; i < Ocupadas; i++)
@@ -1756,6 +1807,31 @@ sealed class PreviewPagina : Control
             }
         }
 
+        // Espaços iguais (setinhas rosa com a medida no meio)
+        if (_espacos.Count > 0)
+        {
+            var (e, ox, oy) = Transformacao();
+            using var caneta = new Pen(CorGuia, 1.5f);
+            foreach (var esp in _espacos)
+            {
+                PointF a, b;
+                if (esp.Horizontal) { a = new PointF(ox + (float)esp.Inicio * e, oy + (float)esp.Linha * e); b = new PointF(ox + (float)esp.Fim * e, a.Y); }
+                else { a = new PointF(ox + (float)esp.Linha * e, oy + (float)esp.Inicio * e); b = new PointF(a.X, oy + (float)esp.Fim * e); }
+                g.DrawLine(caneta, a, b);
+                // Tracinhos nas pontas.
+                if (esp.Horizontal) { g.DrawLine(caneta, a.X, a.Y - 5, a.X, a.Y + 5); g.DrawLine(caneta, b.X, b.Y - 5, b.X, b.Y + 5); }
+                else { g.DrawLine(caneta, a.X - 5, a.Y, a.X + 5, a.Y); g.DrawLine(caneta, b.X - 5, b.Y, b.X + 5, b.Y); }
+                string txt = Medidas.FormatarCm(esp.Tamanho) + " cm";
+                var tamTxt = TextRenderer.MeasureText(txt, Font);
+                var meio = new PointF((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+                var pilula = new Rectangle((int)(meio.X - tamTxt.Width / 2f - 6), (int)(meio.Y - tamTxt.Height / 2f - 2), tamTxt.Width + 12, tamTxt.Height + 4);
+                using (var fundo = new SolidBrush(CorGuia))
+                using (var path = Tema.Arredondado(pilula, pilula.Height / 2f))
+                    g.FillPath(fundo, path);
+                TextRenderer.DrawText(g, txt, Font, pilula, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+        }
+
         // Laço de seleção
         if (_acao == Acao.Laco)
         {
@@ -1770,59 +1846,61 @@ sealed class PreviewPagina : Control
         var sel = ParaTela(env);
         bool girada = _selecao.Count == 1 && Giro(_selecao.Min) != 0;
         if (_selecao.Count > 1 || girada)
-            using (var grupo = new Pen(tema.Destaque, 1) { DashStyle = DashStyle.Dot })
+            using (var grupo = new Pen(tema.Destaque, 2))
                 g.DrawRectangle(grupo, sel.X - 3, sel.Y - 3, sel.Width + 6, sel.Height + 6);
 
-        // Alça ↻ para girar (uma peça selecionada)
+        // Alça ↻ para girar (uma peça selecionada): bolinha branca com sombra, como no Canva.
         if (PosicaoAlcaGiro() is PointF ag)
         {
-            using (var haste = new Pen(tema.Destaque, 1.5f))
-                g.DrawLine(haste, ag.X, sel.Bottom, ag.X, ag.Y - 10);
-            var circulo = new RectangleF(ag.X - 10, ag.Y - 10, 20, 20);
-            using (var fundoAlca = new SolidBrush(Color.White)) g.FillEllipse(fundoAlca, circulo);
-            using (var bordaAlca = new Pen(tema.Destaque, 1.5f)) g.DrawEllipse(bordaAlca, circulo);
-            using var fonteAlca = new Font(Font.FontFamily, 10f, FontStyle.Bold);
-            TextRenderer.DrawText(g, "↻", fonteAlca, Rectangle.Round(circulo), tema.Destaque,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            var circulo = new RectangleF(ag.X - 12, ag.Y - 12, 24, 24);
+            using (var caminho = new GraphicsPath()) { caminho.AddEllipse(circulo); DesenharAlcaBranca(g, caminho); }
+            Icones.Desenhar(g, "⟳", RectangleF.Inflate(circulo, -5, -5), Color.FromArgb(40, 44, 52), 2f);
         }
 
-        using (var preenchimento = new SolidBrush(Color.White))
-        using (var borda = new Pen(tema.Destaque, 1.5f))
+        // Travada: no lugar das alças, um cadeado no canto (como no Canva).
+        if (SelecaoBloqueada)
         {
-            foreach (var (_, p) in Cantos(sel))
-            {
-                var alca = new RectangleF(p.X - TamanhoAlca / 2f, p.Y - TamanhoAlca / 2f, TamanhoAlca, TamanhoAlca);
-                g.FillRectangle(preenchimento, alca);
-                g.DrawRectangle(borda, alca.X, alca.Y, alca.Width, alca.Height);
-            }
-            // Alças dos lados (esticar/deformar): barrinhas arredondadas, como no Canva/Word.
-            if (PodeEsticar)
-                foreach (var (lado, p) in Lados(sel))
-                {
-                    bool deitada = lado is Bordas.Cima or Bordas.Baixo;
-                    float w = deitada ? 16 : 6, h = deitada ? 6 : 16;
-                    using var barra = Tema.Arredondado(new RectangleF(p.X - w / 2, p.Y - h / 2, w, h), 3);
-                    g.FillPath(preenchimento, barra);
-                    g.DrawPath(borda, barra);
-                }
+            var cadeado = new RectangleF(sel.Right - 12, sel.Top - 12, 24, 24);
+            using (var caminho = new GraphicsPath()) { caminho.AddEllipse(cadeado); DesenharAlcaBranca(g, caminho); }
+            Icones.Desenhar(g, "🔒", RectangleF.Inflate(cadeado, -5, -5), Color.FromArgb(40, 44, 52), 1.8f);
+            DesenharBarra(g, tema);
+            return;
         }
+
+        // Alças: bolinhas brancas nos cantos e pílulas brancas nos lados, com sombra (aparecem em qualquer foto).
+        foreach (var (_, p) in Cantos(sel))
+            using (var caminho = new GraphicsPath())
+            {
+                caminho.AddEllipse(p.X - 7, p.Y - 7, 14, 14);
+                DesenharAlcaBranca(g, caminho);
+            }
+        // Alças dos lados (esticar/deformar).
+        if (PodeEsticar)
+            foreach (var (lado, p) in Lados(sel))
+            {
+                bool deitada = lado is Bordas.Cima or Bordas.Baixo;
+                float w = deitada ? 22 : 8, h = deitada ? 8 : 22;
+                using var barra = Tema.Arredondado(new RectangleF(p.X - w / 2, p.Y - h / 2, w, h), 4);
+                DesenharAlcaBranca(g, barra);
+            }
 
         DesenharBarra(g, tema);
         // Etiqueta: tamanho em cm (uma peça) ou quantas estão selecionadas — só enquanto mexe (como no Canva);
         // parada, a barra flutuante fica no lugar dela e as medidas estão no painel Posição.
         if (_acao is not (Acao.Mover or Acao.Redimensionar or Acao.Esticar or Acao.Girar)) return;
+        // Como no Canva, a etiqueta anda junto com o mouse: posição ao mover, medida ao redimensionar, ângulo ao girar.
         string texto;
-        if (_selecao.Count == 1)
+        if (_acao == Acao.Girar) texto = $"{_giroAtual:0}°";
+        else if (_acao == Acao.Mover)
+            texto = $"X {Medidas.FormatarCm(env.X)}  ·  Y {Medidas.FormatarCm(env.Y)} cm";
+        else if (_selecao.Count == 1)
         {
             var c = celulas[_selecao.Min];
-            double giroSel = _acao == Acao.Girar ? _giroAtual : Giro(_selecao.Min);
-            texto = Medidas.FormatarTamanhoCm(c.Largura, c.Altura) + (giroSel != 0 ? $"  ·  {giroSel:0}°" : "");
+            texto = Medidas.FormatarTamanhoCm(c.Largura, c.Altura);
         }
         else texto = $"{_selecao.Count} peças  ·  {Medidas.FormatarTamanhoCm(env.Largura, env.Altura)}";
         var tam = TextRenderer.MeasureText(texto, Font);
-        // Etiqueta em cima da peça (embaixo fica a alça ↻); se não couber em cima, vai para baixo da alça.
-        var etiqueta = NaTela(new Rectangle((int)(sel.X + sel.Width / 2 - tam.Width / 2 - 6), (int)sel.Top - tam.Height - 14, tam.Width + 12, tam.Height + 6));
-        if (etiqueta.Top < 4) etiqueta.Y = (int)sel.Bottom + DistanciaAlcaGiro + 16;
+        var etiqueta = NaTela(new Rectangle(_mouseAgora.X + 18, _mouseAgora.Y + 20, tam.Width + 12, tam.Height + 6));
         using (var fundo = new SolidBrush(tema.Destaque))
         using (var path = Tema.Arredondado(etiqueta, 6))
             g.FillPath(fundo, path);

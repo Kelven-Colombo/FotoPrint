@@ -139,6 +139,12 @@ sealed class ItemImagem : IDisposable
     public int Grupo { get; set; }
     /// <summary>Grupo que vale agora (fora de folha manual não há grupo).</summary>
     public int GrupoNaFolha => Fixa ? Grupo : 0;
+    /// <summary>
+    /// Peça travada (🔒, como no Canva): não sai do lugar, não muda de tamanho nem gira, e não é excluída sem destravar.
+    /// Só vale em folha manual (<see cref="Fixa"/>, é lá que a posição fica guardada); cópias novas não herdam.
+    /// </summary>
+    public bool Bloqueada { get; set; }
+    public bool BloqueadaNaFolha => Fixa && Bloqueada;
 
     /// <summary>Enquadramento da foto dentro do quadro (-1 a 1; 0 = centro). Vale para todas as cópias.</summary>
     public double DeslocX { get; set; }
@@ -461,11 +467,11 @@ sealed class ItemImagem : IDisposable
 /// <summary>Como uma foto estava na lista (para o Ctrl+Z e para abrir projetos).</summary>
 sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int Rotacao, double LarguraMm, double AlturaMm, bool Travada,
     Retangulo? Recorte, int FolhaFixa = -1, Retangulo MolduraFixa = default, double GiroFixo = 0, bool EspelharH = false, bool EspelharV = false,
-    double ProntaL = 0, double ProntaA = 0, Encaixe? Encaixe = null, int Grupo = 0, double Arredondar = 0)
+    double ProntaL = 0, double ProntaA = 0, Encaixe? Encaixe = null, int Grupo = 0, double Arredondar = 0, bool Bloqueada = false)
 {
     public static FotoNaLista De(ItemImagem i) =>
         new(i, i.Copias, i.DeslocX, i.DeslocY, i.Rotacao, i.LarguraMm, i.AlturaMm, i.ProporcaoTravada, i.Recorte,
-            i.FolhaFixa, i.MolduraFixa, i.GiroFixo, i.EspelharH, i.EspelharV, i.ProntaLarguraMm, i.ProntaAlturaMm, i.EncaixeProprio, i.Grupo, i.Arredondar);
+            i.FolhaFixa, i.MolduraFixa, i.GiroFixo, i.EspelharH, i.EspelharV, i.ProntaLarguraMm, i.ProntaAlturaMm, i.EncaixeProprio, i.Grupo, i.Arredondar, i.Bloqueada);
 
     public void AplicarNoItem()
     {
@@ -480,6 +486,7 @@ sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int
         Item.ProntaAlturaMm = ProntaA;
         Item.EncaixeProprio = Encaixe;
         Item.Grupo = Grupo;
+        Item.Bloqueada = Bloqueada;
         Item.Arredondar = Arredondar;
         Item.Recorte = null; // espelho antes do recorte: senão o recorte guardado seria espelhado de novo
         Item.EspelharH = EspelharH;

@@ -1,4 +1,4 @@
-using System.Drawing.Drawing2D;
+﻿using System.Drawing.Drawing2D;
 
 namespace FotoPrint.App;
 
@@ -70,6 +70,16 @@ sealed class ArrasteLista : Control
         _mouse = PointToClient(tela);
         _anim.Mover(_mouse.Y + _rolagem);
         Invalidate();
+    }
+
+    /// <summary>Soltou fora da lista (em cima de uma folha): a ordem não muda.</summary>
+    public void Cancelar()
+    {
+        if (_acabou) return;
+        _acabou = true;
+        _timer.Stop();
+        _rodinha.Dispose();
+        Terminou?.Invoke(null, (int)Math.Round(_rolagem));
     }
 
     /// <summary>Soltou: a linha desliza até o lugar e então avisa a ordem nova.</summary>

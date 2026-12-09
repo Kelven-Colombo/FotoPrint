@@ -12,7 +12,7 @@ sealed partial class MainForm
         string? motivo = _frenteVerso ? "No frente e verso as peças ficam presas ao par (frente e verso)."
             : _multiplicador.Value > 1 ? "Com o \"Multiplicar a lista\" acima de ×1, cada cópia vira várias peças.\nVolte para ×1 para levar peças de uma folha para outra."
             : null;
-        if (motivo != null && avisar) MessageBox.Show(this, motivo, "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        if (motivo != null && avisar) Avisar(motivo.Replace('\n', ' '), ms: 6000);
         return motivo == null;
     }
 
@@ -242,6 +242,7 @@ sealed partial class MainForm
     /// </summary>
     private void AoConcluirEdicao()
     {
+        PedirMiniaturas();
         int p = _paginaAtual;
         if (_esticadas is var (pe, esticadas) && pe == p)
         {
@@ -415,6 +416,44 @@ sealed partial class MainForm
         SelecionarItensNaFolha(itens);
     }
 
+    /// <summary>Alguma das peças está travada (🔒).</summary>
+    private bool TemTravada(IReadOnlyList<int> indices) =>
+        indices.Any(i => i < _preview.Pecas.Count && _preview.Pecas[i].BloqueadaNaFolha);
+
+    /// <summary>
+    /// Travar / destravar (Alt+Shift+L, como no Canva). Travar deixa as folhas manuais (a posição fica guardada na peça).
+    /// Se alguma estiver travada, destrava todas; senão, trava todas.
+    /// </summary>
+    private void AlternarTrava(IReadOnlyList<int> indices)
+    {
+        if (_modoPoster || indices.Count == 0 || !PodeMexerEntreFolhas(avisar: true)) return;
+        _preview.CancelarRecorte();
+        bool destravar = TemTravada(indices);
+        int p = FolhaAtivaValida;
+        List<ItemImagem> itens;
+        if (destravar)
+            itens = indices.Where(i => i < _preview.Pecas.Count).Select(i => _preview.Pecas[i]).ToList();
+        else
+        {
+            var mapa = FixarTodasAsFolhas();
+            itens = indices.Select(i => mapa.GetValueOrDefault((p, i))).OfType<ItemImagem>().ToList();
+        }
+        foreach (var it in itens) it.Bloqueada = !destravar;
+        RecriarLinhas();
+        Recalcular();
+        SelecionarItensNaFolha(itens);
+        Avisar(destravar ? (itens.Count == 1 ? "Peça destravada" : $"{itens.Count} peças destravadas")
+            : (itens.Count == 1 ? "Peça travada: não sai do lugar" : $"{itens.Count} peças travadas: não saem do lugar"), desfazer: true);
+    }
+
+    /// <summary>Peça travada não sai, não é excluída nem recortada: avisa e diz como destravar. True = impediu.</summary>
+    private bool ImpedidoPelaTrava(IReadOnlyList<int> indices)
+    {
+        if (!TemTravada(indices)) return false;
+        Avisar("Peça travada 🔒  ·  destrave primeiro (Alt+Shift+L ou o cadeado da barra)", ms: 4500);
+        return true;
+    }
+
     /// <summary>Tem grupo entre as peças selecionadas (para mostrar "Desagrupar").</summary>
     private bool TemGrupo(IReadOnlyList<int> indices) =>
         indices.Any(i => i < _preview.Pecas.Count && _preview.Pecas[i].GrupoNaFolha != 0);
@@ -428,6 +467,7 @@ sealed partial class MainForm
     /// </summary>
     private void RemoverSelecao(IReadOnlyList<int> indices)
     {
+        if (ImpedidoPelaTrava(indices)) return;
         if (!_soltas || _modoPoster || !PodeMexerEntreFolhas(avisar: false)) { RemoverPecas(PecasPorFoto(indices)); return; }
         _preview.CancelarRecorte();
         int p = FolhaAtivaValida;
@@ -438,6 +478,7 @@ sealed partial class MainForm
         _preview.LimparSelecao();
         RecriarLinhas();
         Recalcular();
+        Avisar(indices.Count == 1 ? "Foto excluída" : $"{indices.Count} fotos excluídas", desfazer: true);
     }
 
     private void DuplicarPecas(List<(ItemImagem Item, int Copias)> alvo)
@@ -457,6 +498,8 @@ sealed partial class MainForm
         _preview.LimparSelecao();
         RecriarLinhas();
         Recalcular();
+        int tiradas = alvo.Sum(a => a.Copias);
+        Avisar(tiradas == 1 ? "Foto excluída" : $"{tiradas} fotos excluídas", desfazer: true);
     }
 
     /// <summary>
@@ -502,8 +545,8 @@ sealed partial class MainForm
         linha.CorteAlterado += (_, _) => Recalcular();
         linha.Clicada += (_, _) => SelecionarFotoNaFolha(item);
         linha.ArrasteComecou += ComecarArrasteLinha;
-        linha.ArrasteMoveu += tela => _arrasteLista?.Mover(tela);
-        linha.ArrasteTerminou += _ => _arrasteLista?.Soltar();
+        linha.ArrasteMoveu += tela => MoverArrasteLinha(linha, tela);
+        linha.ArrasteTerminou += SoltarArrasteLinha;
         linha.MenuPedido += (l, ponto) =>
         {
             // Seleciona as peças desta foto na folha e abre o mesmo menu da peça ali na linha.

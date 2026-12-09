@@ -384,8 +384,12 @@ sealed partial class MainForm
     /// <summary>Modo da lateral: 0 = Fotos, 1 = Frente e verso, 2 = Pôster.</summary>
     private int ModoAtual => _modoPoster ? 2 : _frenteVerso ? 1 : 0;
 
+    /// <summary>Como estava o "Editar página" antes de ir para o frente e verso / pôster.</summary>
+    private bool _editarAntesDoModo = true;
+
     private void AplicarModo(int modo)
     {
+        int anterior = ModoAtual;
         _modoPoster = modo == 2;
         _frenteVerso = modo == 1;
         _segModo.Selecionado = modo;
@@ -401,7 +405,11 @@ sealed partial class MainForm
             _segTamanho.Selecionado = SegDoModo(0);
             MostrarModoTamanho();
         }
-        if (modo != 0) _swEditar.Checked = false;      // frente e verso e pôster: peças sempre na grade
+        // Frente e verso e pôster: peças sempre na grade. Ao voltar para Fotos, o "Editar página" volta como estava
+        // (antes ficava desligado e parecia que a folha tinha travado: nenhuma peça mexia).
+        if (modo != 0 && anterior == 0) _editarAntesDoModo = _swEditar.Checked;
+        if (modo != 0) _swEditar.Checked = false;
+        else if (anterior != 0 && _editarAntesDoModo) _swEditar.Checked = true;
         if (_modoPoster) _swMoverFoto.Checked = false;
         _swEditar.Visible = modo == 0;
         _swMoverFoto.Visible = !_modoPoster;

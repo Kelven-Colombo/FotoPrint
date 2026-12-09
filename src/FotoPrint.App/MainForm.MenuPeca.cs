@@ -73,6 +73,12 @@ sealed partial class MainForm
         }
         if (entreFolhas && pecas >= 2) m.Item("▣", "Agrupar", () => AgruparSelecao(indices), "Ctrl+G");
         if (TemGrupo(indices)) m.Item("◫", "Desagrupar", () => DesagruparSelecao(indices), "Ctrl+Shift+G");
+        if (entreFolhas)
+        {
+            bool travada = TemTravada(indices);
+            m.Item(travada ? "🔓" : "🔒", travada ? "Destravar" : "Travar", () => AlternarTrava(indices), "Alt+Shift+L",
+                dica: travada ? null : "A peça não sai do lugar, não muda de tamanho nem gira sem querer");
+        }
         if (_swEditar.Checked) m.Item("📐", "Organizar e camadas…", () => AbrirPainelPosicao(), dica: "Medidas, posição, giro e a ordem das camadas");
         m.Linha();
 

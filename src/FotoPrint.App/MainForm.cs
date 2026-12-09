@@ -118,7 +118,10 @@ sealed partial class MainForm : Form
         // Com a lateral direita escondida, o Imprimir (que mora no pé dela) aparece aqui em cima.
         _btnImprimirTopo = new Botao { Text = "🖨  Imprimir", Width = 130, Height = 40, Estilo = EstiloBotao.Primario, Margin = new Padding(8, 0, 0, 0), Visible = false };
         dicas.SetToolTip(_btnImprimirTopo, "Imprimir (Ctrl+P): mostra um resumo antes");
-        acoes.Controls.AddRange([_btnImprimirTopo, _btnTema, btnTelaCheia, btnConfig, btnPresets]);
+        var btnAtalhos = new Botao { Text = "?", Width = 42, Height = 40, Estilo = EstiloBotao.Fantasma, Font = Tema.Fonte(12, FontStyle.Bold), Margin = Padding.Empty };
+        dicas.SetToolTip(btnAtalhos, "Atalhos do teclado (F1)");
+        btnAtalhos.Click += (_, _) => MostrarAtalhos();
+        acoes.Controls.AddRange([_btnImprimirTopo, _btnTema, btnAtalhos, btnTelaCheia, btnConfig, btnPresets]);
 
         // Meio da faixa: « (lista) | Mover foto, Editar página, Alinhar... (ou Pôster inteiro | Folha a folha) | » (lateral)
         var barra = _barraCentro = new Panel { Dock = DockStyle.Fill, Padding = new Padding(4, 11, 4, 11) };
@@ -140,7 +143,9 @@ sealed partial class MainForm : Form
         // Só no modo pôster: ver o pôster inteiro ou folha por folha.
         _segVisao = new Segmentado { Opcoes = ["Pôster inteiro", "Folha a folha"], Width = 236, Height = 40, Visible = false, Margin = Padding.Empty };
         _segVisao.Escolheu += (_, _) => { _visaoGeral = _segVisao.Selecionado == 0; IrParaPagina(_paginaAtual); };
-        barraEdicao.Controls.AddRange([_swMoverFoto, _swEditar, _btnAlinhar, _btnAcaoEdicao, _segVisao]);
+        _barraSelecao = MontarBarraSelecao(dicas);
+        barraEdicao.Controls.AddRange([_swMoverFoto, _swEditar, _btnAlinhar, _barraSelecao, _btnAcaoEdicao, _segVisao]);
+        barraEdicao.Resize += (_, _) => AtualizarBarraSelecao();
         // « » : recolher/mostrar a lista de imagens e a lateral de tamanhos (prévia maior).
         _btnLista = new Botao { Width = 36, Height = 40, Dock = DockStyle.Left, Estilo = EstiloBotao.Fantasma, Font = Tema.Fonte(16, FontStyle.Bold) };
         _btnLateral = new Botao { Width = 36, Height = 40, Dock = DockStyle.Right, Estilo = EstiloBotao.Fantasma, Font = Tema.Fonte(16, FontStyle.Bold) };
@@ -252,7 +257,11 @@ sealed partial class MainForm : Form
         dicas.SetToolTip(_btnDuplicarFolha, "Duplicar esta folha (Ctrl+Shift+D)");
         _btnNovaFolha.Click += (_, _) => NovaFolhaEmBranco();
         _btnDuplicarFolha.Click += (_, _) => DuplicarFolha();
-        barraPaginas.Controls.AddRange([_btnAnterior, _rotuloPagina, _btnProxima, _btnNovaFolha, _btnDuplicarFolha]);
+        // Miniaturas das folhas (como no Canva): abre/fecha uma faixa embaixo da prévia.
+        _btnMiniaturas = new Botao { Text = "▦", Width = 36, Height = 36, Estilo = EstiloBotao.Fantasma, Margin = new Padding(6, 0, 0, 0) };
+        dicas.SetToolTip(_btnMiniaturas, "Miniaturas das folhas: clique para ir, arraste para mudar a ordem");
+        _btnMiniaturas.Click += (_, _) => AlternarMiniaturas();
+        barraPaginas.Controls.AddRange([_btnAnterior, _rotuloPagina, _btnProxima, _btnNovaFolha, _btnDuplicarFolha, _btnMiniaturas]);
         _preview.Controls.Add(barraPaginas);
 
         // Zoom: barrinha flutuando no canto da prévia (não gasta altura da tela).
@@ -290,6 +299,9 @@ sealed partial class MainForm : Form
         barraPaginas.SizeChanged += (_, _) => PosicionarFlutuantes();
 
         centro.Controls.Add(_preview);
+        _miniaturas = new MiniaturasFolhas { Dock = DockStyle.Bottom, Height = 132, Visible = _config.MiniaturasAbertas };
+        MontarMiniaturas();
+        centro.Controls.Add(_miniaturas);
 
         // ---------- Direita: Fotos | Frente/verso | Pôster, e o cartão de impressão fixo no pé ----------
         var direita = _painelDireito = new Panel { Dock = DockStyle.Fill, Margin = new Padding(6, 12, 10, 10) };
@@ -408,8 +420,10 @@ sealed partial class MainForm : Form
                 new("⧉", "duplicar", "Duplicar (Ctrl+D)"),
                 new("🗑", "excluir", "Excluir (Delete)"),
             };
+            if (TemTravada(sel)) return [new("🔓", "travar", "Destravar (Alt+Shift+L)"), new("…", "mais", "Mais opções")];
             if (TemGrupo(sel)) b.Add(new("◫", "desagrupar", "Desagrupar (Ctrl+Shift+G)"));
             else if (sel.Count >= 2 && PodeMexerEntreFolhas(avisar: false)) b.Add(new("▣", "agrupar", "Agrupar (Ctrl+G)"));
+            if (PodeMexerEntreFolhas(avisar: false)) b.Add(new("🔒", "travar", "Travar: não sai do lugar (Alt+Shift+L)"));
             b.Add(new("📐", "posicao", "Organizar: alinhar, medidas e camadas"));
             b.Add(new("…", "mais", "Mais opções"));
             return b;
@@ -423,12 +437,13 @@ sealed partial class MainForm : Form
                 case "excluir": RemoverSelecao(sel); break;
                 case "agrupar": AgruparSelecao(sel); break;
                 case "desagrupar": DesagruparSelecao(sel); break;
+                case "travar": AlternarTrava(sel); break;
                 case "posicao": AbrirPainelPosicao(); break;
                 case "mais": MostrarMenu(MontarMenuPeca(sel), _preview, ponto); break;
             }
         };
         _preview.EdicaoConcluida += AoConcluirEdicao;
-        _preview.SelecaoMudou += () => { MarcarLinhasSelecionadas(); MostrarLinhaSelecionada(); PedirAtualizarPosicao(); };
+        _preview.SelecaoMudou += () => { AtualizarBarraSelecao(); MarcarLinhasSelecionadas(); MostrarLinhaSelecionada(); PedirAtualizarPosicao(); };
         _preview.RolarPagina += direcao => IrParaPagina(_paginaAtual + direcao);
         // Folhas uma embaixo da outra (como no Canva): clicar numa folha a torna a ativa; o rótulo segue a do meio da tela.
         _preview.DadosDaPagina = p => p >= 0 && p < _paginas.Count ? (_paginas[p], CelulasDaPagina(p), GiroDasPecas(p)) : ([], [], null);

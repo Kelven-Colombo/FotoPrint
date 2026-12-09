@@ -138,6 +138,7 @@ sealed partial class MainForm
         bool menus = !_telaCheia;
         _raiz.RowStyles[0].Height = menus ? Med(AlturaCabecalho) : 0;
         _cabecalho.Visible = _barraZoom.Visible = _barraPaginas.Visible = menus;
+        _miniaturas.Visible = menus && _config.MiniaturasAbertas;
         _centro.Margin = menus ? Tema.E(new Padding(6, 10, 6, 10)) : Padding.Empty;
         if (menus) AplicarLaterais();
         else
@@ -150,6 +151,23 @@ sealed partial class MainForm
         _preview.DefinirZoom(1f);
         if (_telaCheia) { _preview.Focus(); MostrarAvisoTelaCheia(); }
         else if (_avisoTelaCheia != null) _avisoTelaCheia.Visible = false;
+    }
+
+    private AvisoRapido? _avisoRapido;
+
+    /// <summary>
+    /// Aviso rápido embaixo da folha (toast, como no Canva), no lugar de janelas de mensagem. Com
+    /// <paramref name="desfazer"/>, mostra o botão "Desfazer" (o mesmo do Ctrl+Z).
+    /// </summary>
+    private void Avisar(string texto, bool desfazer = false, int ms = 4000)
+    {
+        if (_avisoRapido == null)
+        {
+            _avisoRapido = new AvisoRapido();
+            _preview.Controls.Add(_avisoRapido);
+            _preview.Resize += (_, _) => _avisoRapido.Reposicionar();
+        }
+        _avisoRapido.Mostrar(texto, desfazer ? "Desfazer" : null, desfazer ? Desfazer : null, ms);
     }
 
     /// <summary>Avisinho "F11 ou Esc para sair" (ou outro texto) por alguns segundos no topo da folha.</summary>
@@ -234,9 +252,10 @@ sealed partial class MainForm
     /// </summary>
     private static void TrocarLugaresPelaOrdem(List<ItemImagem> antes, List<ItemImagem> depois)
     {
-        var lugares = antes.Where(i => i.Fixa).Select(i => (i.FolhaFixa, Cx: i.MolduraFixa.X + i.MolduraFixa.Largura / 2,
+        // Peças travadas (🔒) ficam onde estão: só as outras trocam de lugar.
+        var lugares = antes.Where(i => i.Fixa && !i.Bloqueada).Select(i => (i.FolhaFixa, Cx: i.MolduraFixa.X + i.MolduraFixa.Largura / 2,
             Cy: i.MolduraFixa.Y + i.MolduraFixa.Altura / 2)).ToList();
-        var fixas = depois.Where(i => i.Fixa).ToList();
+        var fixas = depois.Where(i => i.Fixa && !i.Bloqueada).ToList();
         for (int k = 0; k < fixas.Count && k < lugares.Count; k++)
         {
             var (folha, cx, cy) = lugares[k];
@@ -277,6 +296,57 @@ sealed partial class MainForm
             arraste.Parent?.Controls.Remove(arraste);
             BeginInvoke(arraste.Dispose);
         };
+    }
+
+    /// <summary>Onde a foto arrastada da lista cairia, se for solta agora (em cima de uma folha); null = na lista.</summary>
+    private (int Folha, PointF Mm)? _fotoParaFolha;
+
+    /// <summary>
+    /// Arrastando uma linha: dentro da lista, muda a ordem; em cima de uma folha (como levar uma foto do painel
+    /// do Canva para a página), mostra onde ela vai cair.
+    /// </summary>
+    private void MoverArrasteLinha(LinhaImagem linha, Point tela)
+    {
+        _arrasteLista?.Mover(tela);
+        _fotoParaFolha = null;
+        if (!_modoPoster && _preview.Visible && _preview.ClientRectangle.Contains(_preview.PointToClient(tela))
+            && _preview.PontoNaFolha(_preview.PointToClient(tela)) is var (folha, mm))
+        {
+            _fotoParaFolha = (folha, mm);
+            var (l, a) = MotorLivre.CaberNaArea(TamanhoNaFolha(linha.Item).Largura, TamanhoNaFolha(linha.Item).Altura, _layout.AreaUtil);
+            _preview.MostrarFotoChegando(folha, new Retangulo(mm.X - l / 2, mm.Y - a / 2, l, a));
+        }
+        else _preview.MostrarFotoChegando(-1, null);
+    }
+
+    private void SoltarArrasteLinha(LinhaImagem linha)
+    {
+        _preview.MostrarFotoChegando(-1, null);
+        if (_fotoParaFolha is not var (folha, mm)) { _arrasteLista?.Soltar(); return; }
+        _fotoParaFolha = null;
+        _arrasteLista?.Cancelar();
+        BeginInvoke(() => SoltarFotoNaFolha(linha.Item, folha, mm));
+    }
+
+    /// <summary>Uma cópia da foto entra na folha, centrada no ponto onde foi solta (as cópias copiadas não mudam).</summary>
+    private void SoltarFotoNaFolha(ItemImagem item, int folha, PointF mm)
+    {
+        if (!PodeMexerEntreFolhas(avisar: true)) return;
+        var (copiadas, posicoes) = (_copiadas, _posicoesCopiadas);
+        try
+        {
+            _copiadas = [(item, 1)];
+            _posicoesCopiadas = [];
+            _paginaAtual = folha;
+            _pontoColar = mm;
+            if (!_swEditar.Checked) _swEditar.Checked = true;
+            ColarNaFolhaAtiva();
+        }
+        finally
+        {
+            (_copiadas, _posicoesCopiadas) = (copiadas, posicoes);
+            _pontoColar = null;
+        }
     }
 
     private static Label Rotulo(string texto) => new()

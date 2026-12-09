@@ -179,6 +179,7 @@ sealed partial class MainForm
             if (keyData == (Keys.Control | Keys.D)) { DuplicarSelecao(_preview.Selecionadas); return true; }
             if (keyData == (Keys.Control | Keys.G)) { AgruparSelecao(_preview.Selecionadas); return true; }
             if (keyData == (Keys.Control | Keys.Shift | Keys.G)) { DesagruparSelecao(_preview.Selecionadas); return true; }
+            if (keyData == (Keys.Alt | Keys.Shift | Keys.L)) { AlternarTrava(_preview.Selecionadas); return true; }
             if (foco != _preview && (keyData & ~Keys.Shift) is Keys.Left or Keys.Right or Keys.Up or Keys.Down
                 && _preview.Empurrar(keyData & ~Keys.Shift, keyData.HasFlag(Keys.Shift))) return true;
             if (keyData == Keys.Escape && !_telaCheia) { _preview.LimparSelecao(); return true; }
@@ -207,6 +208,8 @@ sealed partial class MainForm
         switch (keyData)
         {
             case Keys.F11: AlternarTelaCheia(); return true;
+            // Ctrl+/: tecla "/" do teclado americano (OemQuestion), do ABNT2 (0xC1, ao lado do Shift direito) ou do numérico.
+            case Keys.F1: case Keys.Control | Keys.OemQuestion: case Keys.Control | (Keys)0xC1: case Keys.Control | Keys.Divide: MostrarAtalhos(); return true;
             case Keys.Escape when _telaCheia: AlternarTelaCheia(); return true;
             case Keys.Control | Keys.N: NovoProjeto(); return true;
             case Keys.Control | Keys.Shift | Keys.N: Janelas.Atual?.NovaJanela(null, this); return true;
@@ -261,6 +264,7 @@ sealed partial class MainForm
             _btnAcaoEdicao.Visible = _itens.Any(i => i.DeslocX != 0 || i.DeslocY != 0);
         }
         else _btnAcaoEdicao.Visible = false;
+        AtualizarBarraSelecao();
     }
 
     private void DesfazerEdicao()
@@ -300,5 +304,12 @@ sealed partial class MainForm
         _pendentes.AddRange(arquivos);
         _timerChegada.Stop();
         _timerChegada.Start();
+    }
+
+    /// <summary>F1 / Ctrl+/ / botão "?": a lista de atalhos.</summary>
+    private void MostrarAtalhos()
+    {
+        using var janela = new AtalhosForm();
+        janela.ShowDialog(this);
     }
 }

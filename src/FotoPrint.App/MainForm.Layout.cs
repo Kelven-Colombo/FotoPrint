@@ -87,6 +87,7 @@ sealed partial class MainForm
         _avisoMargem.Visible = !margem;
         _grupoFolhas.Visible = _linhaJuntar.Visible = ModoLivreElementos;
         PedirAtualizarPosicao();
+        PedirMiniaturas();
         RegistrarEstado(); // toda mudança que passa por aqui entra no Ctrl+Z
     }
 
@@ -118,6 +119,7 @@ sealed partial class MainForm
             _btnAnterior.Enabled = _paginaAtual > 0;
             _btnProxima.Enabled = _paginaAtual < totalFolhas - 1;
             _btnNovaFolha.Visible = _btnDuplicarFolha.Visible = false;
+            if (_miniaturas != null) _miniaturas.Ativa = _paginaAtual;
             return;
         }
 
@@ -137,6 +139,7 @@ sealed partial class MainForm
         AtualizarBarraEdicao();
         AtualizarRotuloPagina();
         PedirAtualizarPosicao();
+        if (_miniaturas != null) _miniaturas.Ativa = _paginaAtual;
     }
 
     private void AtualizarRotuloPagina()

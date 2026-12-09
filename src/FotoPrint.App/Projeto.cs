@@ -37,6 +37,8 @@ sealed class FotoProjeto
     public Encaixe? Encaixe { get; set; }
     /// <summary>Grupo da peça (Ctrl+G); 0 = sem grupo.</summary>
     public int Grupo { get; set; }
+    /// <summary>Peça travada (🔒) na folha manual.</summary>
+    public bool Bloqueada { get; set; }
     /// <summary>Cantos arredondados (0 = retos, 1 = totalmente redondos).</summary>
     public double Arredondar { get; set; }
 }
@@ -148,6 +150,7 @@ static class Projeto
                     ProntaAlturaMm = item.ProntaAlturaMm,
                     Encaixe = item.EncaixeProprio,
                     Grupo = item.Fixa ? item.Grupo : 0,
+                    Bloqueada = item.Fixa && item.Bloqueada,
                     Arredondar = item.Arredondar,
                 });
             }

@@ -28,6 +28,8 @@ public sealed class ConfigApp
     public bool OpcoesAbertas { get; set; } // não é mais usada (a seção sempre abre recolhida); fica pelo JSON antigo
     /// <summary>Laterais recolhidas (botões « » em cima da prévia), para a prévia ficar maior.</summary>
     public bool ListaRecolhida { get; set; }
+    /// <summary>Faixa de miniaturas das folhas embaixo da prévia aberta.</summary>
+    public bool MiniaturasAbertas { get; set; }
     public bool LateralRecolhida { get; set; }
     /// <summary>Largura (px a 100%) da lista de fotos e da lateral de tamanhos, puxadas com o mouse; 0 = padrão.</summary>
     public int LarguraLista { get; set; }

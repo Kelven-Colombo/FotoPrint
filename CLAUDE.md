@@ -707,6 +707,39 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   botões "ligados" contorno `Foco`, cards de tamanho/pôster contorno de 2 px, opções do `Segmentado` fundo + contorno,
   linhas da lista de imagens (`LinhaImagem.AcompanharMouse`: todos os controles de dentro avisam) e do painel Camadas
   contorno, peça na folha contorno de 2 px. Menus continuam só com o fundo.
+- **Seleção na folha como no Canva (09/12/2026, 2ª rodada):** peça sob o mouse 2,5 px e selecionada 3 px (`Destaque`);
+  alças = bolinhas brancas nos cantos, pílulas brancas nos lados e ↻ numa bolinha branca, todas com sombra e contorno
+  cinza fino (`DesenharAlcaBranca`), visíveis sobre qualquer foto. Seleção de várias/girada: retângulo cheio de 2 px.
+- **"Editar página" volta ao voltar para Fotos:** frente e verso e pôster desligam a chave; antes ela ficava desligada
+  ao voltar e parecia que a folha tinha travado (o painel Camadas religava). Agora `AplicarModo` guarda
+  (`_editarAntesDoModo`) e devolve.
+
+### Versão 1.6.0: sugestões de UX como no Canva (09/12/2026, pedido do usuário: "aplica todas"; a cor continua a nossa)
+- **Medidas ao vivo:** a etiqueta segue o mouse (18/20 px ao lado): mover = "X · Y cm" do canto da seleção; redimensionar =
+  medida (várias: "N peças · medida"); girar = ângulo.
+- **Espaços iguais (como no Canva):** ao mover, se o vão até a vizinha (na mesma faixa) fica igual a outro vão que já
+  existe, ou a peça fica no meio de duas, gruda (mesmo limiar das guias) e mostra as marcas rosa com o valor em cm.
+  Lógica em `Core.Espacos.Igualar` (com testes); só no eixo que a guia não prendeu; Alt desliga.
+- **Barra de cima conforme a seleção** (`MontarBarraSelecao`/`AtualizarBarraSelecao` em MainForm.EdicaoPagina.cs): com
+  peças selecionadas, a faixa troca o "Mover foto" por ícones: recortar a foto (1 peça), espelhar ▾, cantos, travar,
+  Organizar. Os que não cabem (1366) somem de trás para frente.
+- **Travar peça** (🔒, Alt+Shift+L, menu da peça, barra flutuante e barra de cima): `ItemImagem.Bloqueada` (só vale em
+  folha manual: `BloqueadaNaFolha`; travar deixa as folhas manuais). Travada: seleciona, mas não move, redimensiona,
+  estica, gira, nem anda com as setas/painel Organizar; excluir, recortar (Ctrl+X), girar e alinhar avisam
+  (`ImpedidoPelaTrava`); laço e Ctrl+A não pegam; ao reordenar a lista ela fica no lugar. Cadeado branco no canto no lugar
+  das alças. No Ctrl+Z (`FotoNaLista.Bloqueada`) e no projeto (`FotoProjeto.Bloqueada`); "Arrumar sozinho" destrava.
+- **Arrastar foto da lista para a folha:** levando a linha (o mesmo arraste de mudar a ordem) para cima de uma folha
+  aparece o fantasma "Soltar na folha N" (`PreviewPagina.MostrarFotoChegando`); soltar põe UMA cópia centrada no ponto
+  (`SoltarFotoNaFolha`, via `ColarNaFolhaAtiva` com `_pontoColar`) e a ordem da lista não muda (`ArrasteLista.Cancelar`).
+- **Miniaturas das folhas** (botão ▦ na pílula das páginas; lembrado em `ConfigApp.MiniaturasAbertas`): faixa embaixo
+  da prévia (`MiniaturasFolhas`) desenhada com a mesma fonte da prévia da impressão (`FontePreviaImpressao`), refeita
+  250 ms depois de cada `Recalcular`/edição (`PedirMiniaturas`). Clique = vai para a folha; arrastar = muda a ordem
+  (`ReordenarFolha`: folhas manuais, renumera `FolhaFixa`/em branco e a lista segue as folhas). Some na tela cheia.
+- **Lista de atalhos:** F1, Ctrl+/ (também a tecla "/" do ABNT2) ou o botão "?" do cabeçalho (`AtalhosForm`).
+- **Avisos rápidos (toast)** embaixo da folha (`AvisoRapido`, `MainForm.Avisar(texto, desfazer)`): pílula escura,
+  some em ~4 s (para com o mouse em cima). Excluir peças/folha, tirar da folha, travar e mover folha mostram "Desfazer"
+  (o mesmo Ctrl+Z). Os avisos de "não dá para alinhar" e "não dá com multiplicador / frente e verso" deixaram de ser
+  janelas de mensagem.
 
 ### Arrastar e soltar (adiantado da Fase 6)
 - Arrastar arquivos ou pastas do Explorer para qualquer parte da janela. Pastas: as imagens de dentro (sem subpastas), por nome.

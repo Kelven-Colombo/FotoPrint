@@ -120,6 +120,7 @@ sealed partial class MainForm
         RecriarLinhas();
         Recalcular();
         IrParaPagina(Math.Min(p, Math.Max(0, _paginas.Count - 1)), rolar: true);
+        Avisar($"Folha {p + 1} excluída", desfazer: true);
     }
 
     /// <summary>"Cortar para preencher" só destas fotos; igual ao geral = volta a seguir o geral.</summary>
@@ -360,5 +361,78 @@ sealed partial class MainForm
         _itens.InsertRange(pos, partes);
         RecriarLinhas();
         Recalcular();
+    }
+
+    // ---------------- Miniaturas das folhas (faixa embaixo da prévia) ----------------
+
+    private MiniaturasFolhas _miniaturas = null!;
+    private Botao _btnMiniaturas = null!;
+    private readonly System.Windows.Forms.Timer _timerMiniaturas = new() { Interval = 250 };
+
+    private void MontarMiniaturas()
+    {
+        _miniaturas.Quantidade = () => _modoPoster ? _folhasPoster.Count : _paginas.Count;
+        _miniaturas.Tamanho = p => FontePreviaImpressao().Tamanho(p);
+        _miniaturas.Desenhar = (g, p, escala) => FontePreviaImpressao().Desenhar(g, p, escala);
+        _miniaturas.PodeReordenar = () => !_modoPoster && PodeMexerEntreFolhas(avisar: false);
+        _miniaturas.Escolheu += p => IrParaPagina(p, rolar: true);
+        _miniaturas.Reordenou += ReordenarFolha;
+        _timerMiniaturas.Tick += (_, _) =>
+        {
+            _timerMiniaturas.Stop();
+            if (_miniaturas.Visible) { _miniaturas.Atualizar(); _miniaturas.Ativa = _paginaAtual; }
+        };
+        AtualizarBotaoMiniaturas();
+    }
+
+    /// <summary>As folhas mudaram: refaz as miniaturas logo depois (uma vez só, mesmo com várias mudanças seguidas).</summary>
+    private void PedirMiniaturas()
+    {
+        if (_miniaturas == null || !_miniaturas.Visible) return;
+        _miniaturas.Ativa = _paginaAtual;
+        _timerMiniaturas.Stop();
+        _timerMiniaturas.Start();
+    }
+
+    private void AlternarMiniaturas()
+    {
+        _miniaturas.Visible = !_miniaturas.Visible;
+        _config.MiniaturasAbertas = _miniaturas.Visible;
+        SalvarConfig();
+        AtualizarBotaoMiniaturas();
+        PedirMiniaturas();
+    }
+
+    private void AtualizarBotaoMiniaturas() =>
+        _btnMiniaturas.Estilo = _miniaturas.Visible ? EstiloBotao.Ligado : EstiloBotao.Fantasma;
+
+    /// <summary>
+    /// Arrastou a miniatura da folha <paramref name="de"/> para a posição <paramref name="para"/>: as folhas ficam
+    /// manuais (cada peça onde está) e trocam de número; a lista de fotos segue a ordem nova das folhas.
+    /// </summary>
+    private void ReordenarFolha(int de, int para)
+    {
+        if (_modoPoster || de == para || de < 0 || de >= _paginas.Count || !PodeMexerEntreFolhas(avisar: true)) return;
+        _preview.CancelarRecorte();
+        FixarTodasAsFolhas();
+        int n = _paginas.Count;
+        var ordem = Enumerable.Range(0, n).ToList();
+        ordem.RemoveAt(de);
+        ordem.Insert(Math.Clamp(para, 0, n - 1), de);
+        var novo = new int[n];
+        for (int k = 0; k < n; k++) novo[ordem[k]] = k;
+        foreach (var item in _itens.Where(i => i.Fixa && i.FolhaFixa < n)) item.FolhaFixa = novo[item.FolhaFixa];
+        _folhasEmBranco = _folhasEmBranco.Select(f => f < n ? novo[f] : f).ToHashSet();
+        // A lista acompanha as folhas (a ordem dentro de cada folha, que é a das camadas, não muda).
+        var ordenados = _itens.Select((it, k) => (it, k)).OrderBy(t => t.it.Fixa ? t.it.FolhaFixa : int.MaxValue).ThenBy(t => t.k)
+            .Select(t => t.it).ToList();
+        _itens.Clear();
+        _itens.AddRange(ordenados);
+        _preview.LimparSelecao();
+        RecriarLinhas();
+        _paginaAtual = novo[de];
+        Recalcular();
+        IrParaPagina(novo[de], rolar: true);
+        Avisar($"Folha {de + 1} agora é a folha {novo[de] + 1}", desfazer: true);
     }
 }

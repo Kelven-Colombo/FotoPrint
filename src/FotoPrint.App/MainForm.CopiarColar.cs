@@ -121,6 +121,7 @@ sealed partial class MainForm
     /// <summary>Ctrl+X: copia e tira as peças; o Ctrl+V põe na folha que estiver ativa (para levar de uma folha a outra).</summary>
     private void RecortarPecas(IReadOnlyList<int> indices)
     {
+        if (ImpedidoPelaTrava(indices)) return;
         var alvo = PecasPorFoto(indices);
         if (alvo.Count == 0) return;
         CopiarPecas(alvo, indices);

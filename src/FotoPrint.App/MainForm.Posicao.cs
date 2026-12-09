@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using FotoPrint.Core;
 
 namespace FotoPrint.App;
@@ -442,8 +442,8 @@ sealed partial class MainForm
         RecriarLinhas();
         Recalcular();
         if (tiradas > 0)
-            MostrarAvisoTelaCheia((tiradas == 1 ? "Foto tirada da folha" : $"{tiradas} fotos tiradas da folha")
-                + "  ·  ficam em Organizar → Camadas para repor (Ctrl+Z desfaz)", 3500);
+            Avisar((tiradas == 1 ? "Foto tirada da folha" : $"{tiradas} fotos tiradas da folha")
+                + "  ·  ficam em Organizar → Camadas", desfazer: true, ms: 5000);
     }
 
     /// <summary>Volta para a folha ativa uma foto que estava fora (no lugar de antes, por cima das outras).</summary>

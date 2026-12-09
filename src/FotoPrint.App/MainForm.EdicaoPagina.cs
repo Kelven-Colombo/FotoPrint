@@ -100,11 +100,9 @@ sealed partial class MainForm
     private void AlinharSelecao(Alinhamento modo)
     {
         bool entre = _alinharEntrePecas && _preview.QuantidadeSelecionada >= 2;
+        if (ImpedidoPelaTrava(_preview.Selecionadas)) return;
         if (!_preview.AlinharSelecao(modo, entre))
-            MessageBox.Show(this,
-                "Não dá para alinhar assim: as peças ficariam umas por cima das outras.\n" +
-                "Afaste ou diminua alguma peça, ou ligue \"Peças podem ficar uma por cima da outra\" no menu Alinhar.",
-                "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            Avisar("Não dá para alinhar assim: as peças ficariam umas por cima das outras (afaste ou diminua alguma).", ms: 6000);
     }
 
     /// <summary>Peças movidas/redimensionadas à mão: (folha, célula) → nova posição.</summary>
@@ -159,6 +157,7 @@ sealed partial class MainForm
     /// </summary>
     private void GirarPecasNaFolha(IReadOnlyList<int> indices)
     {
+        if (ImpedidoPelaTrava(indices)) return;
         var celulas = CelulasDaPagina(_paginaAtual);
         int ocupadas = Math.Min(_preview.Pecas.Count, celulas.Count);
         foreach (var i in indices.Where(i => i >= 0 && i < ocupadas))
@@ -206,7 +205,7 @@ sealed partial class MainForm
     /// <summary>Volta tudo para o arrumado automático (desfaz as folhas manuais).</summary>
     private void SoltarFolhasManuais()
     {
-        foreach (var item in _itens) { item.FolhaFixa = -1; item.Grupo = 0; }
+        foreach (var item in _itens) { item.FolhaFixa = -1; item.Grupo = 0; item.Bloqueada = false; }
         _preview.LimparSelecao();
         RecriarLinhas();
         Recalcular();
@@ -218,5 +217,84 @@ sealed partial class MainForm
                       : _swEditar.Checked ? ModoEdicao.Layout
                       : ModoEdicao.Nenhum;
         AtualizarBarraEdicao();
+    }
+
+    // ---------------- Barra de cima conforme a seleção (como no Canva) ----------------
+
+    private FlowLayoutPanel _barraSelecao = null!;
+    private readonly Dictionary<string, Botao> _botoesSelecao = [];
+
+    /// <summary>
+    /// Botões que aparecem na faixa de cima quando há peças selecionadas: recortar a foto, espelhar, arredondar os
+    /// cantos, travar e Organizar. Somem sem seleção (e os que não cabem, numa tela estreita, também).
+    /// </summary>
+    private FlowLayoutPanel MontarBarraSelecao(ToolTip dicas)
+    {
+        var barra = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(4, 0, 0, 0), Visible = false };
+        void Botao(string id, string icone, string dica, Action<Botao> aoClicar)
+        {
+            var b = new Botao { Text = icone, Width = 40, Height = 40, Estilo = EstiloBotao.Fantasma, Margin = new Padding(0, 0, 2, 0) };
+            dicas.SetToolTip(b, dica);
+            b.Click += (_, _) => aoClicar(b);
+            _botoesSelecao[id] = b;
+            barra.Controls.Add(b);
+        }
+        Botao("recortar", "⬚", "Recortar a foto (duplo clique)", _ =>
+        {
+            var sel = _preview.Selecionadas;
+            if (sel.Count == 1 && !ImpedidoPelaTrava(sel)) _preview.IniciarRecorte(sel[0]);
+        });
+        Botao("espelhar", "⇋", "Espelhar", b =>
+        {
+            var sel = _preview.Selecionadas.ToList();
+            var m = new MenuCanva();
+            m.Item("⇋", "Na horizontal", () => EspelharPecas(sel, horizontal: true));
+            m.Item("⇅", "Na vertical", () => EspelharPecas(sel, horizontal: false));
+            MostrarMenu(m.Pronto(), b, new Point(0, b.Height + 2));
+        });
+        Botao("cantos", "▢", "Arredondar os cantos", _ =>
+        {
+            var fotos = PecasPorFoto(_preview.Selecionadas).Select(a => a.Item).ToList();
+            if (fotos.Count > 0) MostrarPopupCantos(fotos);
+        });
+        Botao("travar", "🔒", "Travar: a peça não sai do lugar (Alt+Shift+L)", _ => AlternarTrava(_preview.Selecionadas));
+        Botao("organizar", "🗂", "Organizar: alinhar, medidas e camadas", _ => AbrirPainelPosicao());
+        return barra;
+    }
+
+    private void AtualizarBarraSelecao()
+    {
+        if (_barraSelecao == null || _preview == null) return; // ainda montando a janela
+        var sel = _preview.Selecionadas;
+        bool mostrar = _swEditar.Checked && !_modoPoster && sel.Count > 0 && !_preview.Recortando;
+        // Com peças selecionadas, a faixa mostra o que dá para fazer com elas (como no Canva): o "Mover foto" sai
+        // para abrir espaço (ele só vale com "Editar página" desligado).
+        _swMoverFoto.Visible = !_modoPoster && !mostrar;
+        if (!mostrar) { _barraSelecao.Visible = false; return; }
+        bool travada = TemTravada(sel);
+        bool entre = PodeMexerEntreFolhas(avisar: false);
+        _botoesSelecao["travar"].Text = travada ? "🔓" : "🔒";
+        var querer = new Dictionary<string, bool>
+        {
+            ["recortar"] = sel.Count == 1 && !travada,
+            ["espelhar"] = true,
+            ["cantos"] = _presetEfetivo?.Formato != Formato.Circulo,
+            ["travar"] = entre,
+            ["organizar"] = true,
+        };
+        // Telas estreitas: só os que cabem no espaço que sobra na faixa (os de trás somem primeiro).
+        // (Visible de um filho de controle escondido sempre lê false: por isso a conta usa o que se quer mostrar.)
+        var pai = _barraSelecao.Parent;
+        int ocupado = pai == null ? 0 : pai.Controls.Cast<Control>().Where(c => c.Visible && c != _barraSelecao)
+            .Sum(c => c.Width + c.Margin.Horizontal) + pai.Padding.Horizontal;
+        int livre = (pai?.ClientSize.Width ?? 0) - ocupado - _barraSelecao.Margin.Horizontal;
+        int usado = 0, mostrados = 0;
+        foreach (var (id, b) in _botoesSelecao)
+        {
+            bool ver = querer[id] && (usado += b.Width + b.Margin.Horizontal) <= livre;
+            b.Visible = ver;
+            if (ver) mostrados++;
+        }
+        _barraSelecao.Visible = mostrados > 0;
     }
 }
