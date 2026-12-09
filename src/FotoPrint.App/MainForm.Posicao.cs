@@ -29,14 +29,14 @@ sealed partial class MainForm
         var painel = _painelPosicao = new Panel { Visible = false, Padding = new Padding(0, 0, 0, 8) };
 
         var topo = new Panel { Dock = DockStyle.Top, Height = 40 };
-        var titulo = new Label { Text = "Posição", Dock = DockStyle.Fill, Font = Tema.Fonte(12, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft };
+        var titulo = new Label { Text = "Organizar", Dock = DockStyle.Fill, Font = Tema.Fonte(12, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft };
         var fechar = new Botao { Text = "✕", Dock = DockStyle.Right, Width = 40, Estilo = EstiloBotao.Fantasma, Margin = Padding.Empty };
         dicas.SetToolTip(fechar, "Fechar e voltar para a lista de imagens");
         fechar.Click += (_, _) => FecharPainelPosicao();
         topo.Controls.Add(titulo);
         topo.Controls.Add(fechar);
 
-        _segPosicao = new Segmentado { Dock = DockStyle.Top, Height = 40, Opcoes = ["Organizar", "Camadas"] };
+        _segPosicao = new Segmentado { Dock = DockStyle.Top, Height = 40, Opcoes = ["Alinhar", "Camadas"] };
         _segPosicao.Escolheu += (_, _) => MostrarAbaPosicao();
         var vao = new Panel { Dock = DockStyle.Top, Height = 8 };
 
@@ -443,7 +443,7 @@ sealed partial class MainForm
         Recalcular();
         if (tiradas > 0)
             MostrarAvisoTelaCheia((tiradas == 1 ? "Foto tirada da folha" : $"{tiradas} fotos tiradas da folha")
-                + "  ·  ficam em Posição e camadas para repor (Ctrl+Z desfaz)", 3500);
+                + "  ·  ficam em Organizar → Camadas para repor (Ctrl+Z desfaz)", 3500);
     }
 
     /// <summary>Volta para a folha ativa uma foto que estava fora (no lugar de antes, por cima das outras).</summary>

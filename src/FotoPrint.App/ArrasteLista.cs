@@ -36,6 +36,20 @@ sealed class ArrasteLista : Control
         _anim = new ReordenarAnimado([.. linhas.Select(l => (float)l.Height)], vao, linhas[0].Top + _rolagem, levada, _mouse.Y + _rolagem);
         _timer.Tick += (_, _) => Animar();
         _timer.Start();
+        _rodinha = FiltroRodinha.Ligar(Rodinha);
+    }
+
+    private readonly IDisposable _rodinha;
+
+    /// <summary>Rodinha do mouse com a linha na mão: rola a lista e a linha continua sob o mouse.</summary>
+    private void Rodinha(int delta)
+    {
+        if (_anim.Soltando) return;
+        float novo = Math.Clamp(_rolagem - delta / 120f * Tema.E(72), 0, _maxRolagem);
+        if (novo == _rolagem) return;
+        _rolagem = novo;
+        _anim.Mover(_mouse.Y + _rolagem);
+        Invalidate();
     }
 
     protected override void Dispose(bool disposing)
@@ -43,6 +57,7 @@ sealed class ArrasteLista : Control
         if (disposing)
         {
             _timer.Dispose();
+            _rodinha.Dispose();
             foreach (var f in _fotos) f?.Dispose();
         }
         base.Dispose(disposing);
@@ -73,6 +88,7 @@ sealed class ArrasteLista : Control
             {
                 _acabou = true;
                 _timer.Stop();
+                _rodinha.Dispose();
                 var ordem = _anim.Destino == _anim.Levada ? null : _anim.OrdemFinal();
                 Terminou?.Invoke(ordem, (int)Math.Round(_rolagem));
                 return;

@@ -67,7 +67,7 @@ sealed partial class MainForm
         menu.Items.Add(desfazerFolha);
         menu.Items.Add(soltarTudo);
         menu.Items.Add(new ToolStripSeparator());
-        var painelPosicao = new ToolStripMenuItem("📐  Posição e camadas…");
+        var painelPosicao = new ToolStripMenuItem("📐  Organizar e camadas…");
         painelPosicao.Click += (_, _) => AbrirPainelPosicao();
         menu.Items.Add(painelPosicao);
 

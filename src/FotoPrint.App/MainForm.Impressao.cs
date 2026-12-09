@@ -258,7 +258,7 @@ sealed partial class MainForm
             }
         }
         if (passam > 0) avisos.Add($"{passam} foto(s) passam da margem: a parte de fora pode sair cortada.");
-        if (_foraDasFolhas.Count > 0) avisos.Add($"{_foraDasFolhas.Count} foto(s) fora das folhas (em Posição e camadas) não vão ser impressas.");
+        if (_foraDasFolhas.Count > 0) avisos.Add($"{_foraDasFolhas.Count} foto(s) fora das folhas (em Organizar → Camadas) não vão ser impressas.");
         return new ResumoImpressao(linhas, avisos);
     }
 }

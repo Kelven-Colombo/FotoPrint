@@ -57,7 +57,7 @@ sealed class ListaCamadas : Control
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) _timer.Dispose();
+        if (disposing) { _timer.Dispose(); _rodinha?.Dispose(); }
         base.Dispose(disposing);
     }
 
@@ -168,6 +168,8 @@ sealed class ListaCamadas : Control
             _anim = new ReordenarAnimado([.. linhas.Select(x => x.H)], Vao, linhas[0].Y, el.K, _inicio.Y);
             _anim.Mover(e.Y);
             _animFolha = el.Folha;
+            _rodinha?.Dispose();
+            _rodinha = FiltroRodinha.Ligar(Rodinha);
             Cursor = Cursors.SizeAll;
             _timer.Start();
             Invalidate();
@@ -190,6 +192,21 @@ sealed class ListaCamadas : Control
             if (!andando) { Terminar(); return; }
         }
         else if (RolarSePerto()) _anim.Mover(_mouse.Y);
+        Invalidate();
+    }
+
+    private IDisposable? _rodinha;
+
+    /// <summary>Rodinha do mouse com a linha na mão: rola o painel e a linha continua sob o mouse.</summary>
+    private void Rodinha(int delta)
+    {
+        if (_anim == null || _soltando || Parent is not ScrollableControl rolavel) return;
+        int y = -rolavel.AutoScrollPosition.Y;
+        rolavel.AutoScrollPosition = new Point(0, Math.Max(0, y - (int)(delta / 120f * Tema.E(72))));
+        int depois = -rolavel.AutoScrollPosition.Y;
+        if (depois == y) return;
+        _mouse.Y += depois - y; // o conteúdo andou por baixo do mouse
+        _anim.Mover(_mouse.Y);
         Invalidate();
     }
 
@@ -252,6 +269,8 @@ sealed class ListaCamadas : Control
     private void Terminar()
     {
         _timer.Stop();
+        _rodinha?.Dispose();
+        _rodinha = null;
         var anim = _anim!;
         int f = _animFolha;
         _anim = null;

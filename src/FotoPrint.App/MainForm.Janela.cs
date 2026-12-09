@@ -228,6 +228,26 @@ sealed partial class MainForm
     private ArrasteLista? _arrasteLista;
 
     /// <summary>
+    /// A ordem da lista é a ordem das fotos no trabalho. Nas folhas automáticas o motor já segue a lista; nas folhas
+    /// arrumadas à mão (fixas) os LUGARES ficam onde estão e as fotos trocam de lugar seguindo a ordem nova: a
+    /// k-ésima foto fixa vai para o lugar que era da k-ésima antes (mesmo centro, com a medida e o giro dela).
+    /// </summary>
+    private static void TrocarLugaresPelaOrdem(List<ItemImagem> antes, List<ItemImagem> depois)
+    {
+        var lugares = antes.Where(i => i.Fixa).Select(i => (i.FolhaFixa, Cx: i.MolduraFixa.X + i.MolduraFixa.Largura / 2,
+            Cy: i.MolduraFixa.Y + i.MolduraFixa.Altura / 2)).ToList();
+        var fixas = depois.Where(i => i.Fixa).ToList();
+        for (int k = 0; k < fixas.Count && k < lugares.Count; k++)
+        {
+            var (folha, cx, cy) = lugares[k];
+            var m = fixas[k].MolduraFixa;
+            fixas[k].FolhaFixa = folha;
+            fixas[k].MolduraFixa = m with { X = cx - m.Largura / 2, Y = cy - m.Altura / 2 };
+            fixas[k].Grupo = 0;
+        }
+    }
+
+    /// <summary>
     /// Começou a arrastar uma linha da lista: um controle por cima da lista mostra o arraste animado (a linha
     /// levantada segue o mouse e as outras abrem espaço). Ao soltar, a ordem nova vale para a lista e para a folha.
     /// </summary>
@@ -245,7 +265,9 @@ sealed partial class MainForm
             _arrasteLista = null;
             if (ordem != null)
             {
-                var itens = ordem.Select(j => ((LinhaImagem)linhas[j]).Item).ToList();
+                var antes = linhas.Select(l => ((LinhaImagem)l).Item).ToList();
+                var itens = ordem.Select(j => antes[j]).ToList();
+                TrocarLugaresPelaOrdem(antes, itens);
                 _itens.Clear();
                 _itens.AddRange(itens);
                 RecriarLinhas();

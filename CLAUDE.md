@@ -640,7 +640,8 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
     de outra folha ativa a folha), botão direito = menu da peça, título = vai para a folha, arrastar muda a ordem dentro
     da folha (`MoverCamadaPara(indice, lugar final na ordem de desenho)`, grupo vai junto). Embaixo, "Fora das folhas".
     Atualiza sozinho (`PedirAtualizarPosicao`, uma vez por ciclo; não muda no meio de um arraste).
-  - Botão **"🗂 Posição e camadas"** (destacado, embaixo do "Adicionar imagens", `_btnPosicao`) abre na aba Camadas.
+  - **Nomes na tela (08/12/2026, 4ª rodada):** o painel se chama **"Organizar"** e as abas **"Alinhar | Camadas"** (no
+    código continua `Posicao`). Botão só com o ícone 🗂 ao lado do "Adicionar imagens" (`_btnPosicao`) abre na aba Camadas.
 - **Rodinha do mouse nunca muda número** (`Campos.SemRodinha`, em todo `NumericUpDown` vestido): ela rola o painel em
   volta. Mudar valor = digitar ou setinhas.
 - **Lista de imagens = camadas (08/12/2026, 2ª rodada):** cada linha tem a alça ⠿ à esquerda (cursor de mover); arrastar
@@ -669,6 +670,12 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   ordem muda. Conta e animação em `ReordenarAnimado`. Na lista de imagens o arraste do Windows (DoDragDrop, que só
   trocava com o mouse em cima da outra linha) saiu: `LinhaImagem.ArrasteComecou/Moveu/Terminou` e o controle
   `ArrasteLista` cobre a lista enquanto arrasta (desenha uma "foto" de cada linha; rola sozinho perto das bordas).
+  A rodinha do mouse rola a lista com a linha na mão (`FiltroRodinha`: o mouse fica preso na linha e a rodinha iria
+  para o controle com foco).
+- **Ordem da aba Imagens = ordem das fotos no trabalho:** nas folhas automáticas o motor segue a lista; nas folhas
+  arrumadas à mão os LUGARES ficam e as fotos trocam de lugar pela ordem nova (`TrocarLugaresPelaOrdem`: a k-ésima foto
+  fixa vai para o centro do lugar que era da k-ésima, com a medida e o giro dela). Antes só mudava qual ficava por cima
+  e parecia que nada acontecia. Para mudar só a sobreposição, usar a aba Camadas.
 - **Fora da folha:** as peças não ficam mais presas à margem nem ao papel (`EdicaoPagina.SemLimite` em mover,
   redimensionar, esticar, girar, setas e painel Posição; alinhar continua na área útil). O que passa do papel não
   aparece (recorte no papel) e não sai na impressão; a parte de fora da peça selecionada/levada aparece apagada

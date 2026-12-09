@@ -218,13 +218,16 @@ sealed partial class MainForm : Form
         esquerda.Controls.Add(linhaMult);
         esquerda.Controls.Add(_btnCompletar);
         // Posição e camadas (como o painel do Canva) ganhou botão próprio, bem à vista, logo abaixo do Adicionar.
-        _btnPosicao = new Botao { Text = "🗂  Posição e camadas", Dock = DockStyle.Top, Height = 44, Estilo = EstiloBotao.Ligado, Font = Tema.Fonte(10, FontStyle.Bold) };
-        dicas.SetToolTip(_btnPosicao, "Todas as fotos de todas as folhas, da frente para o fundo: arraste para mudar a ordem. " +
-            "Também medidas, posição, giro e cantos arredondados da foto selecionada.");
+        _btnPosicao = new Botao { Text = "🗂", Dock = DockStyle.Right, Width = 48, Estilo = EstiloBotao.Ligado };
+        dicas.SetToolTip(_btnPosicao, "Organizar: as camadas de todas as folhas (arraste para mudar qual fica por cima), alinhar, medidas e cantos arredondados");
         _btnPosicao.Click += (_, _) => AbrirPainelPosicao(camadas: true);
-        esquerda.Controls.Add(_btnPosicao);
-        esquerda.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 8 });
-        esquerda.Controls.Add(btnAdicionar);
+        // "Adicionar imagens" e, ao lado, só o ícone do Organizar (camadas).
+        var linhaAdicionar = new Panel { Dock = DockStyle.Top, Height = 48 };
+        btnAdicionar.Dock = DockStyle.Fill;
+        linhaAdicionar.Controls.Add(btnAdicionar);
+        linhaAdicionar.Controls.Add(new Panel { Dock = DockStyle.Right, Width = 8 });
+        linhaAdicionar.Controls.Add(_btnPosicao);
+        esquerda.Controls.Add(linhaAdicionar);
         var tituloImagens = Titulo("Imagens");
         tituloImagens.Height = 34;
         esquerda.Controls.Add(tituloImagens);
@@ -407,7 +410,7 @@ sealed partial class MainForm : Form
             };
             if (TemGrupo(sel)) b.Add(new("◫", "desagrupar", "Desagrupar (Ctrl+Shift+G)"));
             else if (sel.Count >= 2 && PodeMexerEntreFolhas(avisar: false)) b.Add(new("▣", "agrupar", "Agrupar (Ctrl+G)"));
-            b.Add(new("📐", "posicao", "Posição, medidas e camadas"));
+            b.Add(new("📐", "posicao", "Organizar: alinhar, medidas e camadas"));
             b.Add(new("…", "mais", "Mais opções"));
             return b;
         };

@@ -990,7 +990,7 @@ sealed class LinhaImagem : UserControl
             };
             if (c == this)
                 MouseMove += (_, e) => { if (_inicioArraste == null) Cursor = NaAlca(e.Location) ? Cursors.SizeAll : Cursors.Default; };
-            if (c != this) { c.Cursor = Cursors.Hand; dica.SetToolTip(c, "Clique para selecionar na folha · arraste (ou pela alça ⠿) para mudar a ordem; a de baixo na lista fica por cima na folha"); }
+            if (c != this) { c.Cursor = Cursors.Hand; dica.SetToolTip(c, "Clique para selecionar na folha · arraste (ou pela alça ⠿) para mudar a ordem das fotos nas folhas"); }
         }
     }
 

@@ -73,7 +73,7 @@ sealed partial class MainForm
         }
         if (entreFolhas && pecas >= 2) m.Item("▣", "Agrupar", () => AgruparSelecao(indices), "Ctrl+G");
         if (TemGrupo(indices)) m.Item("◫", "Desagrupar", () => DesagruparSelecao(indices), "Ctrl+Shift+G");
-        if (_swEditar.Checked) m.Item("📐", "Posição e camadas…", () => AbrirPainelPosicao(), dica: "Medidas, posição, giro e a ordem das camadas");
+        if (_swEditar.Checked) m.Item("📐", "Organizar e camadas…", () => AbrirPainelPosicao(), dica: "Medidas, posição, giro e a ordem das camadas");
         m.Linha();
 
         // A foto
