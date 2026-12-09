@@ -692,6 +692,14 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   direito = repor / excluir de vez. Etiqueta vermelha "Soltar aqui tira a foto da folha" enquanto leva; aviso no topo
   ao soltar. No Ctrl+Z (`EstadoTela.Fora`); não vai para o projeto (Novo/Abrir limpam). A confirmação da impressão
   avisa peças que passam da margem e fotos fora das folhas.
+- **A margem da impressora nunca mexe no que foi arrumado (09/12/2026, bug "o Ctrl+P bagunça as peças"):** a margem
+  física lida do driver muda ao trocar de impressora, ao mexer nas Preferências (Ctrl+P → ⚙) ou na releitura em segundo
+  plano. Antes isso (1) empurrava/encolhia as peças das folhas manuais para dentro da área útil (`FixaNaArea`, removida:
+  a peça fica onde a pessoa pôs) e (2) apagava os ajustes à mão da grade. Agora toda troca causada pela impressora passa
+  por `RecalcularMantendoPecas` (MainForm.Impressora.cs): com peças mexidas, deixa as folhas manuais antes; onde não dá
+  (frente e verso, ×N), devolve os ajustes se a grade nova tiver as mesmas casas, senão avisa na confirmação.
+  `NoTamanho` não vira a peça só porque a grade passou a deitá-la. Mudanças da pessoa (margem de segurança, tamanho,
+  espaço) continuam rearrumando as folhas automáticas como antes.
 
 ### Arrastar e soltar (adiantado da Fase 6)
 - Arrastar arquivos ou pastas do Explorer para qualquer parte da janela. Pastas: as imagens de dentro (sem subpastas), por nome.

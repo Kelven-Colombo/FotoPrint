@@ -349,7 +349,7 @@ sealed partial class MainForm : Form
         {
             _config.UltimaImpressora = ImpressoraSelecionada;
             SalvarConfig();
-            Recalcular();
+            RecalcularMantendoPecas(); // outra impressora pode ter outra margem: não mexe no que foi arrumado
         };
         // Chaves que o programa lembra (a margem de segurança não: sempre começa ligada).
         _swEspaco.Checked = _config.UsarEspacamento;

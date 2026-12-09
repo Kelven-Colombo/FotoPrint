@@ -151,7 +151,9 @@ sealed partial class MainForm
             novaFolha++;
             _paginas.Add(grupo);
             // Pronto: a peça fixa segue o tamanho (o escolhido ou o próprio da foto), com o centro no mesmo lugar.
-            _moldurasLivres.Add(grupo.Select(i => FixaNaArea(grade == null ? i.MolduraFixa : NoTamanho(i.MolduraFixa, Tamanho(i)), area)).ToList());
+            // Nunca empurra para dentro da área útil: a peça fica onde a pessoa pôs (a margem da impressora pode mudar
+            // depois, ao abrir a impressão ou as preferências do driver, e isso não pode mexer no que foi arrumado).
+            _moldurasLivres.Add(grupo.Select(i => grade == null ? i.MolduraFixa : NoTamanho(i.MolduraFixa, Tamanho(i))).ToList());
             _paginaManual.Add(true);
         }
         _folhasEmBranco = brancas;

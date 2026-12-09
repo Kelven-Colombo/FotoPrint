@@ -100,7 +100,7 @@ sealed partial class MainForm
                 _cacheMargens[(impressora, papel.LarguraMm, papel.AlturaMm, devmodeTexto)] = lidas;
                 SalvarConfig();
                 if (impressora != (ImpressoraSelecionada ?? "")) return;
-                Recalcular();
+                RecalcularMantendoPecas();
                 _confirmacao?.Atualizar();
             });
         });
@@ -135,6 +135,50 @@ sealed partial class MainForm
                 });
             }
         });
+    }
+
+    /// <summary>Os ajustes à mão se perderam na última troca de margem da impressora (aviso na confirmação).</summary>
+    private bool _ajustesPerdidosPelaMargem;
+
+    /// <summary>
+    /// Refaz a folha porque a MARGEM DA IMPRESSORA pode ter mudado (trocou a impressora, mexeu nas preferências do
+    /// driver, a leitura em segundo plano trouxe outro valor). Isso nunca pode mexer no que a pessoa arrumou à mão:
+    /// antes, as folhas com peças movidas/giradas ficam manuais (cada peça guarda o próprio lugar); onde não dá
+    /// (frente e verso, ×N), os ajustes voltam se a nova grade tiver as mesmas casas.
+    /// </summary>
+    private void RecalcularMantendoPecas()
+    {
+        _ajustesPerdidosPelaMargem = false;
+        var ajustes = _ajustes.ToList();
+        var giros = _girosPeca.ToList();
+        if (ajustes.Count + giros.Count == 0 || _modoPoster || _paginas.Count == 0)
+        {
+            Recalcular();
+            return;
+        }
+        if ((ModoLivreElementos || ProntoSimples) && PodeMexerEntreFolhas(avisar: false))
+        {
+            var selecionadas = _preview.Selecionadas;
+            int pagina = _paginaAtual;
+            var mapa = FixarTodasAsFolhas();
+            RecriarLinhas();
+            Recalcular();
+            SelecionarItensNaFolha(selecionadas.Where(i => mapa.ContainsKey((pagina, i))).Select(i => mapa[(pagina, i)]).ToList());
+            return;
+        }
+        // Os ajustes guardam a moldura em mm a partir da borda do papel: valem na grade nova se as casas forem as mesmas.
+        int porFolha = _layout.PorFolha, folhas = _paginas.Count;
+        Recalcular();
+        if (_ajustes.Count + _girosPeca.Count > 0) return; // a grade não mudou
+        if (_layout.PorFolha != porFolha || _paginas.Count != folhas)
+        {
+            _ajustesPerdidosPelaMargem = true;
+            return;
+        }
+        foreach (var (k, v) in ajustes) _ajustes[k] = v;
+        foreach (var (k, v) in giros) _girosPeca[k] = v;
+        AtualizarCelulasPreview();
+        RegistrarEstado();
     }
 
     private string? ConfigDriverDe(string impressora) =>
@@ -172,7 +216,7 @@ sealed partial class MainForm
 
         _config.DriverPorImpressora[impressora] = Convert.ToBase64String(novo);
         SalvarConfig();
-        Recalcular(); // margens podem mudar (ex.: "sem margens")
+        RecalcularMantendoPecas(); // margens podem mudar (ex.: "sem margens"), sem mexer no que foi arrumado
 
         // O tamanho do papel quem manda é o preset; avisa se o driver ficou com outro.
         var papel = _layout.Papel;
@@ -192,6 +236,6 @@ sealed partial class MainForm
         if (impressora == null) return;
         _config.DriverPorImpressora.Remove(impressora);
         SalvarConfig();
-        Recalcular();
+        RecalcularMantendoPecas();
     }
 }

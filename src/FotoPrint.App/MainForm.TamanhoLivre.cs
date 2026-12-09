@@ -67,8 +67,10 @@ sealed partial class MainForm
         ModoLivreElementos ? item.Medida(_layout.AreaUtil) : TamanhoPronto(item, _layout);
 
     /// <summary>A moldura com outro tamanho, no mesmo centro.</summary>
+    /// O mesmo tamanho só virado (a grade passou a deitar a peça porque a margem da impressora mudou) não mexe nela.
     private static Retangulo NoTamanho(Retangulo r, (double Largura, double Altura) t) =>
-        Math.Abs(r.Largura - t.Largura) < 0.01 && Math.Abs(r.Altura - t.Altura) < 0.01 ? r
+        Math.Abs(r.Largura - t.Largura) < 0.01 && Math.Abs(r.Altura - t.Altura) < 0.01
+        || Math.Abs(r.Largura - t.Altura) < 0.01 && Math.Abs(r.Altura - t.Largura) < 0.01 ? r
             : new Retangulo(r.X + (r.Largura - t.Largura) / 2, r.Y + (r.Altura - t.Altura) / 2, t.Largura, t.Altura);
 
     /// <summary>
@@ -86,12 +88,6 @@ sealed partial class MainForm
             (item.ProntaLarguraMm, item.ProntaAlturaMm) = (r.Largura, r.Altura);
     }
 
-    /// <summary>Moldura fixa dentro da área útil (a margem pode ter mudado depois): diminui se precisar e encosta na borda.</summary>
-    private static Retangulo FixaNaArea(Retangulo r, Retangulo area)
-    {
-        var (l, a) = MotorLivre.CaberNaArea(r.Largura, r.Altura, area);
-        return EdicaoPagina.Mover(r with { Largura = l, Altura = a }, 0, 0, area);
-    }
     private Label _dicaElementos = null!;
 
     // ---- Medida (molde digitado) ----

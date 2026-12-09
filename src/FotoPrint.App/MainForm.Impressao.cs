@@ -61,29 +61,17 @@ sealed partial class MainForm
     /// <summary>Confirmação: resumo, preferências e troca de impressora (a mesma escolha do rodapé).</summary>
     private bool ConfirmarImpressao()
     {
-        // Outra impressora pode ter outra margem, e mudar a grade apaga os ajustes feitos à mão.
-        // Guardados aqui, voltam se a pessoa escolher de novo uma impressora com a mesma grade.
-        string chave = _chaveLayout;
-        var ajustes = _ajustes.ToList();
-        var giros = _girosPeca.ToList();
-        bool tinhaAjustes = ajustes.Count + giros.Count > 0;
-
-        void Trocar(string impressora)
-        {
-            _cmbImpressora.SelectedItem = impressora;
-            if (!tinhaAjustes || _chaveLayout != chave || _ajustes.Count + _girosPeca.Count > 0) return;
-            foreach (var (k, v) in ajustes) _ajustes[k] = v;
-            foreach (var (k, v) in giros) _girosPeca[k] = v;
-            AtualizarCelulasPreview();
-            RegistrarEstado();
-        }
+        // Outra impressora (ou outras preferências) pode ter outra margem: a troca passa por RecalcularMantendoPecas,
+        // que nunca mexe no que foi arrumado à mão.
+        _ajustesPerdidosPelaMargem = false;
+        void Trocar(string impressora) => _cmbImpressora.SelectedItem = impressora;
 
         ResumoImpressao Resumo()
         {
             var r = ResumoImpressao();
             if (DevmodeAtual() != null) r.Linhas.Insert(0, ("Preferências", "Alteradas (diferentes do padrão da impressora)"));
-            if (tinhaAjustes && _chaveLayout != chave)
-                r.Avisos.Insert(0, "A margem mudou: as peças movidas à mão voltaram para a grade.");
+            if (_ajustesPerdidosPelaMargem)
+                r.Avisos.Insert(0, "A margem desta impressora mudou a grade: as peças movidas à mão voltaram para a grade.");
             bool cabe = _modoPoster ? _folhasPoster.Count > 0 : _layout.PorFolha > 0;
             if (!cabe) r.Avisos.Insert(0, "Este tamanho não cabe na folha com a margem desta impressora.");
             return r with { PodeImprimir = cabe };
