@@ -96,8 +96,11 @@ static class ExportarPdf
             }
             var clip = estilo != null ? areaFoto : raio > 0 ? contornoPeca : moldura;
             gfx.IntersectClip(Caminho(forma, clip, Renderizador.RaioDentro(estilo, raio, estilo?.BordaMm + estilo?.EspacoMm ?? 0)));
-            var (img, l, a) = imagens.Obter(item);
-            DesenharFoto(gfx, img, l, a, rotacao, pos);
+            if (!item.Vazia) // moldura vazia: só a moldura sai
+            {
+                var (img, l, a) = imagens.Obter(item);
+                DesenharFoto(gfx, img, l, a, rotacao, pos);
+            }
             gfx.Restore(estado);
 
             if (Renderizador.EhReto(giro))

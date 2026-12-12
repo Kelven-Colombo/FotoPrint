@@ -409,7 +409,7 @@ sealed partial class MainForm : Form
                         && _listaImagens.Controls.OfType<LinhaImagem>().FirstOrDefault(l => l.Item == _preview.Pecas[indice]) is { } linha)
                         linha.MostrarMedida(r.Largura, r.Altura);
         };
-        _preview.Esticou += esticadas => _esticadas = (_paginaAtual, esticadas);
+        _preview.Esticou += (esticadas, cortou) => _esticadas = (_paginaAtual, esticadas, cortou);
         // Barra flutuante em cima da seleção, como a do Canva: o mais usado à mão; o resto no ⋯ (o menu da peça).
         _preview.BotoesDaBarra = () =>
         {

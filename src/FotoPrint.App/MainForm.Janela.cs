@@ -331,6 +331,8 @@ sealed partial class MainForm
     /// <summary>Uma cópia da foto entra na folha, centrada no ponto onde foi solta (as cópias copiadas não mudam).</summary>
     private void SoltarFotoNaFolha(ItemImagem item, int folha, PointF mm)
     {
+        // Em cima de uma moldura vazia: a foto entra NELA (como no Canva).
+        if (!item.Vazia && MolduraVaziaEm(folha, mm) is { } vazia) { PreencherMoldura(vazia, item); return; }
         if (!PodeMexerEntreFolhas(avisar: true)) return;
         var (copiadas, posicoes) = (_copiadas, _posicoesCopiadas);
         try

@@ -185,6 +185,8 @@ sealed partial class MainForm
             if (keyData == Keys.Escape && !_telaCheia) { _preview.LimparSelecao(); return true; }
             if (keyData == (Keys.Control | Keys.C)) { CopiarPecas(PecasPorFoto(_preview.Selecionadas), _preview.Selecionadas); return true; }
             if (keyData == (Keys.Control | Keys.X)) { RecortarPecas(_preview.Selecionadas); return true; }
+            if (keyData == (Keys.Control | Keys.Alt | Keys.C)) { CopiarEstilo(_preview.Selecionadas); return true; }
+            if (keyData == (Keys.Control | Keys.Alt | Keys.V)) { ColarEstilo(_preview.Selecionadas); return true; }
             if (keyData == (Keys.Control | Keys.R)) { GirarPecasNaFolha(_preview.Selecionadas); return true; }
             // Camadas (como no Canva/PowerPoint): Ctrl+PageUp/PageDown uma camada; com Shift, até a frente/o fundo.
             // Ctrl+] / Ctrl+[ também (teclado americano).
@@ -224,6 +226,7 @@ sealed partial class MainForm
                 return true;
             case Keys.Control | Keys.Shift | Keys.E: ExportarImagemDialogo(jpeg: false); return true;
             case Keys.Control | Keys.Shift | Keys.J: ExportarImagemDialogo(jpeg: true); return true;
+            case Keys.Control | Keys.Alt | Keys.E: ExportarSelecaoDialogo(); return true;
         }
 
         if (!digitando)

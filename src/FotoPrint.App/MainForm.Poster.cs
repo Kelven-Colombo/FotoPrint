@@ -1,4 +1,4 @@
-﻿using FotoPrint.Core;
+using FotoPrint.Core;
 
 namespace FotoPrint.App;
 
@@ -23,6 +23,7 @@ sealed partial class MainForm
         var planos = new Dictionary<ItemImagem, PlanoPoster?>();
         foreach (var item in fila)
         {
+            if (item.Vazia) continue; // moldura vazia não vira pôster
             if (!planos.TryGetValue(item, out var plano)) planos[item] = plano = PlanoPara(item.LarguraGirada, item.AlturaGirada);
             if (plano == null) continue;
             foreach (var folha in plano.Folhas) _folhasPoster.Add((item, plano, folha));

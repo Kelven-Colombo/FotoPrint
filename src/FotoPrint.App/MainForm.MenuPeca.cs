@@ -45,6 +45,11 @@ sealed partial class MainForm
         m.Item("📋", "Colar", () => Colar(), "Ctrl+V", PodeColar());
         m.Item("⧉", "Duplicar" + mais, () => DuplicarSelecao(indices), "Ctrl+D");
         m.Item("🗑", "Excluir" + mais, () => RemoverSelecao(indices), "Delete");
+        m.Item("⬚", "Baixar" + (pecas == 1 ? " esta foto" : mais) + "…", ExportarSelecaoDialogo, "Ctrl+Alt+E",
+            dica: "Salva só o que está selecionado, em PNG, JPEG ou PDF, no tamanho das peças");
+        m.Item("🖌", "Copiar estilo", () => CopiarEstilo(indices), "Ctrl+Alt+C",
+            dica: "Guarda a moldura, os cantos e o jeito da foto no quadro para colar em outras fotos");
+        m.Item("🖌", "Colar estilo" + mais, () => ColarEstilo(indices), "Ctrl+Alt+V", _estiloCopiado != null);
         m.Linha();
 
         // Organizar
@@ -69,6 +74,16 @@ sealed partial class MainForm
             m.Linha(alinhar);
             Alinhar("⇤", "À esquerda", Alinhamento.Esquerda);
             Alinhar("⇥", "À direita", Alinhamento.Direita);
+            if (PodeAlinhar(Alinhamento.Equidistante))
+            {
+                m.Linha(alinhar);
+                if (PodeAlinhar(Alinhamento.DistribuirVertical))
+                {
+                    Alinhar("⋮", "Espaçar igual na vertical", Alinhamento.DistribuirVertical);
+                    Alinhar("⋯", "Espaçar igual na horizontal", Alinhamento.DistribuirHorizontal);
+                }
+                Alinhar("▦", "Espaçar igual (fileiras e colunas)", Alinhamento.Equidistante);
+            }
         }
         if (entreFolhas && pecas >= 2) m.Item("▣", "Agrupar", () => AgruparSelecao(indices), "Ctrl+G");
         if (TemGrupo(indices)) m.Item("◫", "Desagrupar", () => DesagruparSelecao(indices), "Ctrl+Shift+G");
@@ -263,6 +278,10 @@ sealed partial class MainForm
         m.Item("+", "Nova folha em branco abaixo", NovaFolhaEmBranco, "Ctrl+Enter", ModoLivreElementos || ProntoSimples);
         m.Item("⧉", "Duplicar esta folha", DuplicarFolha, "Ctrl+Shift+D", _paginas.Count > 0);
         m.Item("🗑", "Excluir esta folha", ExcluirFolha, null, _paginas.Count > 0);
+        m.Linha();
+        var vazias = m.Sub("◙", "Adicionar moldura vazia aqui");
+        foreach (var (nome, estilo, l, a) in ModelosVazios)
+            m.Item("◙", nome, () => AdicionarMolduraVazia(estilo, l, a, ponto), em: vazias);
         if (_paginas.Count > 0 && !_modoPoster) m.Item("🗂", "Camadas desta folha…", () => AbrirPainelPosicao(camadas: true));
         MostrarMenu(m.Pronto(), _preview, ponto);
     }

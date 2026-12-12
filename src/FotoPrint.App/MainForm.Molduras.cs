@@ -14,6 +14,156 @@ partial class MainForm
     ];
     private static readonly string[] NomesCoresMoldura = ["Branco", "Preto", "Dourado", "Madeira", "Vermelho", "Rosa", "Azul", "Verde"];
 
+    /// <summary>Molduras vazias que dá para pôr na folha (nome, estilo, largura e altura em mm).</summary>
+    private static readonly (string Nome, EstiloMoldura? Estilo, double L, double A)[] ModelosVazios =
+    [
+        ("Quadrada", null, 60, 60),
+        ("Retangular em pé", null, 60, 80),
+        ("Retangular deitada", null, 80, 60),
+        ("Polaroid", Molduras.Prontas.First(m => m.Nome == "Polaroid"), 70, 85),
+        ("Círculo", new EstiloMoldura { Nome = "Círculo", Forma = FormaMoldura.Oval }, 60, 60),
+        ("Coração", new EstiloMoldura { Nome = "Coração", Forma = FormaMoldura.Coracao }, 60, 55),
+        ("Estrela", new EstiloMoldura { Nome = "Estrela", Forma = FormaMoldura.Estrela }, 60, 60),
+        ("Hexágono", new EstiloMoldura { Nome = "Hexágono", Forma = FormaMoldura.Hexagono }, 65, 60),
+        ("Arco", new EstiloMoldura { Nome = "Arco", Forma = FormaMoldura.Arco }, 55, 75),
+        ("Losango", new EstiloMoldura { Nome = "Losango", Forma = FormaMoldura.Losango }, 60, 60),
+    ];
+
+    private static string? _arquivoVazia;
+
+    /// <summary>A "foto" cinza da moldura vazia (um desenho de foto no meio), gerada uma vez em %TEMP%.</summary>
+    private static string ArquivoMolduraVazia()
+    {
+        if (_arquivoVazia != null && File.Exists(_arquivoVazia)) return _arquivoVazia;
+        var pasta = Path.Combine(Path.GetTempPath(), "FotoPrint");
+        Directory.CreateDirectory(pasta);
+        var arquivo = Path.Combine(pasta, "moldura-vazia.png");
+        using (var bmp = new Bitmap(1000, 1000))
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Color.FromArgb(226, 230, 237));
+            using var traco = new Pen(Color.FromArgb(150, 160, 176), 22) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
+            using (var moldura = Tema.Arredondado(new RectangleF(330, 360, 340, 280), 34)) g.DrawPath(traco, moldura);
+            g.DrawEllipse(traco, 560, 410, 60, 60);
+            g.DrawLines(traco, [new PointF(350, 610), new PointF(450, 500), new PointF(530, 580), new PointF(580, 535), new PointF(650, 610)]);
+            bmp.Save(arquivo, System.Drawing.Imaging.ImageFormat.Png);
+        }
+        return _arquivoVazia = arquivo;
+    }
+
+    /// <summary>
+    /// Põe uma moldura vazia na folha ativa (no ponto clicado, ou no meio), como os "Molduras" do Canva: depois é só
+    /// arrastar uma foto da lista para cima dela.
+    /// </summary>
+    private void AdicionarMolduraVazia(EstiloMoldura? estilo, double larguraMm, double alturaMm, Point? ponto)
+    {
+        if (_modoPoster || !PodeMexerEntreFolhas(avisar: true)) return;
+        ItemImagem vazia;
+        try { vazia = ItemImagem.Carregar(ArquivoMolduraVazia()); }
+        catch (Exception ex) { Registro.Erro("Moldura vazia", ex); return; }
+        vazia.Vazia = true;
+        vazia.NomeOriginal = "Moldura vazia" + (estilo != null ? $" ({estilo.Nome})" : "");
+        vazia.MolduraEstilo = estilo;
+        vazia.LarguraMm = larguraMm;
+        vazia.AlturaMm = alturaMm;
+        vazia.ProporcaoTravada = false;
+        vazia.EncaixeProprio = Encaixe.Preencher;
+        var (copiadas, posicoes) = (_copiadas, _posicoesCopiadas);
+        try
+        {
+            _copiadas = [(vazia, 1)];
+            _posicoesCopiadas = [];
+            if (ponto is Point p && _preview.PontoNaFolha(p) is var (folha, mm)) { _paginaAtual = folha; _pontoColar = mm; }
+            if (!EditandoPagina) _swEditar.Checked = true;
+            if (!ColarNaFolhaAtiva()) { _itens.Add(vazia); RecriarLinhas(); Recalcular(); }
+        }
+        finally
+        {
+            (_copiadas, _posicoesCopiadas) = (copiadas, posicoes);
+            _pontoColar = null;
+        }
+        Avisar("Moldura vazia na folha: arraste uma foto da lista para dentro dela.");
+    }
+
+    /// <summary>A moldura vazia (de cima) no ponto da folha, ou null.</summary>
+    private ItemImagem? MolduraVaziaEm(int folha, PointF mm)
+    {
+        if (folha < 0 || folha >= _paginas.Count) return null;
+        var pecas = _paginas[folha];
+        var celulas = CelulasDaPagina(folha);
+        var giros = GiroDasPecas(folha);
+        for (int i = Math.Min(pecas.Count, celulas.Count) - 1; i >= 0; i--)
+        {
+            double giro = giros != null && i < giros.Count ? giros[i] : 0;
+            if (EdicaoPagina.PontoDentroGirado(celulas[i], giro, mm.X, mm.Y)) return pecas[i].Vazia ? pecas[i] : null;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// A foto entra na moldura vazia: fica no lugar, no tamanho, na forma e na moldura dela, cortada para preencher
+    /// (depois dá para ajustar com duplo clique). Um passo do Ctrl+Z.
+    /// </summary>
+    private void PreencherMoldura(ItemImagem vazia, ItemImagem foto)
+    {
+        int indice = _itens.IndexOf(vazia);
+        if (indice < 0) return;
+        var nova = foto.CriarCopia();
+        nova.Vazia = false;
+        nova.Copias = vazia.Copias;
+        nova.MolduraEstilo = vazia.MolduraEstilo;
+        nova.Arredondar = vazia.Arredondar;
+        nova.LarguraMm = vazia.LarguraMm;
+        nova.AlturaMm = vazia.AlturaMm;
+        nova.ProporcaoTravada = false;
+        nova.ProntaLarguraMm = vazia.ProntaLarguraMm;
+        nova.ProntaAlturaMm = vazia.ProntaAlturaMm;
+        nova.FolhaFixa = vazia.FolhaFixa;
+        nova.MolduraFixa = vazia.MolduraFixa;
+        nova.GiroFixo = vazia.GiroFixo;
+        nova.Grupo = vazia.Grupo;
+        nova.Bloqueada = vazia.Bloqueada;
+        nova.DeslocX = nova.DeslocY = 0;
+        var geral = _swCortar.Checked ? Encaixe.Preencher : Encaixe.Ajustar;
+        nova.EncaixeProprio = geral == Encaixe.Preencher ? null : Encaixe.Preencher;
+        _itens[indice] = nova; // a vazia não é descartada: o Ctrl+Z traz de volta
+        RecriarLinhas();
+        Recalcular();
+        SelecionarItensNaFolha([nova]);
+        Avisar("Foto na moldura. Duplo clique para ajustar o enquadramento.", desfazer: true);
+    }
+
+    /// <summary>Estilo copiado com Ctrl+Alt+C (como o "Copiar estilo" do Canva): moldura, cantos e foto no quadro.</summary>
+    private sealed record EstiloPeca(EstiloMoldura? Moldura, double Arredondar, Encaixe? Encaixe);
+    private EstiloPeca? _estiloCopiado;
+
+    private void CopiarEstilo(IReadOnlyList<int> indices)
+    {
+        var item = indices.Where(i => i < _preview.Pecas.Count).Select(i => _preview.Pecas[i]).FirstOrDefault();
+        if (item == null) return;
+        // Esticada não entra (deformaria a outra foto); o resto vai como está.
+        _estiloCopiado = new EstiloPeca(item.MolduraEstilo, item.Arredondar, item.EncaixeProprio == Encaixe.Esticar ? null : item.EncaixeProprio);
+        Avisar("Estilo copiado. Selecione outras fotos e cole com Ctrl+Alt+V.");
+    }
+
+    private void ColarEstilo(IReadOnlyList<int> indices)
+    {
+        if (_estiloCopiado is not { } e) { Avisar("Copie o estilo de uma foto antes (Ctrl+Alt+C)."); return; }
+        var fotos = PecasPorFoto(indices).Select(a => a.Item).ToList();
+        if (fotos.Count == 0) return;
+        var sel = _preview.Selecionadas;
+        foreach (var f in fotos)
+        {
+            f.MolduraEstilo = e.Moldura;
+            f.Arredondar = e.Arredondar;
+            if (f.EncaixeProprio != Encaixe.Esticar || e.Encaixe != null) f.EncaixeProprio = e.Encaixe;
+        }
+        Recalcular();
+        _preview.Selecionar(sel);
+        Avisar(fotos.Count == 1 ? "Estilo colado." : $"Estilo colado em {fotos.Count} fotos.", desfazer: true);
+    }
+
     /// <summary>Abre a janelinha das molduras para as fotos das peças selecionadas.</summary>
     private void MostrarPopupMolduras(IReadOnlyList<ItemImagem> fotos, Control? ancora = null)
     {

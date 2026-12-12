@@ -33,6 +33,7 @@ sealed partial class MainForm
         Item("📄  Exportar PDF (qualidade máxima)…", "Ctrl+E", ExportarPdfDialogo);
         Item("🖼  Exportar PNG (fundo transparente)…", "Ctrl+Shift+E", () => ExportarImagemDialogo(jpeg: false));
         Item("🖼  Exportar JPEG (alta qualidade)…", "Ctrl+Shift+J", () => ExportarImagemDialogo(jpeg: true));
+        Item("⬚  Baixar só o que está selecionado…", "Ctrl+Alt+E", ExportarSelecaoDialogo);
         menu.Opening += (_, _) =>
         {
             var p = Tema.Atual;
@@ -193,6 +194,7 @@ sealed partial class MainForm
                 carregadas[f.Arquivo] = item;
             }
             item.NomeOriginal = f.NomeOriginal;
+            item.Vazia = f.Vazia;
             if (f.DpiMedida > 0) item.DpiDaMedida = f.DpiMedida;
             item.PaginaPdf = f.PaginaPdf;
             Retangulo? recorte = f.Recorte is [var x, var y, var l, var a] ? new Retangulo(x, y, l, a) : null;
@@ -430,6 +432,61 @@ sealed partial class MainForm
             try { System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{criados[0]}\""); }
             catch { /* sem Explorer: ignora */ }
         }
+    }
+
+    /// <summary>
+    /// "Baixar seleção" do Canva: só as peças selecionadas, numa imagem/página do tamanho delas (o espaço que elas
+    /// ocupam, já giradas). PNG (fundo transparente), JPEG (fundo branco) ou PDF, na mesma qualidade das folhas.
+    /// </summary>
+    private async void ExportarSelecaoDialogo()
+    {
+        var sel = _preview.Selecionadas.Where(i => i < _preview.Pecas.Count).Order().ToList();
+        if (_modoPoster || !EditandoPagina || sel.Count == 0 || _presetEfetivo == null)
+        {
+            Avisar("Selecione uma ou mais fotos na folha para baixar só elas.");
+            return;
+        }
+        var celulasFolha = CelulasDaPagina(_paginaAtual);
+        var girosFolha = GiroDasPecas(_paginaAtual);
+        sel = sel.Where(i => i < celulasFolha.Count).ToList();
+        if (sel.Count == 0) return;
+        double Giro(int i) => girosFolha != null && i < girosFolha.Count ? girosFolha[i] : 0;
+        var env = EdicaoPagina.Envolvente(sel.Select(i => EdicaoPagina.EnvolventeGirado(celulasFolha[i], Giro(i))).ToList());
+        var papel = new Papel("Seleção", env.Largura, env.Altura);
+        var pecas = sel.Select(i => _preview.Pecas[i]).ToList();
+        var celulas = sel.Select(i => celulasFolha[i] with { X = celulasFolha[i].X - env.X, Y = celulasFolha[i].Y - env.Y }).ToList();
+        var giros = sel.Select(Giro).ToList();
+        var preset = _presetEfetivo;
+
+        var nomeBase = (_arquivoProjeto != null ? Path.GetFileNameWithoutExtension(_arquivoProjeto) : "FotoPrint")
+            + (sel.Count == 1 ? " - " + Path.GetFileNameWithoutExtension(pecas[0].Nome) : " - seleção");
+        using var dlg = new SaveFileDialog
+        {
+            Title = sel.Count == 1 ? "Baixar a foto selecionada" : $"Baixar as {sel.Count} peças selecionadas",
+            Filter = "PNG com fundo transparente (*.png)|*.png|JPEG em alta qualidade (*.jpg)|*.jpg|PDF (*.pdf)|*.pdf",
+            FileName = nomeBase,
+            AddExtension = true,
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        string arquivo = dlg.FileName;
+        int tipo = dlg.FilterIndex; // 1 PNG, 2 JPEG, 3 PDF
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            await Task.Run(() =>
+            {
+                if (tipo == 3) ExportarPdf.Fotos(arquivo, papel, preset, [pecas], _ => celulas, _ => giros, false);
+                else ExportarPng.Fotos(arquivo, papel, preset, [pecas], [celulas], [giros], false, jpeg: tipo == 2);
+            });
+        }
+        catch (Exception ex)
+        {
+            Registro.Erro("Baixar seleção", ex);
+            MessageBox.Show(this, "Não foi possível salvar:\n\n" + ex.Message, "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+        finally { Cursor = Cursors.Default; }
+        Avisar($"Salvo ({Medidas.FormatarCm(env.Largura)} × {Medidas.FormatarCm(env.Altura)} cm): {Path.GetFileName(arquivo)}");
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)

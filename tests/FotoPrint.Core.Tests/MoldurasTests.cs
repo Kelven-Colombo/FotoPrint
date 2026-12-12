@@ -68,3 +68,32 @@ public class MoldurasTests
         Assert.Equal(FormaMoldura.Retangulo, Molduras.FormaDaPeca(null, Formato.Retangulo));
     }
 }
+
+public class EquidistanteTests
+{
+    [Fact]
+    public void DuasFileirasBaguncadas_ViramGradeComEspacoIgual()
+    {
+        // 2 fileiras de 2, espaços diferentes (4 e 10 mm), uma meio desalinhada.
+        var sel = new List<Retangulo>
+        {
+            new(0, 0, 20, 20), new(24, 2, 20, 20),
+            new(0, 30, 20, 20), new(30, 33, 20, 20),
+        };
+        var r = EdicaoPagina.Equidistante(sel);
+        // mediana dos espaços positivos (4, 10, 8) = 8
+        Assert.Equal(new Retangulo(0, 0, 20, 20), r[0]);
+        Assert.Equal(new Retangulo(28, 0, 20, 20), r[1]);
+        Assert.Equal(new Retangulo(0, 28, 20, 20), r[2]);
+        Assert.Equal(new Retangulo(28, 28, 20, 20), r[3]);
+    }
+
+    [Fact]
+    public void Encostadas_Ganham5mm_EPecaMenorFicaCentrada()
+    {
+        var sel = new List<Retangulo> { new(10, 10, 30, 30), new(40, 15, 10, 10) };
+        var r = EdicaoPagina.Equidistante(sel);
+        Assert.Equal(new Retangulo(10, 10, 30, 30), r[0]);
+        Assert.Equal(new Retangulo(45, 20, 10, 10), r[1]);
+    }
+}

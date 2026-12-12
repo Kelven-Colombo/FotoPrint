@@ -43,6 +43,8 @@ sealed class FotoProjeto
     public double Arredondar { get; set; }
     /// <summary>Moldura da foto (null = sem).</summary>
     public EstiloMoldura? MolduraEstilo { get; set; }
+    /// <summary>Moldura vazia (sem foto ainda).</summary>
+    public bool Vazia { get; set; }
 }
 
 /// <summary>Peça movida/redimensionada/girada à mão.</summary>
@@ -155,6 +157,7 @@ static class Projeto
                     Bloqueada = item.Fixa && item.Bloqueada,
                     Arredondar = item.Arredondar,
                     MolduraEstilo = item.MolduraEstilo,
+                    Vazia = item.Vazia,
                 });
             }
             var entrada = zip.CreateEntry(ArquivoDados, CompressionLevel.Optimal);

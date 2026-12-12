@@ -179,6 +179,11 @@ sealed class ItemImagem : IDisposable
     public double Arredondar { get; set; }
     /// <summary>Moldura (forma, borda, paspatur), como no Canva. Null = sem moldura. Vale para todas as cópias.</summary>
     public EstiloMoldura? MolduraEstilo { get; set; }
+    /// <summary>
+    /// Moldura vazia (como no Canva): a peça só segura o lugar, a forma e a moldura até receber uma foto (arrastada da
+    /// lista). Na tela aparece cinza com um desenho de foto; na impressão e nas exportações a foto não sai.
+    /// </summary>
+    public bool Vazia { get; set; }
     /// <summary>Encaixe desta foto: o dela, ou o geral.</summary>
     public Encaixe EncaixeCom(Encaixe geral) => EncaixeProprio ?? geral;
 
@@ -356,6 +361,7 @@ sealed class ItemImagem : IDisposable
         EncaixeProprio = EncaixeProprio,
         Arredondar = Arredondar,
         MolduraEstilo = MolduraEstilo,
+        Vazia = Vazia,
         _compartilhada = true,
     };
 

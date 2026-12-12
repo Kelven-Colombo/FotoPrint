@@ -807,6 +807,25 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   (prévia, impressão, PNG/JPEG) e `ExportarPdf.Caminho` (vetor). A linha de corte segue a forma de fora. O "Arredondar
   os cantos" vale no retângulo (cantos de dentro concêntricos).
 
+### Depois da 1.6.3: mais Canva (versão 1.6.4, 12/12/2026, pedidos do usuário)
+- **Duplo clique = ajustar a foto na moldura** (Canva). O recorte do Word ficou no ⬚ da barra e no menu da peça.
+- **Alça do meio do lado CORTA a foto** (a peça muda e a foto preenche, sem deformar; `_esticarCorta`,
+  `Renderizador.DesenharPagina(..., esticandoCorta)`, `MarcarEsticadas(..., cortar: true)` = encaixe Preencher).
+  **Shift** (no lado ou no canto) = deforma, como antes.
+- **Contorno de referência/hover/seleção segue a forma** (cantos arredondados, oval, coração...): `PreviewPagina.ContornoNaTela`.
+- **Espaçamento equilibrado** (painel Organizar, menu Alinhar, menu da peça): Vertical e Horizontal (os distribuir, 3+) e
+  **Equidistante** (`Alinhamento.Equidistante`, `EdicaoPagina.Equidistante`, com testes): fileiras e colunas com o mesmo
+  espaço (mediana dos espaços que existiam; 5 mm se encostadas), move como um bloco.
+- **Copiar/colar estilo** (Ctrl+Alt+C / Ctrl+Alt+V, menu da peça; `CopiarEstilo/ColarEstilo` em MainForm.Molduras.cs):
+  moldura, cantos e "foto no quadro" (esticada não vai).
+- **Baixar só a seleção** (Ctrl+Alt+E, Arquivo, menu da peça; `ExportarSelecaoDialogo`): PNG transparente, JPEG ou PDF
+  numa folha do tamanho que as peças ocupam (papel "Seleção"), mesma qualidade das exportações.
+- **Moldura vazia** (◙ da barra sem seleção, ou botão direito no papel → "Adicionar moldura vazia aqui"; `ModelosVazios`):
+  `ItemImagem.Vazia` com uma "foto" cinza (`ArquivoMolduraVazia`, em %TEMP%) que só aparece na tela (Renderizador com
+  `mostrarCelulasVazias` = tela; PDF e pôster pulam). Arrastar uma foto da lista para cima dela (`MolduraVaziaEm` →
+  `PreencherMoldura`) troca a vazia por uma cópia da foto no mesmo lugar, tamanho, forma e moldura, cortada para
+  preencher. Ctrl+Z traz a vazia; projeto guarda (`FotoProjeto.Vazia`).
+
 ### Arrastar e soltar (adiantado da Fase 6)
 - Arrastar arquivos ou pastas do Explorer para qualquer parte da janela. Pastas: as imagens de dentro (sem subpastas), por nome.
 - Arrastar uma linha da lista (pela alça, foto ou nome) muda a ordem (animado, ver "Arrastar como no Canva"); a ordem

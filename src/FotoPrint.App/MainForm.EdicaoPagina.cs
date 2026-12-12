@@ -19,6 +19,7 @@ sealed partial class MainForm
             (new("⇥  Alinhar à direita"), Alinhamento.Direita),
             (new("⋯  Distribuir na horizontal"), Alinhamento.DistribuirHorizontal),
             (new("⋮  Distribuir na vertical"), Alinhamento.DistribuirVertical),
+            (new("▦  Espaçar igual (fileiras e colunas)"), Alinhamento.Equidistante),
         };
         var sobrepor = new ToolStripMenuItem("Peças podem ficar uma por cima da outra") { CheckOnClick = true };
         sobrepor.CheckedChanged += (_, _) =>
@@ -81,7 +82,12 @@ sealed partial class MainForm
     {
         int n = _preview.QuantidadeSelecionada;
         if (!EditandoPagina || n == 0) return false;
-        return modo is Alinhamento.DistribuirHorizontal or Alinhamento.DistribuirVertical ? n >= 3 && _preview.AlinharEntreSi : true;
+        return modo switch
+        {
+            Alinhamento.DistribuirHorizontal or Alinhamento.DistribuirVertical => n >= 3 && _preview.AlinharEntreSi,
+            Alinhamento.Equidistante => n >= 2 && _preview.AlinharEntreSi,
+            _ => true,
+        };
     }
 
     private void AlinharSelecao(Alinhamento modo)
@@ -258,10 +264,14 @@ sealed partial class MainForm
             var fotos = PecasPorFoto(_preview.Selecionadas).Select(a => a.Item).ToList();
             if (fotos.Count > 0) MostrarPopupCantos(fotos);
         });
-        Botao("molduras", "◙", "Molduras (como no Canva): Polaroid, bordas, coração, estrela... e as suas", b =>
+        Botao("molduras", "◙", "Molduras (como no Canva): com foto selecionada, Polaroid, bordas, coração, estrela... e as suas;\nsem seleção, adiciona uma moldura vazia para arrastar uma foto da lista para dentro", b =>
         {
             var fotos = PecasPorFoto(_preview.Selecionadas).Select(a => a.Item).ToList();
-            if (fotos.Count > 0) MostrarPopupMolduras(fotos, b);
+            if (fotos.Count > 0) { MostrarPopupMolduras(fotos, b); return; }
+            var m = new MenuCanva();
+            foreach (var (nome, estilo, l, a) in ModelosVazios)
+                m.Item("◙", nome, () => AdicionarMolduraVazia(estilo, l, a, null));
+            MostrarMenu(m.Pronto(), b, new Point(0, b.Height + 2));
         });
         Traco("organizar");
         // Organizar
@@ -293,7 +303,7 @@ sealed partial class MainForm
             ["moldura"] = ativa && sel.Count == 1 && !travada,
             ["espelhar"] = ativa,
             ["cantos"] = ativa && _presetEfetivo?.Formato != Formato.Circulo,
-            ["molduras"] = ativa,
+            ["molduras"] = editando,
             ["alinhar"] = editando, // o menu também tem "peças por cima", "voltar a folha" e "arrumar sozinho"
             ["travar"] = ativa && (travada || PodeTravar),
             ["organizar"] = editando,

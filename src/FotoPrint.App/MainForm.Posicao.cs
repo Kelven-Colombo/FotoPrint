@@ -16,6 +16,7 @@ sealed partial class MainForm
     private ListaCamadas _listaCamadas = null!;
     private Label _posVazio = null!, _posCamadasVazio = null!;
     private Control _posCamadaGrade = null!, _posAlinharGrade = null!, _posAvancados = null!;
+    private (Botao Botao, Alinhamento Modo)[] _posEspacarBotoes = [];
     private NumericUpDown _posLargura = null!, _posAltura = null!, _posX = null!, _posY = null!, _posGiro = null!;
     private ControleCantos _posCantos = null!;
     /// <summary>Fotos arrastadas para fora da folha: ficam apagadas no painel Camadas para poder voltar.</summary>
@@ -73,6 +74,18 @@ sealed partial class MainForm
         Alinhar("⇥  À direita", Alinhamento.Direita);
         _posAlinharGrade = alinhar;
         col.Controls.Add(alinhar);
+
+        // Como no Canva: "Espaçamento equilibrado" (entre as peças selecionadas).
+        col.Controls.Add(Rotulo("Espaçamento equilibrado"));
+        var espacar = Grade(2, 2);
+        _posEspacarBotoes =
+        [
+            (BotaoPos("⋮  Vertical", "Mesmo espaço entre as peças, de cima para baixo (3 ou mais)", () => AlinharSelecao(Alinhamento.DistribuirVertical)), Alinhamento.DistribuirVertical),
+            (BotaoPos("⋯  Horizontal", "Mesmo espaço entre as peças, da esquerda para a direita (3 ou mais)", () => AlinharSelecao(Alinhamento.DistribuirHorizontal)), Alinhamento.DistribuirHorizontal),
+            (BotaoPos("▦  Equidistante", "Arruma as peças em fileiras e colunas com o mesmo espaço entre todas (2 ou mais)", () => AlinharSelecao(Alinhamento.Equidistante)), Alinhamento.Equidistante),
+        ];
+        foreach (var (b, _) in _posEspacarBotoes) espacar.Controls.Add(b);
+        col.Controls.Add(espacar);
 
         col.Controls.Add(Rotulo("Avançados"));
         var av = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, RowCount = 6, Margin = Padding.Empty };
@@ -265,6 +278,7 @@ sealed partial class MainForm
             bool camadasOk = caixa != null && PodeMexerEntreFolhas(avisar: false) && _paginas[FolhaAtivaValida].Count > 1;
             _posCamadaGrade.Enabled = camadasOk;
             _posAlinharGrade.Enabled = caixa != null;
+            foreach (var (b, modo) in _posEspacarBotoes) b.Enabled = caixa != null && PodeAlinhar(modo);
             _posAvancados.Enabled = caixa != null;
             _posLargura.Enabled = _posAltura.Enabled = _posGiro.Enabled = _posTrava.Enabled = sozinha != null;
             if (sozinha is { } p)

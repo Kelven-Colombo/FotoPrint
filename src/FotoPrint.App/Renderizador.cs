@@ -34,7 +34,8 @@ static class Renderizador
         bool linhasAteBorda,
         bool mostrarCelulasVazias,
         IReadOnlyList<double>? giros = null,
-        IReadOnlyDictionary<int, int>? esticando = null)
+        IReadOnlyDictionary<int, int>? esticando = null,
+        bool esticandoCorta = false)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
@@ -56,7 +57,9 @@ static class Renderizador
             var encaixe = item.EncaixeCom(preset.Encaixe);
             int rotUsuario = item.Rotacao;
             // Na tela, enquanto se puxa a alça do lado: a foto já aparece esticada, com o giro que tinha ao começar.
-            if (esticando != null && esticando.TryGetValue(i, out int rotEsticando)) (encaixe, rotUsuario) = (Encaixe.Esticar, rotEsticando);
+            // Alça do lado SEM Shift (como no Canva): a peça muda e a foto é cortada (não deforma).
+            if (esticando != null && esticando.TryGetValue(i, out int rotEsticando))
+                (encaixe, rotUsuario) = esticandoCorta ? (Encaixe.Preencher, item.Rotacao) : (Encaixe.Esticar, rotEsticando);
             // Moldura (forma, borda, paspatur): a foto entra na área de dentro.
             var estilo = MolduraDe(item);
             var forma = Molduras.FormaDaPeca(estilo, preset.Formato);
@@ -91,7 +94,8 @@ static class Renderizador
             var clip = estilo != null ? areaFoto : raio > 0 ? contornoPeca : moldura;
             using (var contorno = CaminhoForma(forma, clip, RaioDentro(estilo, raio, estilo?.BordaMm + estilo?.EspacoMm ?? 0)))
                 g.SetClip(contorno, CombineMode.Intersect);
-            g.DrawImage(img, pontos, origem, GraphicsUnit.Pixel, attrs);
+            // Moldura vazia: a "foto" cinza só aparece na tela (não sai na impressão nem nas exportações).
+            if (!item.Vazia || mostrarCelulasVazias) g.DrawImage(img, pontos, origem, GraphicsUnit.Pixel, attrs);
             g.Restore(estado);
 
             ocupado.Add(EdicaoPagina.EnvolventeGirado(moldura, giro));

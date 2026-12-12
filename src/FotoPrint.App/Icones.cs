@@ -87,6 +87,8 @@ static class Icones
         // Conta-gotas: bulbo em cima à direita, tubo descendo para a esquerda.
         ["💧"] = "M 14 5 L 19 10 M 15.5 3.5 C 17 2 19 2 20.5 3.5 C 22 5 22 7 20.5 8.5 L 18 11 L 13 6 Z M 16.5 9.5 L 7 19 L 4 20 L 5 17 L 14.5 7.5",
         // Molduras: quadro com uma forma dentro.
+        // Pincel ("copiar estilo"): cabo inclinado e cerdas embaixo à esquerda.
+        ["🖌"] = "M 20.5 3.5 L 11 13 M 11 13 L 13.5 15.5 M 9 12 L 14.5 17.5 M 9 12 C 6 12 4.5 14 4.5 16.5 C 4.5 18.5 3.5 19.5 2.5 20.5 C 6.5 21 9.5 20.5 12 18.5 L 14.5 17.5",
         ["◙"] = "R 3 3 18 18 3 O 12 12 5",
         ["⌗"] = "R 7 7 10 10 1 M 7 2.5 L 7 5 M 17 2.5 L 17 5 M 7 19 L 7 21.5 M 17 19 L 17 21.5 M 2.5 7 L 5 7 M 2.5 17 L 5 17 M 19 7 L 21.5 7 M 19 17 L 21.5 17",
     };

@@ -244,10 +244,10 @@ sealed partial class MainForm
     {
         PedirMiniaturas();
         int p = _paginaAtual;
-        if (_esticadas is var (pe, esticadas) && pe == p)
+        if (_esticadas is var (pe, esticadas, cortou) && pe == p)
         {
             _esticadas = null;
-            MarcarEsticadas(p, esticadas);
+            MarcarEsticadas(p, esticadas, cortou);
             return;
         }
         _esticadas = null;
@@ -266,13 +266,14 @@ sealed partial class MainForm
     }
 
     /// <summary>Peças esticadas pela alça do lado (folha, peça → giro da foto), esperando o fim da edição.</summary>
-    private (int Pagina, IReadOnlyDictionary<int, int> Pecas)? _esticadas;
+    private (int Pagina, IReadOnlyDictionary<int, int> Pecas, bool Cortou)? _esticadas;
 
     /// <summary>
     /// Terminou de esticar: como no Word, a foto fica deformada (esticada até a peça). As folhas ficam manuais (cada
     /// peça uma entrada) para só aquelas peças mudarem; a foto não gira sozinha depois disso.
     /// </summary>
-    private void MarcarEsticadas(int p, IReadOnlyDictionary<int, int> esticadas)
+    /// <param name="cortar">Alça do lado sem Shift (Canva): a foto passa a ser CORTADA para preencher a peça, sem deformar.</param>
+    private void MarcarEsticadas(int p, IReadOnlyDictionary<int, int> esticadas, bool cortar = false)
     {
         var selecionadas = _preview.Selecionadas;
         var mapa = PaginaManual(p) ? null : FixarTodasAsFolhas();
@@ -281,6 +282,13 @@ sealed partial class MainForm
         foreach (var (i, rot) in esticadas)
         {
             if (Peca(i) is not { } item) continue;
+            if (cortar)
+            {
+                var geral = _swCortar.Checked ? Encaixe.Preencher : Encaixe.Ajustar;
+                item.EncaixeProprio = geral == Encaixe.Preencher ? null : Encaixe.Preencher;
+                if (ModoLivreElementos) item.ProporcaoTravada = false;
+                continue;
+            }
             item.EncaixeProprio = Encaixe.Esticar;
             item.Rotacao = rot;
             item.DeslocX = item.DeslocY = 0;

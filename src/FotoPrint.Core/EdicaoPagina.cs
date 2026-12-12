@@ -13,6 +13,8 @@ public enum Alinhamento
     /// <summary>Mesmo espaço entre as peças, da primeira à última (mínimo 3 peças).</summary>
     DistribuirHorizontal,
     DistribuirVertical,
+    /// <summary>Como o "Organizar" do Canva: peças em fileiras e colunas com o mesmo espaço entre todas (2 ou mais).</summary>
+    Equidistante,
 }
 
 /// <summary>Mover e redimensionar peças à mão, sem sair da área útil (margem da impressora / de segurança).</summary>
@@ -319,6 +321,7 @@ public static class EdicaoPagina
             Alinhamento.Meio => Deslocar(0, cy - (env.Y + env.Altura / 2)),
             Alinhamento.Base => Deslocar(0, area.Inferior - env.Inferior),
             Alinhamento.DistribuirHorizontal => Distribuir(selecao, area, horizontal: true),
+            Alinhamento.Equidistante => Equidistante(selecao),
             _ => Distribuir(selecao, area, horizontal: false),
         };
         if (resultado == null) return null;
@@ -355,9 +358,12 @@ public static class EdicaoPagina
             Alinhamento.Meio => selecao.Select(s => s with { Y = cy - s.Altura / 2 }).ToList(),
             Alinhamento.Base => selecao.Select(s => s with { Y = env.Inferior - s.Altura }).ToList(),
             Alinhamento.DistribuirHorizontal => DistribuirEntreSi(selecao, horizontal: true),
+            Alinhamento.Equidistante => Equidistante(selecao),
             _ => DistribuirEntreSi(selecao, horizontal: false),
         };
-        resultado = resultado.Select(r => Mover(r, 0, 0, area)).ToList();
+        // Espaçar igual anda como um bloco (cada uma presa à área desmancharia o espaço igual).
+        resultado = modo == Alinhamento.Equidistante ? MoverGrupo(resultado, 0, 0, area)
+            : resultado.Select(r => Mover(r, 0, 0, area)).ToList();
         return permitirSobrepor || SemSobreposicaoEntreSi(resultado, fixos) ? resultado : null;
     }
 
@@ -402,6 +408,60 @@ public static class EdicaoPagina
             var r = selecao[i];
             resultado[i] = horizontal ? r with { X = pos } : r with { Y = pos };
             pos += (horizontal ? r.Largura : r.Altura) + espaco;
+        }
+        return resultado;
+    }
+
+    /// <summary>
+    /// "Organizar" do Canva: as peças são lidas em fileiras (pela altura do centro) e, dentro delas, da esquerda para
+    /// a direita; depois ficam numa grade arrumada (coluna = a mais larga dela, fileira = a mais alta), cada uma
+    /// centrada na sua casa, com o MESMO espaço entre todas. O espaço é a mediana dos espaços que já existiam
+    /// (5 mm se elas se encostam ou se sobrepõem). O canto de cima à esquerda do conjunto não sai do lugar.
+    /// </summary>
+    public static List<Retangulo> Equidistante(IReadOnlyList<Retangulo> selecao)
+    {
+        var resultado = selecao.ToList();
+        if (selecao.Count < 2) return resultado;
+        double alturaMedia = selecao.Average(r => r.Altura);
+        var fileiras = new List<List<int>>();
+        double centroDaFileira = double.NegativeInfinity;
+        foreach (int i in Enumerable.Range(0, selecao.Count).OrderBy(i => selecao[i].Y + selecao[i].Altura / 2))
+        {
+            double c = selecao[i].Y + selecao[i].Altura / 2;
+            if (fileiras.Count == 0 || c - centroDaFileira > alturaMedia / 2)
+            {
+                fileiras.Add([]);
+                centroDaFileira = c;
+            }
+            fileiras[^1].Add(i);
+        }
+        foreach (var f in fileiras) f.Sort((a, b) => selecao[a].X.CompareTo(selecao[b].X));
+
+        // Espaço de agora (mediana dos positivos, entre vizinhas e entre fileiras).
+        var espacos = new List<double>();
+        foreach (var f in fileiras)
+            for (int k = 1; k < f.Count; k++) espacos.Add(selecao[f[k]].X - selecao[f[k - 1]].Direita);
+        for (int k = 1; k < fileiras.Count; k++)
+            espacos.Add(fileiras[k].Min(i => selecao[i].Y) - fileiras[k - 1].Max(i => selecao[i].Inferior));
+        var positivos = espacos.Where(e => e > 0.5).OrderBy(e => e).ToList();
+        double espaco = positivos.Count > 0 ? positivos[positivos.Count / 2] : 5;
+
+        int colunas = fileiras.Max(f => f.Count);
+        var larguras = Enumerable.Range(0, colunas)
+            .Select(j => fileiras.Where(f => j < f.Count).Max(f => selecao[f[j]].Largura)).ToArray();
+        var env = Envolvente(selecao);
+        double y = env.Y;
+        foreach (var f in fileiras)
+        {
+            double altura = f.Max(i => selecao[i].Altura);
+            double x = env.X;
+            for (int j = 0; j < f.Count; j++)
+            {
+                var r = selecao[f[j]];
+                resultado[f[j]] = r with { X = x + (larguras[j] - r.Largura) / 2, Y = y + (altura - r.Altura) / 2 };
+                x += larguras[j] + espaco;
+            }
+            y += altura + espaco;
         }
         return resultado;
     }
