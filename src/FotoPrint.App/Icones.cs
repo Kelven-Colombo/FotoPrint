@@ -84,6 +84,10 @@ static class Icones
         ["▦"] = "R 3 5 7.5 14 1.5 R 13.5 5 7.5 14 1.5",
         ["…"] = "O 5 12 1.4 O 12 12 1.4 O 19 12 1.4",
         // Linhas de corte (marcas de refile em volta de uma foto) — 11/12/2026
+        // Conta-gotas: bulbo em cima à direita, tubo descendo para a esquerda.
+        ["💧"] = "M 14 5 L 19 10 M 15.5 3.5 C 17 2 19 2 20.5 3.5 C 22 5 22 7 20.5 8.5 L 18 11 L 13 6 Z M 16.5 9.5 L 7 19 L 4 20 L 5 17 L 14.5 7.5",
+        // Molduras: quadro com uma forma dentro.
+        ["◙"] = "R 3 3 18 18 3 O 12 12 5",
         ["⌗"] = "R 7 7 10 10 1 M 7 2.5 L 7 5 M 17 2.5 L 17 5 M 7 19 L 7 21.5 M 17 19 L 17 21.5 M 2.5 7 L 5 7 M 2.5 17 L 5 17 M 19 7 L 21.5 7 M 19 17 L 21.5 17",
     };
 

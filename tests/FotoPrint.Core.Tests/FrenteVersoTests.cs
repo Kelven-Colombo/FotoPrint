@@ -91,4 +91,19 @@ public class FrenteVersoTests
         c.AjustesVerso[ConfigApp.ChaveVerso("EPSON L3250 Series", UniaoMargem.Longa)] = new AjusteVerso(1, 2);
         Assert.Equal(new AjusteVerso(1, 2), c.VersoDe("EPSON L3250 Series", UniaoMargem.Longa));
     }
+
+    [Fact]
+    public void PadraoL3250_ApagaCalibracoesAntigasUmaVez()
+    {
+        var c = new ConfigApp();
+        c.AjustesVerso[ConfigApp.ChaveVerso("EPSON L3250 Series", UniaoMargem.Longa)] = new AjusteVerso(3, 3);
+        c.AjustesVerso[ConfigApp.ChaveVerso("HP LaserJet", UniaoMargem.Longa)] = new AjusteVerso(1, 1);
+        Assert.True(c.AplicarPadraoL3250());
+        Assert.Equal(new AjusteVerso(-0.5, -0.25), c.VersoDe("EPSON L3250 Series", UniaoMargem.Longa));
+        Assert.Equal(new AjusteVerso(1, 1), c.VersoDe("HP LaserJet", UniaoMargem.Longa));
+        // Calibrada depois: vale a nova, e a troca não acontece de novo.
+        c.AjustesVerso[ConfigApp.ChaveVerso("EPSON L3250 Series", UniaoMargem.Longa)] = new AjusteVerso(2, 2);
+        Assert.False(c.AplicarPadraoL3250());
+        Assert.Equal(new AjusteVerso(2, 2), c.VersoDe("EPSON L3250 Series", UniaoMargem.Longa));
+    }
 }

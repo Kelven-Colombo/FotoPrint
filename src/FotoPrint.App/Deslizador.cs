@@ -224,3 +224,85 @@ sealed class ControleCantos : TableLayoutPanel
     public Control CampoNumero => _numero;
     public Control CampoDeslizador => _deslizador;
 }
+
+/// <summary>
+/// Deslizador + número lado a lado (como no Canva), em qualquer unidade: arrastar ou digitar muda ao vivo
+/// (<see cref="Mudou"/>); soltar o mouse, Enter ou sair do campo = <see cref="Concluiu"/>.
+/// </summary>
+sealed class DeslizadorComNumero : TableLayoutPanel
+{
+    private readonly Deslizador _deslizador;
+    private readonly NumericUpDown _numero;
+    private readonly double _passo;
+    private bool _mudando;
+
+    public event Action<double>? Mudou;
+    public event EventHandler? Concluiu;
+
+    public DeslizadorComNumero(double minimo, double maximo, double passo, int casas, string? unidade = null)
+    {
+        _passo = passo;
+        ColumnCount = unidade == null ? 2 : 3;
+        RowCount = 1;
+        // Largura fixa (quem cria define o Width): com AutoSize a coluna do deslizador encolhia até sumir.
+        AutoSize = false;
+        Height = Tema.E(32);
+        Margin = Padding.Empty;
+        ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        if (unidade != null) ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _deslizador = new Deslizador { Dock = DockStyle.Fill, Minimo = minimo, Maximo = maximo, Margin = new Padding(0, Tema.E(6), Tema.E(10), 0) };
+        _numero = new NumericUpDown
+        {
+            Minimum = (decimal)minimo, Maximum = (decimal)maximo, DecimalPlaces = casas, Increment = (decimal)passo,
+            Width = Tema.E(70), TextAlign = HorizontalAlignment.Right, Anchor = AnchorStyles.Left, Margin = Padding.Empty,
+        };
+        Controls.Add(_deslizador, 0, 0);
+        Controls.Add(_numero, 1, 0);
+        if (unidade != null)
+            Controls.Add(new Label { Text = unidade, AutoSize = true, Tag = "secundario", Anchor = AnchorStyles.Left, Margin = new Padding(Tema.E(4), 0, 0, 0) }, 2, 0);
+
+        _deslizador.ValorMudou += (_, _) =>
+        {
+            if (_mudando) return;
+            double v = Math.Round(_deslizador.Valor / _passo) * _passo; // anda em passos (0,05 mm...)
+            _mudando = true;
+            _numero.Value = Math.Clamp((decimal)v, _numero.Minimum, _numero.Maximum);
+            _mudando = false;
+            Mudou?.Invoke(v);
+        };
+        _deslizador.Soltou += (_, _) => Concluiu?.Invoke(this, EventArgs.Empty);
+        void PeloNumero(decimal v)
+        {
+            if (_mudando) return;
+            _mudando = true;
+            _deslizador.Valor = (double)v;
+            _mudando = false;
+            Mudou?.Invoke((double)v);
+        }
+        _numero.ValueChanged += (_, _) => PeloNumero(_numero.Value);
+        _numero.TextChanged += (_, _) =>
+        {
+            if (decimal.TryParse(_numero.Text, NumberStyles.Number, CultureInfo.CurrentCulture, out var v)
+                && v >= _numero.Minimum && v <= _numero.Maximum)
+                PeloNumero(v);
+        };
+        _numero.Leave += (_, _) => Concluiu?.Invoke(this, EventArgs.Empty);
+        _numero.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Concluiu?.Invoke(this, EventArgs.Empty); } };
+    }
+
+    /// <summary>Valor mostrado, sem avisar. O campo onde a pessoa está digitando não é reescrito.</summary>
+    public double Valor
+    {
+        get => _deslizador.Valor;
+        set
+        {
+            _mudando = true;
+            _deslizador.Valor = value;
+            if (!_numero.ContainsFocus) _numero.Value = Math.Clamp((decimal)value, _numero.Minimum, _numero.Maximum);
+            _mudando = false;
+        }
+    }
+
+    public Control CampoNumero => _numero;
+}

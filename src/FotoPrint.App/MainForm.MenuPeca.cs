@@ -120,6 +120,12 @@ sealed partial class MainForm
             m.Item("▢", "Arredondar os cantos…", () => MostrarPopupCantos(fotos), atual > 0 ? $"{atual * 100:0}" : null,
                 dica: "Deslizador de 0 (retos) a 100 (totalmente redondo)");
         }
+        {
+            var fotos = alvo.Select(a => a.Item).ToList();
+            string? nomeMoldura = fotos.Count > 0 ? fotos[0].MolduraEstilo is { } mol ? (mol.Nome.Length > 0 ? mol.Nome : "Personalizada") : null : null;
+            m.Item("◙", "Moldura…", () => MostrarPopupMolduras(fotos), nomeMoldura,
+                dica: "Polaroid, bordas, coração, estrela... e as suas (como no Canva)");
+        }
         m.Linha();
 
         // Folha

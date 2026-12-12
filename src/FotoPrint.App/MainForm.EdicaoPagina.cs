@@ -258,6 +258,11 @@ sealed partial class MainForm
             var fotos = PecasPorFoto(_preview.Selecionadas).Select(a => a.Item).ToList();
             if (fotos.Count > 0) MostrarPopupCantos(fotos);
         });
+        Botao("molduras", "◙", "Molduras (como no Canva): Polaroid, bordas, coração, estrela... e as suas", b =>
+        {
+            var fotos = PecasPorFoto(_preview.Selecionadas).Select(a => a.Item).ToList();
+            if (fotos.Count > 0) MostrarPopupMolduras(fotos, b);
+        });
         Traco("organizar");
         // Organizar
         Botao("alinhar", "⊟  ▾", "Alinhar: 1 peça (ou um grupo) em relação à folha; várias, entre si", b =>
@@ -288,6 +293,7 @@ sealed partial class MainForm
             ["moldura"] = ativa && sel.Count == 1 && !travada,
             ["espelhar"] = ativa,
             ["cantos"] = ativa && _presetEfetivo?.Formato != Formato.Circulo,
+            ["molduras"] = ativa,
             ["alinhar"] = editando, // o menu também tem "peças por cima", "voltar a folha" e "arrumar sozinho"
             ["travar"] = ativa && (travada || PodeTravar),
             ["organizar"] = editando,
@@ -302,7 +308,7 @@ sealed partial class MainForm
         int Larg(Control c) => c.Width + c.Margin.Horizontal;
         var mostrar = _botoesSelecao.Keys.ToHashSet();
         int total = _botoesSelecao.Values.Sum(Larg) + _divisorias.Values.Sum(Larg);
-        foreach (var id in new[] { "organizar", "cantos", "espelhar", "moldura", "recortar" })
+        foreach (var id in new[] { "organizar", "cantos", "espelhar", "molduras", "moldura", "recortar" })
         {
             if (total <= livre) break;
             mostrar.Remove(id);
@@ -314,7 +320,7 @@ sealed partial class MainForm
             b.Enabled = acesa[id];
         }
         // Traço só entre seções com botões dos dois lados.
-        _divisorias["organizar"].Visible = mostrar.Overlaps(["recortar", "moldura", "espelhar", "cantos"]);
+        _divisorias["organizar"].Visible = mostrar.Overlaps(["recortar", "moldura", "espelhar", "cantos", "molduras"]);
         _divisorias["corte"].Visible = true;
     }
 
@@ -331,10 +337,10 @@ sealed partial class MainForm
             Padding = new Padding(Tema.E(16), Tema.E(12), Tema.E(16), Tema.E(12)), Tag = "superficie",
         };
         var popup = new ToolStripDropDown { Padding = new Padding(1), Renderer = new RenderizadorMenu(), BackColor = Tema.Atual.Superficie };
-        void Mudou()
+        void Mudou(bool gravar = true)
         {
             EstiloCorte.Guardar(_config);
-            SalvarConfig();
+            if (gravar) SalvarConfig();
             _preview.Invalidate();
             PedirMiniaturas();
         }
@@ -349,18 +355,17 @@ sealed partial class MainForm
             linha.Font = Tema.Fonte(10.5f, FontStyle.Bold);
             col.Controls.Add(linha);
             col.Controls.Add(new Label { Text = "Espessura", AutoSize = true, Tag = "secundario", Font = Tema.Fonte(9), Margin = new Padding(0, Tema.E(2), 0, Tema.E(4)) });
-            var seg = new Segmentado
-            {
-                Opcoes = EstiloCorte.Espessuras.Select(e => $"{e.ToString("0.0#", new System.Globalization.CultureInfo("pt-BR"))} mm").ToArray(),
-                Width = Tema.E(330), Height = Tema.E(36), Font = Tema.Fonte(9), Margin = new Padding(0, 0, 0, Tema.E(8)),
-                Selecionado = Math.Max(0, Array.FindIndex(EstiloCorte.Espessuras, e => Math.Abs(e - mm()) < 0.001)),
-            };
-            dicas.SetToolTip(seg, "Fininha (0,1 mm) é o padrão. Mais grossa aparece melhor para cortar à mão.");
-            seg.Escolheu += (_, _) => { definirMm(EstiloCorte.Espessuras[seg.Selecionado]); Mudou(); };
-            col.Controls.Add(seg);
+            // Como no Canva: deslizador + número (0,05 a 3 mm, de 0,05 em 0,05). Muda ao vivo; grava ao soltar.
+            var espessura = new DeslizadorComNumero(0.05, 3, 0.05, 2, "mm") { Width = Tema.E(330), Margin = new Padding(0, 0, 0, Tema.E(8)) };
+            espessura.Valor = mm();
+            dicas.SetToolTip(espessura.CampoNumero, "Espessura da linha em mm. 0,1 mm (fininha) é o padrão; mais grossa aparece melhor para cortar à mão.");
+            espessura.Mudou += v => { definirMm(v); Mudou(gravar: false); };
+            espessura.Concluiu += (_, _) => Mudou();
+            espessura.CampoNumero.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) popup.Close(); };
+            col.Controls.Add(espessura);
             col.Controls.Add(new Label { Text = "Cor", AutoSize = true, Tag = "secundario", Font = Tema.Fonte(9), Margin = new Padding(0, 0, 0, Tema.E(2)) });
             var cores = new EscolhaCor { Cor = cor(), Margin = new Padding(0, 0, 0, Tema.E(4)) };
-            cores.Escolheu += c => { definirCor(c); Mudou(); };
+            cores.Escolheu += c => { definirCor(c); Mudou(gravar: false); };
             cores.DialogoAberto += aberto => popup.AutoClose = !aberto;
             col.Controls.Add(cores);
         }
@@ -383,7 +388,7 @@ sealed partial class MainForm
         col.PerformLayout();
         host.Size = col.PreferredSize;
         popup.Items.Add(host);
-        popup.Closed += (_, _) => BeginInvoke(() => { popup.Dispose(); dicas.Dispose(); });
+        popup.Closed += (_, _) => BeginInvoke(() => { SalvarConfig(); popup.Dispose(); dicas.Dispose(); });
         FecharMenuAberto();
         popup.Show(ancora, new Point(0, ancora.Height + 2));
     }

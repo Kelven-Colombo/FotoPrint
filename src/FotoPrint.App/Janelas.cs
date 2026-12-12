@@ -1,4 +1,4 @@
-﻿using FotoPrint.Core;
+using FotoPrint.Core;
 
 namespace FotoPrint.App;
 
@@ -28,6 +28,9 @@ sealed class Janelas : ApplicationContext
     {
         Atual = this;
         Config = Arquivos.CarregarConfig();
+        // Calibrações antigas das L3250 dão lugar ao padrão medido na loja (uma vez só).
+        if (Config.AplicarPadraoL3250())
+            try { Arquivos.SalvarConfig(Config); } catch (Exception ex) { Registro.Erro("Padrão da L3250", ex); }
         _timerChegada.Tick += (_, _) =>
         {
             _timerChegada.Stop();

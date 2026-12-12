@@ -1,4 +1,4 @@
-﻿using System.IO.Compression;
+using System.IO.Compression;
 using System.Text.Json;
 using FotoPrint.Core;
 
@@ -41,6 +41,8 @@ sealed class FotoProjeto
     public bool Bloqueada { get; set; }
     /// <summary>Cantos arredondados (0 = retos, 1 = totalmente redondos).</summary>
     public double Arredondar { get; set; }
+    /// <summary>Moldura da foto (null = sem).</summary>
+    public EstiloMoldura? MolduraEstilo { get; set; }
 }
 
 /// <summary>Peça movida/redimensionada/girada à mão.</summary>
@@ -152,6 +154,7 @@ static class Projeto
                     Grupo = item.Fixa ? item.Grupo : 0,
                     Bloqueada = item.Fixa && item.Bloqueada,
                     Arredondar = item.Arredondar,
+                    MolduraEstilo = item.MolduraEstilo,
                 });
             }
             var entrada = zip.CreateEntry(ArquivoDados, CompressionLevel.Optimal);

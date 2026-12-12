@@ -784,6 +784,29 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - **Barra do recorte não tampa a foto:** escolhe o primeiro lugar livre que não cobre o recorte nem as alças: embaixo da
   foto, em cima dela, no alto da tela ou no pé (`LayoutBarraRecorte`).
 
+### Depois da 1.6.2: molduras, seletor de cores e calibração da L3250 (versão 1.6.3, 12/12/2026, pedidos do usuário)
+- **Calibração padrão da L3250 substitui as antigas:** ao abrir, `ConfigApp.AplicarPadraoL3250` apaga UMA vez as
+  calibrações salvas das impressoras "L3250" (`PadraoL3250Aplicado` guarda a versão; `VersaoPadraoL3250` sobe se o padrão
+  mudar), e passa a valer `VersoPadrao`. Calibrar e salvar depois disso continua tendo prioridade. Chamado em `Janelas`.
+- **Deslizador + número em tudo que é medida contínua (regra do usuário: "como no Canva, lembra sempre disso"):**
+  `DeslizadorComNumero(min, max, passo, casas, unidade)` (Deslizador.cs; largura fixa, quem cria define o Width).
+  Usado na espessura das linhas de corte (0,05–3 mm) e nas molduras. Muda ao vivo; grava ao soltar/Enter/sair.
+- **Seletor de cores moderno** (`SeletorCor.cs`, no lugar do ColorDialog do Windows; abre no "+" do `EscolhaCor`):
+  quadrado de saturação/brilho, faixa de matiz, código hex, **conta-gotas** (`ContaGotas`: foto da tela inteira com
+  lupa e o código da cor; clique pega, Esc cancela), cores prontas e "usadas há pouco". Muda ao vivo; Esc volta à cor
+  de antes; clicar fora ou Enter confirma. `EscolhaCor` aceita amostras próprias (`new EscolhaCor(cores, nomes)`).
+- **Molduras, como no Canva** (◙ na barra de ferramentas, seção da foto, ou "◙ Moldura…" no menu da peça;
+  `MainForm.Molduras.cs`): janelinha com abas **Prontas** (cartões com uma foto de exemplo: Polaroid, bordas branca,
+  preta, dourada, madeira, rosa, azul, círculo, coração, estrela, hexágono, arco, losango + "Minhas molduras", botão
+  direito exclui) e **Personalizar** (forma, borda colorida com espessura e cor, margem/paspatur com cor, margem a mais
+  embaixo como na Polaroid, "Salvar nas minhas" em `ConfigApp.MinhasMolduras`). Muda ao vivo; ao fechar vira um passo do
+  Ctrl+Z. Modelo no Core: `EstiloMoldura` (record) e `Molduras` (`AreaDaFoto`, `DentroDaBorda`, `Contorno` = polígono da
+  forma no retângulo, `FormaDaPeca`; com testes). Fica em `ItemImagem.MolduraEstilo` (todas as cópias), no Ctrl+Z
+  (`FotoNaLista.MolduraEstilo`) e no projeto (`FotoProjeto.MolduraEstilo`). A MOLDURA ocupa a peça: a foto entra na área de
+  dentro (`AreaDaFoto`), então a medida da peça continua a mesma. Desenho: `Renderizador.PintarMoldura/CaminhoForma`
+  (prévia, impressão, PNG/JPEG) e `ExportarPdf.Caminho` (vetor). A linha de corte segue a forma de fora. O "Arredondar
+  os cantos" vale no retângulo (cantos de dentro concêntricos).
+
 ### Arrastar e soltar (adiantado da Fase 6)
 - Arrastar arquivos ou pastas do Explorer para qualquer parte da janela. Pastas: as imagens de dentro (sem subpastas), por nome.
 - Arrastar uma linha da lista (pela alça, foto ou nome) muda a ordem (animado, ver "Arrastar como no Canva"); a ordem

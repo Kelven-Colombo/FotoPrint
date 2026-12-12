@@ -1172,7 +1172,9 @@ sealed class EscolhaCor : Control
         Color.FromArgb(220, 38, 38), Color.FromArgb(37, 99, 235), Color.FromArgb(0, 168, 120), Color.FromArgb(236, 72, 153),
     ];
     private static readonly string[] Nomes = ["Cinza claro", "Cinza", "Preto", "Vermelho", "Azul", "Verde", "Rosa"];
-    private Color _cor = Cores[0];
+    private readonly Color[] _cores;
+    private readonly string[] _nomes;
+    private Color _cor;
     private int _sobre = -1;
     private readonly ToolTip _dica = new();
     public event Action<Color>? Escolheu;
@@ -1181,19 +1183,25 @@ sealed class EscolhaCor : Control
     public Color Cor { get => _cor; set { _cor = value; Invalidate(); } }
     protected override void ScaleControl(SizeF factor, BoundsSpecified specified) { }
 
-    public EscolhaCor()
+    public EscolhaCor() : this(Cores, Nomes) { }
+
+    /// <summary>Com amostras próprias (ex.: as cores de moldura).</summary>
+    public EscolhaCor(Color[] cores, string[] nomes)
     {
+        _cores = cores;
+        _nomes = nomes;
+        _cor = cores[0];
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-        Size = new Size(Tema.E(30) * (Cores.Length + 1), Tema.E(32));
+        Size = new Size(Tema.E(30) * (_cores.Length + 1), Tema.E(32));
         Cursor = Cursors.Hand;
     }
 
-    private int Indice(Point pt) => pt.X / Tema.E(30) is int i && i <= Cores.Length && pt.Y >= 0 && pt.Y < Height ? i : -1;
+    private int Indice(Point pt) => pt.X / Tema.E(30) is int i && i <= _cores.Length && pt.Y >= 0 && pt.Y < Height ? i : -1;
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         int i = Indice(e.Location);
-        if (i != _sobre) { _sobre = i; Invalidate(); _dica.SetToolTip(this, i < 0 ? "" : i < Cores.Length ? Nomes[i] : "Outra cor…"); }
+        if (i != _sobre) { _sobre = i; Invalidate(); _dica.SetToolTip(this, i < 0 ? "" : i < _cores.Length ? _nomes[i] : "Outra cor…"); }
         base.OnMouseMove(e);
     }
     protected override void OnMouseLeave(EventArgs e) { _sobre = -1; Invalidate(); base.OnMouseLeave(e); }
@@ -1202,19 +1210,18 @@ sealed class EscolhaCor : Control
     {
         int i = Indice(e.Location);
         if (i < 0) return;
-        Color nova = _cor;
-        if (i < Cores.Length) nova = Cores[i];
-        else
+        if (i < _cores.Length)
         {
-            using var d = new ColorDialog { Color = _cor, FullOpen = true, AnyColor = true };
-            DialogoAberto?.Invoke(true);
-            var r = d.ShowDialog(FindForm());
-            DialogoAberto?.Invoke(false);
-            if (r != DialogResult.OK || IsDisposed) return;
-            nova = d.Color;
+            Cor = _cores[i];
+            Escolheu?.Invoke(_cor);
+            return;
         }
-        Cor = nova;
-        Escolheu?.Invoke(nova);
+        // "Outra cor…": seletor moderno (quadrado + matiz + hex + conta-gotas), muda ao vivo.
+        var seletor = new SeletorCor(_cor);
+        seletor.Mudou += c => { if (IsDisposed) return; Cor = c; Escolheu?.Invoke(c); };
+        seletor.FormClosed += (_, _) => { DialogoAberto?.Invoke(false); seletor.Dispose(); };
+        DialogoAberto?.Invoke(true);
+        seletor.Abrir(this);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -1225,14 +1232,14 @@ sealed class EscolhaCor : Control
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         int passo = Tema.E(30), lado = Tema.E(22);
         bool achou = false;
-        for (int i = 0; i <= Cores.Length; i++)
+        for (int i = 0; i <= _cores.Length; i++)
         {
             var r = new RectangleF(i * passo + (passo - lado) / 2f, (Height - lado) / 2f, lado, lado);
-            bool escolhida = i < Cores.Length ? Cores[i].ToArgb() == _cor.ToArgb() : !achou;
-            if (i < Cores.Length && escolhida) achou = true;
-            if (i < Cores.Length)
+            bool escolhida = i < _cores.Length ? _cores[i].ToArgb() == _cor.ToArgb() : !achou;
+            if (i < _cores.Length && escolhida) achou = true;
+            if (i < _cores.Length)
             {
-                using var b = new SolidBrush(Cores[i]);
+                using var b = new SolidBrush(_cores[i]);
                 g.FillEllipse(b, r);
             }
             else

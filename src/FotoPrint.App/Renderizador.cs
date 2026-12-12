@@ -44,8 +44,8 @@ static class Renderizador
         attrs.SetWrapMode(WrapMode.TileFlipXY);
 
         int n = Math.Min(pecas.Count, celulas.Count);
-        var contornosRetos = new List<(Retangulo Contorno, double Raio)>(n); // peças retas (0/90/180/270): linhas normais
-        var contornosTortos = new List<(Retangulo Contorno, double Giro, double Cx, double Cy, double Raio)>(); // outros ângulos
+        var contornosRetos = new List<(Retangulo Contorno, double Raio, FormaMoldura Forma)>(n); // peças retas (0/90/180/270): linhas normais
+        var contornosTortos = new List<(Retangulo Contorno, double Giro, double Cx, double Cy, double Raio, FormaMoldura Forma)>(); // outros ângulos
         var ocupado = new List<Retangulo>(n);                        // espaço que cada peça ocupa na folha
         for (int i = 0; i < n; i++)
         {
@@ -57,8 +57,12 @@ static class Renderizador
             int rotUsuario = item.Rotacao;
             // Na tela, enquanto se puxa a alça do lado: a foto já aparece esticada, com o giro que tinha ao começar.
             if (esticando != null && esticando.TryGetValue(i, out int rotEsticando)) (encaixe, rotUsuario) = (Encaixe.Esticar, rotEsticando);
-            bool contornarFoto = encaixe == Encaixe.Ajustar && preset.Formato == Formato.Retangulo;
-            var (pos, rotacao) = EncaixeImagem.CalcularComRotacao(item.LarguraPx, item.AlturaPx, moldura, encaixe,
+            // Moldura (forma, borda, paspatur): a foto entra na área de dentro.
+            var estilo = MolduraDe(item);
+            var forma = Molduras.FormaDaPeca(estilo, preset.Formato);
+            var areaFoto = Molduras.AreaDaFoto(estilo, moldura);
+            bool contornarFoto = encaixe == Encaixe.Ajustar && forma == FormaMoldura.Retangulo && estilo == null;
+            var (pos, rotacao) = EncaixeImagem.CalcularComRotacao(item.LarguraPx, item.AlturaPx, areaFoto, encaixe,
                 preset.GirarImagemAuto, rotUsuario, item.DeslocX, item.DeslocY);
             var img = obterImagem(item, rotacao, pos);
 
@@ -80,19 +84,21 @@ static class Renderizador
             // Imagem inteira (sem cortar) em peça retangular: a linha contorna a foto, não a sobra branca.
             var contornoPeca = contornarFoto ? d : moldura;
             // Cantos arredondados: com a foto inteira, quem arredonda é a própria foto (não a sobra branca).
-            double raio = RaioDosCantos(item, contornoPeca, preset.Formato);
+            double raio = forma == FormaMoldura.Retangulo ? RaioDosCantos(item, contornoPeca, Formato.Retangulo) : 0;
             var estado = g.Save();
             if (giro != 0) Girar(g, cx, cy, giro);
-            using (var contorno = raio > 0 ? Contorno(contornoPeca, preset.Formato, raio) : Contorno(moldura, preset.Formato))
+            if (estilo != null) PintarMoldura(g, estilo, forma, moldura, raio);
+            var clip = estilo != null ? areaFoto : raio > 0 ? contornoPeca : moldura;
+            using (var contorno = CaminhoForma(forma, clip, RaioDentro(estilo, raio, estilo?.BordaMm + estilo?.EspacoMm ?? 0)))
                 g.SetClip(contorno, CombineMode.Intersect);
             g.DrawImage(img, pontos, origem, GraphicsUnit.Pixel, attrs);
             g.Restore(estado);
 
             ocupado.Add(EdicaoPagina.EnvolventeGirado(moldura, giro));
             if (EhReto(giro))
-                contornosRetos.Add((EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)), raio));
+                contornosRetos.Add((EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)), raio, forma));
             else
-                contornosTortos.Add((contornoPeca, giro, cx, cy, raio));
+                contornosTortos.Add((contornoPeca, giro, cx, cy, raio, forma));
         }
 
         if (larguraLinhaCorteMm > 0 && (preset.LinhaCorte || linhasAteBorda))
@@ -103,13 +109,13 @@ static class Renderizador
             // Contorno de cada foto (opcional: chave "Linha de corte em volta das fotos").
             if (preset.LinhaCorte)
             {
-                foreach (var (c, raio) in contornosRetos)
-                    DesenharContorno(g, caneta, c, preset.Formato, raio);
-                foreach (var (c, giro, cx, cy, raio) in contornosTortos)
+                foreach (var (c, raio, forma) in contornosRetos)
+                    DesenharContorno(g, caneta, c, forma, raio);
+                foreach (var (c, giro, cx, cy, raio, forma) in contornosTortos)
                 {
                     var estado = g.Save();
                     Girar(g, cx, cy, giro);
-                    DesenharContorno(g, caneta, c, preset.Formato, raio);
+                    DesenharContorno(g, caneta, c, forma, raio);
                     g.Restore(estado);
                 }
             }
@@ -130,7 +136,7 @@ static class Renderizador
             {
                 // Casa vazia embaixo de uma foto movida/girada à mão: não desenha (só polui).
                 if (ocupado.Any(c => EdicaoPagina.Sobrepoe(c, celulas[i]))) continue;
-                DesenharContorno(g, tracejado, celulas[i], preset.Formato);
+                DesenharContorno(g, tracejado, celulas[i], Molduras.FormaDaPeca(null, preset.Formato));
             }
         }
     }
@@ -158,14 +164,42 @@ static class Renderizador
         formato == Formato.Circulo || item.Arredondar <= 0 ? 0
         : Math.Clamp(item.Arredondar, 0, 1) * Math.Min(contorno.Largura, contorno.Altura) / 2;
 
-    private static GraphicsPath Contorno(Retangulo c, Formato formato, double raio = 0)
+    /// <summary>Moldura que vale (null = sem moldura ou moldura que não muda nada).</summary>
+    public static EstiloMoldura? MolduraDe(ItemImagem item) => item.MolduraEstilo is { Vazia: false } m ? m : null;
+
+    /// <summary>Raio dos cantos de dentro (borda, foto): concêntrico com o de fora.</summary>
+    public static double RaioDentro(EstiloMoldura? m, double raio, double recuo) => m == null ? raio : Math.Max(0, raio - recuo);
+
+    /// <summary>Contorno da forma no retângulo (raio só vale no retângulo).</summary>
+    public static GraphicsPath CaminhoForma(FormaMoldura forma, Retangulo c, double raio = 0)
     {
         var path = new GraphicsPath();
         var r = new RectangleF((float)c.X, (float)c.Y, (float)c.Largura, (float)c.Altura);
-        if (formato == Formato.Circulo) path.AddEllipse(r);
-        else if (raio > 0.01) AdicionarArredondado(path, r, (float)raio);
-        else path.AddRectangle(r);
+        switch (forma)
+        {
+            case FormaMoldura.Retangulo when raio > 0.01: AdicionarArredondado(path, r, (float)raio); break;
+            case FormaMoldura.Retangulo: path.AddRectangle(r); break;
+            case FormaMoldura.Oval: path.AddEllipse(r); break;
+            default: path.AddPolygon(Molduras.Contorno(forma, c).Select(p => new PointF((float)p.X, (float)p.Y)).ToArray()); break;
+        }
         return path;
+    }
+
+    /// <summary>Pinta a borda colorida e o paspatur da moldura (a foto vem depois, por cima).</summary>
+    public static void PintarMoldura(Graphics g, EstiloMoldura m, FormaMoldura forma, Retangulo peca, double raio)
+    {
+        if (m.BordaMm > 0)
+        {
+            using var b = new SolidBrush(Color.FromArgb(m.BordaCor));
+            using var p = CaminhoForma(forma, peca, raio);
+            g.FillPath(b, p);
+        }
+        if (m.TemMargem)
+        {
+            using var b = new SolidBrush(Color.FromArgb(m.EspacoCor));
+            using var p = CaminhoForma(forma, Molduras.DentroDaBorda(m, peca), RaioDentro(m, raio, m.BordaMm));
+            g.FillPath(b, p);
+        }
     }
 
     /// <summary>Retângulo de cantos redondos (raio até a metade do lado menor = "pílula").</summary>
@@ -180,17 +214,15 @@ static class Renderizador
         path.CloseFigure();
     }
 
-    private static void DesenharContorno(Graphics g, Pen caneta, Retangulo c, Formato formato, double raio = 0)
+    private static void DesenharContorno(Graphics g, Pen caneta, Retangulo c, FormaMoldura forma, double raio = 0)
     {
         // A linha fica centrada no contorno: não aumenta o tamanho da peça.
-        if (raio > 0.01 && formato != Formato.Circulo)
+        if (forma == FormaMoldura.Retangulo && raio <= 0.01)
+            g.DrawRectangle(caneta, (float)c.X, (float)c.Y, (float)c.Largura, (float)c.Altura);
+        else
         {
-            using var path = Contorno(c, formato, raio);
+            using var path = CaminhoForma(forma, c, raio);
             g.DrawPath(caneta, path);
         }
-        else if (formato == Formato.Circulo)
-            g.DrawEllipse(caneta, (float)c.X, (float)c.Y, (float)c.Largura, (float)c.Altura);
-        else
-            g.DrawRectangle(caneta, (float)c.X, (float)c.Y, (float)c.Largura, (float)c.Altura);
     }
 }

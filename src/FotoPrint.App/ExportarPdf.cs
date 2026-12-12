@@ -67,44 +67,43 @@ static class ExportarPdf
         IReadOnlyList<ItemImagem> pecas, IReadOnlyList<double>? giros, bool linhasAteBorda, Imagens imagens)
     {
         int n = Math.Min(pecas.Count, celulas.Count);
-        var contornosRetos = new List<(Retangulo Contorno, double Raio)>(n);
-        var contornosTortos = new List<(Retangulo Contorno, double Giro, double Cx, double Cy, double Raio)>();
+        var contornosRetos = new List<(Retangulo Contorno, double Raio, FormaMoldura Forma)>(n);
+        var contornosTortos = new List<(Retangulo Contorno, double Giro, double Cx, double Cy, double Raio, FormaMoldura Forma)>();
         for (int i = 0; i < n; i++)
         {
             var item = pecas[i];
             var moldura = celulas[i];
             double giro = Renderizador.GiroDaPeca(giros, i);
             var encaixe = item.EncaixeCom(preset.Encaixe);
-            bool contornarFoto = encaixe == Encaixe.Ajustar && preset.Formato == Formato.Retangulo;
-            var (pos, rotacao) = EncaixeImagem.CalcularComRotacao(item.LarguraPx, item.AlturaPx, moldura, encaixe,
+            var estilo = Renderizador.MolduraDe(item);
+            var forma = Molduras.FormaDaPeca(estilo, preset.Formato);
+            var areaFoto = Molduras.AreaDaFoto(estilo, moldura);
+            bool contornarFoto = encaixe == Encaixe.Ajustar && forma == FormaMoldura.Retangulo && estilo == null;
+            var (pos, rotacao) = EncaixeImagem.CalcularComRotacao(item.LarguraPx, item.AlturaPx, areaFoto, encaixe,
                 preset.GirarImagemAuto, item.Rotacao, item.DeslocX, item.DeslocY);
             double cx = moldura.X + moldura.Largura / 2, cy = moldura.Y + moldura.Altura / 2;
 
             var contornoPeca = contornarFoto ? pos.Destino : moldura;
-            double raio = Renderizador.RaioDosCantos(item, contornoPeca, preset.Formato);
+            double raio = forma == FormaMoldura.Retangulo ? Renderizador.RaioDosCantos(item, contornoPeca, Formato.Retangulo) : 0;
             var estado = gfx.Save();
             if (giro != 0) gfx.RotateAtTransform(giro, new XPoint(cx, cy));
-            if (preset.Formato == Formato.Circulo)
+            if (estilo != null)
             {
-                var caminho = new XGraphicsPath();
-                caminho.AddEllipse(Rect(moldura));
-                gfx.IntersectClip(caminho);
+                if (estilo.BordaMm > 0) gfx.DrawPath(new XSolidBrush(CorX(estilo.BordaCor)), Caminho(forma, moldura, raio));
+                if (estilo.TemMargem)
+                    gfx.DrawPath(new XSolidBrush(CorX(estilo.EspacoCor)),
+                        Caminho(forma, Molduras.DentroDaBorda(estilo, moldura), Renderizador.RaioDentro(estilo, raio, estilo.BordaMm)));
             }
-            else if (raio > 0.01)
-            {
-                var caminho = new XGraphicsPath();
-                caminho.AddRoundedRectangle(contornoPeca.X, contornoPeca.Y, contornoPeca.Largura, contornoPeca.Altura, raio * 2, raio * 2);
-                gfx.IntersectClip(caminho);
-            }
-            else gfx.IntersectClip(Rect(moldura));
+            var clip = estilo != null ? areaFoto : raio > 0 ? contornoPeca : moldura;
+            gfx.IntersectClip(Caminho(forma, clip, Renderizador.RaioDentro(estilo, raio, estilo?.BordaMm + estilo?.EspacoMm ?? 0)));
             var (img, l, a) = imagens.Obter(item);
             DesenharFoto(gfx, img, l, a, rotacao, pos);
             gfx.Restore(estado);
 
             if (Renderizador.EhReto(giro))
-                contornosRetos.Add((EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)), raio));
+                contornosRetos.Add((EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)), raio, forma));
             else
-                contornosTortos.Add((contornoPeca, giro, cx, cy, raio));
+                contornosTortos.Add((contornoPeca, giro, cx, cy, raio, forma));
         }
 
         if (!preset.LinhaCorte && !linhasAteBorda) return;
@@ -113,12 +112,12 @@ static class ExportarPdf
         var canetaBorda = new XPen(Cor(EstiloCorte.BordaCor), EstiloCorte.BordaMm);
         if (preset.LinhaCorte)
         {
-            foreach (var (c, raio) in contornosRetos) Contorno(gfx, caneta, c, preset.Formato, raio);
-            foreach (var (c, giro, cx, cy, raio) in contornosTortos)
+            foreach (var (c, raio, forma) in contornosRetos) gfx.DrawPath(caneta, Caminho(forma, c, raio));
+            foreach (var (c, giro, cx, cy, raio, forma) in contornosTortos)
             {
                 var estado = gfx.Save();
                 gfx.RotateAtTransform(giro, new XPoint(cx, cy));
-                Contorno(gfx, caneta, c, preset.Formato, raio);
+                gfx.DrawPath(caneta, Caminho(forma, c, raio));
                 gfx.Restore(estado);
             }
         }
@@ -150,14 +149,23 @@ static class ExportarPdf
         gfx.Restore(estado);
     }
 
-    private static void Contorno(XGraphics gfx, XPen caneta, Retangulo c, Formato formato, double raio = 0)
-    {
-        if (formato == Formato.Circulo) gfx.DrawEllipse(caneta, Rect(c));
-        else if (raio > 0.01) gfx.DrawRoundedRectangle(caneta, Rect(c), new XSize(raio * 2, raio * 2));
-        else gfx.DrawRectangle(caneta, Rect(c));
-    }
-
     private static XRect Rect(Retangulo r) => new(r.X, r.Y, r.Largura, r.Altura);
+
+    private static XColor CorX(int argb) { var c = Color.FromArgb(argb); return XColor.FromArgb(c.A, c.R, c.G, c.B); }
+
+    /// <summary>Contorno da forma da moldura (mesmo desenho do Renderizador), em vetor.</summary>
+    private static XGraphicsPath Caminho(FormaMoldura forma, Retangulo c, double raio)
+    {
+        var p = new XGraphicsPath();
+        switch (forma)
+        {
+            case FormaMoldura.Retangulo when raio > 0.01: p.AddRoundedRectangle(c.X, c.Y, c.Largura, c.Altura, raio * 2, raio * 2); break;
+            case FormaMoldura.Retangulo: p.AddRectangle(Rect(c)); break;
+            case FormaMoldura.Oval: p.AddEllipse(Rect(c)); break;
+            default: p.AddPolygon(Molduras.Contorno(forma, c).Select(q => new XPoint(q.X, q.Y)).ToArray()); break;
+        }
+        return p;
+    }
 
     private static PdfDocument NovoDocumento(string titulo)
     {

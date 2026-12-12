@@ -171,7 +171,7 @@ sealed partial class MainForm : Form
             int acoesInteiras = acoes.Controls.Cast<Control>().Where(x => x.Visible && x != btnPresets && x != btnConfig).Sum(x => x.Width + x.Margin.Horizontal)
                                 + Med(168 + 146 + 4) + acoes.Padding.Horizontal;
             int meio = _swMoverFoto.Width + _swMoverFoto.Margin.Horizontal + _swEditar.Width + _swEditar.Margin.Horizontal
-                       + Med(5 * 38 + 3 * 54 + 2 * 15 + 36 + 36 + 6 + 8 + 16);
+                       + Med(6 * 38 + 3 * 54 + 2 * 15 + 36 + 36 + 6 + 8 + 16);
             bool c = cabecalho.Width < marcaInteira + acoesInteiras + meio;
             if (c == compacto || !_escalada) return;
             compacto = c;

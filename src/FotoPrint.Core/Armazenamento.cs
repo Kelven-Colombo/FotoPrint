@@ -51,6 +51,10 @@ public sealed class ConfigApp
     /// Correção do verso medida na folha de calibração, por impressora e modo: chave "impressora|Longa" / "impressora|Curta".
     /// </summary>
     public Dictionary<string, AjusteVerso> AjustesVerso { get; set; } = [];
+    /// <summary>Versão do padrão da L3250 já aplicada (calibrações antigas das L3250 são trocadas pelo padrão uma vez).</summary>
+    public int PadraoL3250Aplicado { get; set; }
+    /// <summary>Molduras salvas pela pessoa ("Minhas molduras").</summary>
+    public List<EstiloMoldura> MinhasMolduras { get; set; } = [];
     /// <summary>Ordem dos presets na lateral (nomes). Os que não estão na lista vão para o fim, na ordem de sempre.</summary>
     public List<string> OrdemPresets { get; set; } = [];
 
@@ -60,6 +64,22 @@ public sealed class ConfigApp
     /// Correção do verso medida na loja para a EPSON L3250 (11/12/2026): vale para toda L3250 que ainda não foi
     /// calibrada (a calibração feita na própria impressora tem prioridade).
     /// </summary>
+    /// <summary>Muda a cada correção do padrão: ao subir, as calibrações salvas das L3250 dão lugar ao padrão novo.</summary>
+    public const int VersaoPadraoL3250 = 1;
+
+    /// <summary>
+    /// Uma vez por versão do padrão: apaga as calibrações salvas das L3250 (antigas, feitas antes do padrão) para valer
+    /// o padrão medido na loja. Calibrar e salvar depois disso continua tendo prioridade. True = mudou algo.
+    /// </summary>
+    public bool AplicarPadraoL3250()
+    {
+        if (PadraoL3250Aplicado >= VersaoPadraoL3250) return false;
+        foreach (var chave in AjustesVerso.Keys.Where(k => k.Contains("L3250", StringComparison.OrdinalIgnoreCase)).ToList())
+            AjustesVerso.Remove(chave);
+        PadraoL3250Aplicado = VersaoPadraoL3250;
+        return true;
+    }
+
     public static AjusteVerso? VersoPadrao(string impressora, UniaoMargem uniao) =>
         impressora.Contains("L3250", StringComparison.OrdinalIgnoreCase)
             ? uniao == UniaoMargem.Longa ? new AjusteVerso(-0.5, -0.25) : new AjusteVerso(0, -0.5)
