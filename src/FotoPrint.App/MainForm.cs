@@ -1,4 +1,4 @@
-﻿using FotoPrint.Core;
+using FotoPrint.Core;
 
 namespace FotoPrint.App;
 
@@ -50,7 +50,7 @@ sealed partial class MainForm : Form
     // Zoom, edição da página e linhas até a borda
     private readonly Interruptor _swMoverFoto, _swEditar;
     private Interruptor _swLinhasBorda = null!;
-    private readonly Botao _btnAcaoEdicao, _btnDesfazer, _btnRefazer, _btnAlinhar;
+    private readonly Botao _btnAcaoEdicao, _btnDesfazer, _btnRefazer;
     private readonly ContextMenuStrip _menuAlinhar;
 
     public MainForm(string[] arquivosIniciais) : this(arquivosIniciais, 1) { }
@@ -61,6 +61,7 @@ sealed partial class MainForm : Form
         _numeroJanela = numeroJanela;
         // Todas as janelas usam a MESMA configuração (senão uma apagaria o que a outra gravou).
         _config = Janelas.Config ?? _arm.CarregarConfig();
+        EstiloCorte.Carregar(_config);
         Tema.Definir(_config.TemaEscuro ?? Tema.WindowsEstaEscuro());
         CarregarCatalogo();
 
@@ -136,15 +137,13 @@ sealed partial class MainForm : Form
             "Setas: ajuste fino (Shift = 0,5 cm).  Ctrl+Z / Ctrl+Y: desfazer / refazer.\n" +
             "Ctrl+C / Ctrl+V: copiar / colar.  Ctrl+D: duplicar.  Delete: remover.  Botão direito: menu da foto.\n" +
             "Duplo clique numa foto: recortar.");
-        _btnAlinhar = new Botao { Text = "Alinhar  ▾", Width = 100, Height = 40, Visible = false, Margin = new Padding(0, 0, 6, 0) };
-        dicas.SetToolTip(_btnAlinhar, "Alinhar ou distribuir: 1 peça (ou um grupo) em relação à folha; várias, entre si.");
+        // O "Alinhar" virou um ícone com menu dentro da barra de ferramentas (11/12/2026: o botão com texto ficava repetido).
         _menuAlinhar = MontarMenuAlinhar();
-        _btnAlinhar.Click += (_, _) => _menuAlinhar.Show(_btnAlinhar, 0, _btnAlinhar.Height + 2);
         // Só no modo pôster: ver o pôster inteiro ou folha por folha.
         _segVisao = new Segmentado { Opcoes = ["Pôster inteiro", "Folha a folha"], Width = 236, Height = 40, Visible = false, Margin = Padding.Empty };
         _segVisao.Escolheu += (_, _) => { _visaoGeral = _segVisao.Selecionado == 0; IrParaPagina(_paginaAtual); };
         _barraSelecao = MontarBarraSelecao(dicas);
-        barraEdicao.Controls.AddRange([_swMoverFoto, _swEditar, _btnAlinhar, _barraSelecao, _btnAcaoEdicao, _segVisao]);
+        barraEdicao.Controls.AddRange([_swMoverFoto, _swEditar, _barraSelecao, _btnAcaoEdicao, _segVisao]);
         barraEdicao.Resize += (_, _) => AtualizarBarraSelecao();
         // « » : recolher/mostrar a lista de imagens e a lateral de tamanhos (prévia maior).
         _btnLista = new Botao { Width = 36, Height = 40, Dock = DockStyle.Left, Estilo = EstiloBotao.Fantasma, Font = Tema.Fonte(16, FontStyle.Bold) };
@@ -172,7 +171,7 @@ sealed partial class MainForm : Form
             int acoesInteiras = acoes.Controls.Cast<Control>().Where(x => x.Visible && x != btnPresets && x != btnConfig).Sum(x => x.Width + x.Margin.Horizontal)
                                 + Med(168 + 146 + 4) + acoes.Padding.Horizontal;
             int meio = _swMoverFoto.Width + _swMoverFoto.Margin.Horizontal + _swEditar.Width + _swEditar.Margin.Horizontal
-                       + Med(106 + 5 * 38 + 4 + 36 + 36 + 6 + 8 + 16);
+                       + Med(5 * 38 + 3 * 54 + 2 * 15 + 36 + 36 + 6 + 8 + 16);
             bool c = cabecalho.Width < marcaInteira + acoesInteiras + meio;
             if (c == compacto || !_escalada) return;
             compacto = c;

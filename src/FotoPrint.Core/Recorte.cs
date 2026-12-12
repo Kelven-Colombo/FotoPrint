@@ -147,6 +147,50 @@ public static class Recorte
         Y = Math.Clamp(inicial.Y + dy, foto.Y, Math.Max(foto.Y, foto.Inferior - inicial.Altura)),
     };
 
+    // ---------- Ajustar a foto na moldura, como no Canva: a moldura fica parada e a foto anda/cresce atrás dela ----------
+
+    /// <summary>A foto (mesma proporção) cresce em volta do centro até cobrir a moldura inteira, se ainda não cobre.</summary>
+    public static Retangulo CobrirMoldura(Retangulo foto, Retangulo moldura)
+    {
+        double s = Math.Max(1, Math.Max(moldura.Largura / foto.Largura, moldura.Altura / foto.Altura));
+        double l = foto.Largura * s, a = foto.Altura * s;
+        double cx = foto.X + foto.Largura / 2, cy = foto.Y + foto.Altura / 2;
+        return MoverFoto(new Retangulo(cx - l / 2, cy - a / 2, l, a), moldura, 0, 0);
+    }
+
+    /// <summary>Arrasta a foto atrás da moldura, sem deixar aparecer canto vazio (a foto sempre cobre a moldura).</summary>
+    public static Retangulo MoverFoto(Retangulo foto, Retangulo moldura, double dx, double dy) => foto with
+    {
+        X = Prender(foto.X + dx, moldura.Direita - foto.Largura, moldura.X),
+        Y = Prender(foto.Y + dy, moldura.Inferior - foto.Altura, moldura.Y),
+    };
+
+    /// <summary>
+    /// Puxa um canto da foto (o canto oposto fica parado). <paramref name="esticar"/> = false mantém a proporção da
+    /// foto; true (Shift) muda largura e altura à vontade. A foto nunca fica menor que o necessário para cobrir a moldura.
+    /// </summary>
+    public static Retangulo EscalarFoto(Retangulo inicial, Retangulo moldura, LadosRecorte canto, double dx, double dy, bool esticar)
+    {
+        bool esq = canto.HasFlag(LadosRecorte.Esquerda), topo = canto.HasFlag(LadosRecorte.Topo);
+        // Canto parado (o oposto ao puxado).
+        double fx = esq ? inicial.Direita : inicial.X, fy = topo ? inicial.Inferior : inicial.Y;
+        double l = inicial.Largura + (esq ? -dx : dx), a = inicial.Altura + (topo ? -dy : dy);
+        // Para cobrir a moldura, a foto tem que ir do canto parado até o lado de lá da moldura.
+        double minL = esq ? fx - moldura.X : moldura.Direita - fx, minA = topo ? fy - moldura.Y : moldura.Inferior - fy;
+        if (esticar)
+        {
+            l = Math.Max(l, minL);
+            a = Math.Max(a, minA);
+        }
+        else
+        {
+            double s = Math.Max(l / inicial.Largura, a / inicial.Altura);
+            s = Math.Max(s, Math.Max(minL / inicial.Largura, minA / inicial.Altura));
+            (l, a) = (inicial.Largura * s, inicial.Altura * s);
+        }
+        return new Retangulo(esq ? fx - l : fx, topo ? fy - a : fy, l, a);
+    }
+
     /// <summary>Recorte (fração da foto mostrada em <paramref name="foto"/>) a partir do retângulo na tela.</summary>
     public static Retangulo EmFracao(Retangulo recorte, Retangulo foto) => new(
         (recorte.X - foto.X) / foto.Largura, (recorte.Y - foto.Y) / foto.Altura,

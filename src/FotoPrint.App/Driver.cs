@@ -77,6 +77,20 @@ static class Driver
         }
     }
 
+    /// <summary>
+    /// "Preto e branco / escala de cinza" escolhido na tela do driver (campo dmColor do DEVMODE). Null = o driver
+    /// não informa (vale colorido).
+    /// </summary>
+    public static bool? PretoEBranco(byte[]? devmode)
+    {
+        // DEVMODEW: dmFields fica no byte 72 e dmColor no 92 (depois do nome de 32 caracteres e da união de 16 bytes).
+        const int DM_COLOR = 0x800, DMCOLOR_MONOCHROME = 1;
+        if (devmode == null || devmode.Length < 94) return null;
+        int campos = BitConverter.ToInt32(devmode, 72);
+        if ((campos & DM_COLOR) == 0) return null;
+        return BitConverter.ToInt16(devmode, 92) == DMCOLOR_MONOCHROME;
+    }
+
     /// <summary>Papel escolhido na tela do driver, em mm (para avisar se for diferente do preset).</summary>
     public static (string Nome, double LarguraMm, double AlturaMm)? PapelEscolhido(string impressora, byte[] devmode)
     {

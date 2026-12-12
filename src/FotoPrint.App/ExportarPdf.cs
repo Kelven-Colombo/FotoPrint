@@ -108,7 +108,9 @@ static class ExportarPdf
         }
 
         if (!preset.LinhaCorte && !linhasAteBorda) return;
-        var caneta = new XPen(CorLinha, LinhaMm);
+        static XColor Cor(Color c) => XColor.FromArgb(c.A, c.R, c.G, c.B);
+        var caneta = new XPen(Cor(EstiloCorte.ContornoCor), EstiloCorte.ContornoMm);
+        var canetaBorda = new XPen(Cor(EstiloCorte.BordaCor), EstiloCorte.BordaMm);
         if (preset.LinhaCorte)
         {
             foreach (var (c, raio) in contornosRetos) Contorno(gfx, caneta, c, preset.Formato, raio);
@@ -124,7 +126,7 @@ static class ExportarPdf
         {
             var obstaculos = contornosTortos.Select(t => EdicaoPagina.EnvolventeGirado(t.Contorno, t.Giro)).ToList();
             foreach (var s in LinhasCorte.AteABorda(papel, contornosRetos.Select(t => t.Contorno).ToList(), obstaculos))
-                gfx.DrawLine(caneta, s.X1, s.Y1, s.X2, s.Y2);
+                gfx.DrawLine(canetaBorda, s.X1, s.Y1, s.X2, s.Y2);
         }
     }
 

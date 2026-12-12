@@ -64,11 +64,12 @@ sealed partial class MainForm
         col.Controls.Add(Rotulo("Alinhar"));
         var alinhar = Grade(2, 3);
         void Alinhar(string texto, Alinhamento modo) => alinhar.Controls.Add(BotaoPos(texto, null, () => AlinharSelecao(modo)));
-        Alinhar("⤒  Em cima", Alinhamento.Topo);
-        Alinhar("⇤  À esquerda", Alinhamento.Esquerda);
-        Alinhar("↕  No meio", Alinhamento.Meio);
+        // Do centro para fora, em pares: centros, cima/baixo, lados.
         Alinhar("↔  Ao centro", Alinhamento.CentroHorizontal);
+        Alinhar("↕  No meio", Alinhamento.Meio);
+        Alinhar("⤒  Em cima", Alinhamento.Topo);
         Alinhar("⤓  Embaixo", Alinhamento.Base);
+        Alinhar("⇤  À esquerda", Alinhamento.Esquerda);
         Alinhar("⇥  À direita", Alinhamento.Direita);
         _posAlinharGrade = alinhar;
         col.Controls.Add(alinhar);
@@ -255,7 +256,7 @@ sealed partial class MainForm
         _carregandoPosicao = true;
         try
         {
-            bool editando = _swEditar.Checked && _paginas.Count > 0;
+            bool editando = EditandoPagina && _paginas.Count > 0;
             var caixa = editando ? _preview.CaixaDaSelecao : null;
             var sozinha = editando ? _preview.PecaSozinha : null;
             _posVazio.Visible = caixa == null;
@@ -332,7 +333,7 @@ sealed partial class MainForm
     /// <summary>Clique numa linha das camadas: seleciona a peça na folha (Ctrl/Shift soma ou tira).</summary>
     private void ClicouNaCamada(int folha, int indice, bool somar)
     {
-        if (!_swEditar.Checked) _swEditar.Checked = true;
+        if (!EditandoPagina) _swEditar.Checked = true;
         if (folha != FolhaAtivaValida)
         {
             IrParaPagina(folha, rolar: true);

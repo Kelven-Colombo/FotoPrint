@@ -1,4 +1,4 @@
-﻿using FotoPrint.Core;
+using FotoPrint.Core;
 
 namespace FotoPrint.App;
 
@@ -278,6 +278,12 @@ sealed partial class MainForm
 
         item.Recorte = recorte;
         item.Rotacao = rotacaoUsuario;
+        if (_preview.RecorteEsticou)
+        {
+            // "Ajustar na moldura" com Shift: a foto fica esticada na peça (como o esticar das alças).
+            item.EncaixeProprio = Encaixe.Esticar;
+            if (livre) item.ProporcaoTravada = false;
+        }
         item.DeslocX = item.DeslocY = 0;
         if (livre) (item.LarguraMm, item.AlturaMm) = (naFolha.Largura, naFolha.Altura);
         if (livre && item.Fixa)

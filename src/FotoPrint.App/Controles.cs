@@ -1,4 +1,4 @@
-﻿using System.Drawing.Drawing2D;
+using System.Drawing.Drawing2D;
 using FotoPrint.Core;
 
 namespace FotoPrint.App;
@@ -1128,4 +1128,140 @@ sealed class LinhaImagem : UserControl
 sealed class PainelDeCards : FlowLayoutPanel
 {
     protected override bool ScaleChildren => false;
+}
+
+/// <summary>Título com ícone de traço (cartões dos Ajustes).</summary>
+sealed class RotuloIcone : Control
+{
+    private string _icone = "";
+    public string Icone { get => _icone; set { _icone = value; Medir(); Invalidate(); } }
+    protected override void ScaleControl(SizeF factor, BoundsSpecified specified) { } // já nasce na escala
+
+    public RotuloIcone()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        TabStop = false;
+    }
+
+    protected override void OnTextChanged(EventArgs e) { Medir(); base.OnTextChanged(e); }
+    protected override void OnFontChanged(EventArgs e) { Medir(); base.OnFontChanged(e); }
+
+    private void Medir()
+    {
+        var t = TextRenderer.MeasureText(Text, Font);
+        Size = new Size(Tema.E(26) + t.Width + Tema.E(4), Math.Max(Tema.E(30), t.Height + Tema.E(6)));
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var p = Tema.Atual;
+        e.Graphics.Clear(Parent?.BackColor ?? p.Superficie);
+        int lado = Tema.E(18);
+        Icones.Desenhar(e.Graphics, _icone, new RectangleF(0, (Height - lado) / 2f, lado, lado), p.TextoDestaque);
+        TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(Tema.E(26), 0, Width - Tema.E(26), Height), p.Texto,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+    }
+}
+
+/// <summary>Amostras de cor clicáveis (linhas de corte). A última abre a escolha de outra cor.</summary>
+sealed class EscolhaCor : Control
+{
+    public static readonly Color[] Cores =
+    [
+        Color.FromArgb(190, 190, 190), Color.FromArgb(128, 128, 128), Color.Black,
+        Color.FromArgb(220, 38, 38), Color.FromArgb(37, 99, 235), Color.FromArgb(0, 168, 120), Color.FromArgb(236, 72, 153),
+    ];
+    private static readonly string[] Nomes = ["Cinza claro", "Cinza", "Preto", "Vermelho", "Azul", "Verde", "Rosa"];
+    private Color _cor = Cores[0];
+    private int _sobre = -1;
+    private readonly ToolTip _dica = new();
+    public event Action<Color>? Escolheu;
+    /// <summary>Antes/depois da janela "Outra cor…" (quem está num menu suspenso não deixa ele fechar).</summary>
+    public event Action<bool>? DialogoAberto;
+    public Color Cor { get => _cor; set { _cor = value; Invalidate(); } }
+    protected override void ScaleControl(SizeF factor, BoundsSpecified specified) { }
+
+    public EscolhaCor()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        Size = new Size(Tema.E(30) * (Cores.Length + 1), Tema.E(32));
+        Cursor = Cursors.Hand;
+    }
+
+    private int Indice(Point pt) => pt.X / Tema.E(30) is int i && i <= Cores.Length && pt.Y >= 0 && pt.Y < Height ? i : -1;
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        int i = Indice(e.Location);
+        if (i != _sobre) { _sobre = i; Invalidate(); _dica.SetToolTip(this, i < 0 ? "" : i < Cores.Length ? Nomes[i] : "Outra cor…"); }
+        base.OnMouseMove(e);
+    }
+    protected override void OnMouseLeave(EventArgs e) { _sobre = -1; Invalidate(); base.OnMouseLeave(e); }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        int i = Indice(e.Location);
+        if (i < 0) return;
+        Color nova = _cor;
+        if (i < Cores.Length) nova = Cores[i];
+        else
+        {
+            using var d = new ColorDialog { Color = _cor, FullOpen = true, AnyColor = true };
+            DialogoAberto?.Invoke(true);
+            var r = d.ShowDialog(FindForm());
+            DialogoAberto?.Invoke(false);
+            if (r != DialogResult.OK || IsDisposed) return;
+            nova = d.Color;
+        }
+        Cor = nova;
+        Escolheu?.Invoke(nova);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var p = Tema.Atual;
+        var g = e.Graphics;
+        g.Clear(Parent?.BackColor ?? p.Superficie);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        int passo = Tema.E(30), lado = Tema.E(22);
+        bool achou = false;
+        for (int i = 0; i <= Cores.Length; i++)
+        {
+            var r = new RectangleF(i * passo + (passo - lado) / 2f, (Height - lado) / 2f, lado, lado);
+            bool escolhida = i < Cores.Length ? Cores[i].ToArgb() == _cor.ToArgb() : !achou;
+            if (i < Cores.Length && escolhida) achou = true;
+            if (i < Cores.Length)
+            {
+                using var b = new SolidBrush(Cores[i]);
+                g.FillEllipse(b, r);
+            }
+            else
+            {
+                // "Outra": a cor escolhida fora da lista, ou um "+".
+                if (escolhida) { using var b = new SolidBrush(_cor); g.FillEllipse(b, r); }
+                else Icones.Desenhar(g, "+", RectangleF.Inflate(r, -3, -3), p.TextoSecundario);
+            }
+            using (var pen = new Pen(p.Borda)) g.DrawEllipse(pen, r);
+            if (escolhida || i == _sobre)
+                using (var pen = new Pen(escolhida ? p.Foco : p.ContornoHover, Tema.E(2))) g.DrawEllipse(pen, RectangleF.Inflate(r, Tema.E(3), Tema.E(3)));
+        }
+    }
+}
+
+/// <summary>Traço vertical fino que separa seções de uma barra de ferramentas.</summary>
+sealed class Divisoria : Control
+{
+    protected override void ScaleControl(SizeF factor, BoundsSpecified specified) { }
+    public Divisoria()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        Size = new Size(Tema.E(1), Tema.E(24));
+        TabStop = false;
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.Clear(Parent?.BackColor ?? Tema.Atual.Barra);
+        using var b = new SolidBrush(Tema.Atual.Borda);
+        e.Graphics.FillRectangle(b, 0, 0, Width, Height);
+    }
 }

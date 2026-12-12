@@ -1,4 +1,4 @@
-﻿using FotoPrint.Core;
+using FotoPrint.Core;
 
 namespace FotoPrint.App;
 
@@ -56,17 +56,18 @@ sealed partial class MainForm
             m.Item("↓", "Recuar uma camada", () => MudarCamada(indices, -1), "Ctrl+PgDn", em: camada);
             m.Item("⇊", "Enviar para o fundo", () => MudarCamada(indices, -2), "Ctrl+Shift+PgDn", em: camada);
         }
-        if (_swEditar.Checked)
+        if (EditandoPagina)
         {
             // Como no Canva: uma peça (ou um grupo) alinha à folha; várias soltas, entre si.
             var alinhar = m.Sub("⊟", _preview.AlinharEntreSi ? "Alinhar entre si" : "Alinhar à página");
             void Alinhar(string ic, string texto, Alinhamento modo) => m.Item(ic, texto, () => AlinharSelecao(modo), em: alinhar);
-            Alinhar("⤒", "Em cima", Alinhamento.Topo);
+            Alinhar("↔", "Ao centro", Alinhamento.CentroHorizontal);
             Alinhar("↕", "No meio", Alinhamento.Meio);
+            m.Linha(alinhar);
+            Alinhar("⤒", "Em cima", Alinhamento.Topo);
             Alinhar("⤓", "Embaixo", Alinhamento.Base);
             m.Linha(alinhar);
             Alinhar("⇤", "À esquerda", Alinhamento.Esquerda);
-            Alinhar("↔", "Ao centro", Alinhamento.CentroHorizontal);
             Alinhar("⇥", "À direita", Alinhamento.Direita);
         }
         if (entreFolhas && pecas >= 2) m.Item("▣", "Agrupar", () => AgruparSelecao(indices), "Ctrl+G");
@@ -77,7 +78,7 @@ sealed partial class MainForm
             m.Item(travada ? "🔓" : "🔒", travada ? "Destravar" : "Travar", () => AlternarTrava(indices), "Alt+Shift+L",
                 dica: travada ? null : "A peça não sai do lugar, não muda de tamanho nem gira sem querer");
         }
-        if (_swEditar.Checked) m.Item("📐", "Organizar e camadas…", () => AbrirPainelPosicao(), dica: "Medidas, posição, giro e a ordem das camadas");
+        if (EditandoPagina) m.Item("📐", "Organizar e camadas…", () => AbrirPainelPosicao(), dica: "Medidas, posição, giro e a ordem das camadas");
         m.Linha();
 
         // A foto
@@ -96,6 +97,8 @@ sealed partial class MainForm
         if (pecas == 1)
         {
             m.Item("⬚", "Recortar a foto", () => _preview.IniciarRecorte(indices[0]), "Duplo clique");
+            m.Item("🖼", "Ajustar a foto na moldura", () => _preview.IniciarAjusteNaMoldura(indices[0]),
+                dica: "Como no Canva: a peça fica parada; arraste a foto e puxe os cantos para aumentar (Shift estica)");
             if (alvo[0].Item.Recorte != null) m.Item("↺", "Tirar o recorte", () => TirarRecorte(alvo[0].Item));
         }
         // Como a foto ocupa a peça: cortar para preencher (só destas fotos) ou esticar (deformar).
@@ -249,7 +252,7 @@ sealed partial class MainForm
         if (_modoPoster) return;
         var m = new MenuCanva();
         m.Item("📋", "Colar aqui", () => Colar(ponto), "Ctrl+V", PodeColar());
-        if (_swEditar.Checked && _preview.Pecas.Count > 0) m.Item("⛶", "Selecionar tudo", () => _preview.SelecionarTudo(), "Ctrl+A");
+        if (EditandoPagina && _preview.Pecas.Count > 0) m.Item("⛶", "Selecionar tudo", () => _preview.SelecionarTudo(), "Ctrl+A");
         m.Linha();
         m.Item("+", "Nova folha em branco abaixo", NovaFolhaEmBranco, "Ctrl+Enter", ModoLivreElementos || ProntoSimples);
         m.Item("⧉", "Duplicar esta folha", DuplicarFolha, "Ctrl+Shift+D", _paginas.Count > 0);

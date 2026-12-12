@@ -234,7 +234,7 @@ Recalcula ao trocar de tamanho e ao ligar/desligar "Cortar".
 - **Guias de alinhamento** (como no Canva): ao mover, borda/centro da peça (ou do grupo) gruda na borda/centro das
   outras peças com foto, nas bordas da área útil e no centro da folha, a até 5 px na tela; linhas rosa.
   Segurar **Alt** move livre. Lógica em `Guias.Alinhar` (Core, com testes); a guia é aplicada antes do "sem sobreposição".
-- **Alinhar ▾** (botão na barra, com "Editar a página" ligado). **A referência é automática, como no Canva (09/12/2026):**
+- **Alinhar ▾** (desde 1.6.2 é o ícone ⊟ ▾ da barra de ferramentas). **A referência é automática, como no Canva (09/12/2026):**
   1 peça, ou um GRUPO inteiro (Ctrl+G), alinha **em relação à folha**; 2 ou mais peças soltas alinham **entre si**
   (`PreviewPagina.AlinharEntreSi`; a escolha "Entre as peças / Em relação à folha" saiu; o menu mostra "Alinhando…").
   Entre si (`EdicaoPagina.AlinharEntreSi`): bordas/centros do retângulo que envolve a seleção; distribuir (3+ soltas) =
@@ -744,6 +744,45 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   some em ~4 s (para com o mouse em cima). Excluir peças/folha, tirar da folha, travar e mover folha mostram "Desfazer"
   (o mesmo Ctrl+Z). Os avisos de "não dá para alinhar" e "não dá com multiplicador / frente e verso" deixaram de ser
   janelas de mensagem.
+
+### Versão 1.6.2: barra em seções, Ajustes em cartões, linhas de corte e layout por aba (11/12/2026, pedidos do usuário)
+- **Barra de ferramentas em seções** (`MontarBarraSelecao`, traço = `Divisoria`): foto (recortar, espelhar ▾, cantos) |
+  organizar (**⊟ ▾ = o menu Alinhar**, travar, Organizar) | **⌗ ▾ linhas de corte**. O botão de texto "Alinhar ▾" e os 6
+  botões avulsos de alinhar saíram. Em tela estreita saem primeiro Organizar, cantos, espelhar, recortar.
+- **Ordem do alinhar, do centro para fora em pares** (menu Alinhar, submenu da peça, painel Organizar): centro na
+  horizontal, centro na vertical | topo, base | esquerda, direita | distribuir.
+- **"Editar página" não desliga mais sozinho:** frente e verso e pôster não mexem na chave; quem decide se a edição vale
+  é `EditandoPagina` (chave ligada e fora do pôster/frente e verso). Use `EditandoPagina` para LER; a chave só a pessoa muda.
+- **Lista de imagens com seleção múltipla** (`CliqueNaLinha`): clique = só ela; Ctrl + clique soma/tira; Shift + clique
+  pega o intervalo desde a última clicada. As peças são selecionadas na folha da foto clicada (outra folha avisa).
+  O foco vai para a folha, então Ctrl+A em seguida pega tudo.
+- **Cada aba de tamanho guarda o seu arranjo** (Livre, Prontos, Medida, Por folha): folhas manuais/em branco ficam em
+  `_fixasPorModo[aba]` (`TrocarModoDasFixas`, `ChaveFixas`), e a Medida/Por folha não começam mais vazias ao voltar.
+  **Voltando de um modelo para o Livre** (segmento ou clicar no card ativo) pergunta (`PerguntarVoltaAoLivre`):
+  "Levar este layout para o Livre" (`LevarLayoutParaLivre`: cada foto fica no lugar e na medida do modelo, com o giro
+  automático virando o giro da foto; redondo vira cantos 100%) ou "Voltar ao Livre como estava" ou Cancelar.
+  **"↺ Restaurar"** ao lado do título "Tamanho" (`RestaurarModoAtual`): a aba atual volta ao padrão (tira posições,
+  tamanhos e giros mudados à mão, grupos, travas e folhas em branco; no Livre, a medida volta à natural). Ctrl+Z desfaz.
+- **"Opções da impressão" virou "Ajustes"**, com um cartão por assunto (`CartaoAjuste`: "Foto no quadro", "Linhas de
+  corte", "Espaços", "Folhas"), título com ícone (`RotuloIcone`).
+- **Linhas de corte com espessura e cor** (`EstiloCorte`, guardado em `ConfigApp.CorteContorno*/CorteBorda*`; 0 = padrão
+  cinza claro 0,1 mm): separado para "em volta das fotos" e "até a borda (refiladora)". Janelinha `MostrarPopupCorte`
+  (⌗ da barra ou "Espessura e cor das linhas…" no cartão): liga/desliga, espessura 0,1–0,8 mm, 7 cores + "Outra…"
+  (`EscolhaCor`) e "Voltar ao padrão". Vale na prévia, impressão, PNG/JPEG (`Renderizador`, canetas separadas) e PDF.
+- **Prévia da confirmação em preto e branco** quando o driver está em preto e branco/escala de cinza
+  (`Driver.PretoEBranco`: `dmColor` do DEVMODE; `PreviaImpressao.Fonte.PretoEBranco`; o rótulo diz "preto e branco").
+- **Calibração padrão da L3250** (`ConfigApp.VersoPadrao`/`VersoDe`): toda impressora com "L3250" no nome já vem com a
+  correção medida na loja (margem longa X −0,5 / Y −0,25 mm; curta X 0 / Y −0,5 mm), na impressão e na janela de
+  calibração. Calibrar e salvar na própria impressora tem prioridade.
+- **Ajustar a foto na moldura, como no Canva** (🖼 na barra de ferramentas, seção da foto, ou no menu da peça;
+  `PreviewPagina.IniciarAjusteNaMoldura`): variante do recorte em que a MOLDURA (a peça) fica parada e a FOTO anda e
+  muda de tamanho atrás dela: arrastar = move a foto; bolinhas nos 4 cantos da foto = aumenta/diminui mantendo a
+  proporção; **Shift = estica**. A foto nunca fica menor que a moldura nem deixa canto vazio (`Core.Recorte.CobrirMoldura/
+  MoverFoto/EscalarFoto`, com testes). Enter/✔ aplica, Esc cancela. Vira o mesmo `ItemImagem.Recorte` de sempre
+  (todas as cópias); se esticou, a foto passa a `Encaixe.Esticar` (`PreviewPagina.RecorteEsticou`). O duplo clique
+  continua sendo o recorte do Word.
+- **Barra do recorte não tampa a foto:** escolhe o primeiro lugar livre que não cobre o recorte nem as alças: embaixo da
+  foto, em cima dela, no alto da tela ou no pé (`LayoutBarraRecorte`).
 
 ### Arrastar e soltar (adiantado da Fase 6)
 - Arrastar arquivos ou pastas do Explorer para qualquer parte da janela. Pastas: as imagens de dentro (sem subpastas), por nome.

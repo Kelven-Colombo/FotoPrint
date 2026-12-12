@@ -10,12 +10,13 @@ sealed partial class MainForm
         var aviso = new ToolStripMenuItem("Selecione uma ou mais peças") { Enabled = false };
         var itens = new List<(ToolStripMenuItem Item, Alinhamento Modo)>
         {
-            (new("⇤  Alinhar à esquerda"), Alinhamento.Esquerda),
+            // Do centro para fora, em pares (pedido de 11/12/2026): centros, depois cima/baixo, por último os lados.
             (new("↔  Centralizar na horizontal"), Alinhamento.CentroHorizontal),
-            (new("⇥  Alinhar à direita"), Alinhamento.Direita),
-            (new("⤒  Alinhar no topo"), Alinhamento.Topo),
             (new("↕  Centralizar na vertical"), Alinhamento.Meio),
+            (new("⤒  Alinhar no topo"), Alinhamento.Topo),
             (new("⤓  Alinhar na base"), Alinhamento.Base),
+            (new("⇤  Alinhar à esquerda"), Alinhamento.Esquerda),
+            (new("⇥  Alinhar à direita"), Alinhamento.Direita),
             (new("⋯  Distribuir na horizontal"), Alinhamento.DistribuirHorizontal),
             (new("⋮  Distribuir na vertical"), Alinhamento.DistribuirVertical),
         };
@@ -38,7 +39,7 @@ sealed partial class MainForm
         menu.Items.Add(new ToolStripSeparator());
         for (int i = 0; i < itens.Count; i++)
         {
-            if (i is 3 or 6) menu.Items.Add(new ToolStripSeparator());
+            if (i is 2 or 4 or 6) menu.Items.Add(new ToolStripSeparator());
             var (item, modo) = itens[i];
             item.Click += (_, _) => AlinharSelecao(modo);
             menu.Items.Add(item);
@@ -79,7 +80,7 @@ sealed partial class MainForm
     private bool PodeAlinhar(Alinhamento modo)
     {
         int n = _preview.QuantidadeSelecionada;
-        if (!_swEditar.Checked || n == 0) return false;
+        if (!EditandoPagina || n == 0) return false;
         return modo is Alinhamento.DistribuirHorizontal or Alinhamento.DistribuirVertical ? n >= 3 && _preview.AlinharEntreSi : true;
     }
 
@@ -200,7 +201,7 @@ sealed partial class MainForm
     private void AtualizarModo()
     {
         _preview.Modo = _swMoverFoto.Checked ? ModoEdicao.MoverFoto
-                      : _swEditar.Checked ? ModoEdicao.Layout
+                      : EditandoPagina ? ModoEdicao.Layout
                       : ModoEdicao.Nenhum;
         AtualizarBarraEdicao();
     }
@@ -211,64 +212,65 @@ sealed partial class MainForm
     private readonly Dictionary<string, Botao> _botoesSelecao = [];
 
     /// <summary>
-    /// Barra de ferramentas da faixa de cima (como no Canva): recortar a foto, espelhar, cantos, travar, Organizar e os
-    /// alinhamentos (distribuir fica no menu Alinhar). Sempre à vista; acesa quando há peça selecionada, apagada sem seleção. Em tela estreita, os
-    /// alinhamentos somem juntos (continuam no menu Alinhar) e depois os de trás.
+    /// Barra de ferramentas da faixa de cima (como no Canva), em seções separadas por um traço:
+    /// a foto (recortar, espelhar, cantos) | organizar (alinhar ▾, travar, Organizar) | linhas de corte ▾.
+    /// Sempre à vista; o que depende de peça selecionada fica apagado sem seleção. Em tela estreita, os de menos
+    /// uso saem primeiro (Organizar, cantos, espelhar).
     /// </summary>
     private FlowLayoutPanel MontarBarraSelecao(ToolTip dicas)
     {
-        var barra = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(4, 0, 0, 0) };
-        void Botao(string id, string icone, string dica, Action<Botao> aoClicar, int antes = 0)
+        var barra = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 0) };
+        void Botao(string id, string icone, string dica, Action<Botao> aoClicar, int largura = 36)
         {
-            var b = new Botao { Text = icone, Width = 36, Height = 40, Estilo = EstiloBotao.Fantasma, Margin = new Padding(antes, 0, 2, 0), Enabled = false };
+            var b = new Botao { Text = icone, Width = largura, Height = 40, Estilo = EstiloBotao.Fantasma, Margin = new Padding(0, 0, 2, 0), Enabled = false };
             dicas.SetToolTip(b, dica);
             b.Click += (_, _) => aoClicar(b);
             _botoesSelecao[id] = b;
             barra.Controls.Add(b);
         }
+        void Traco(string id)
+        {
+            var t = new Divisoria { Margin = new Padding(6, 8, 8, 8) };
+            _divisorias[id] = t;
+            barra.Controls.Add(t);
+        }
+        // A foto
         Botao("recortar", "⬚", "Recortar a foto (duplo clique)", _ =>
         {
             var sel = _preview.Selecionadas;
             if (sel.Count == 1 && !ImpedidoPelaTrava(sel)) _preview.IniciarRecorte(sel[0]);
         });
-        Botao("espelhar", "⇋", "Espelhar", b =>
+        Botao("moldura", "🖼", "Ajustar a foto na moldura (como no Canva): arraste a foto, cantos aumentam, Shift estica", _ =>
+        {
+            var sel = _preview.Selecionadas;
+            if (sel.Count == 1 && !ImpedidoPelaTrava(sel)) _preview.IniciarAjusteNaMoldura(sel[0]);
+        });
+        Botao("espelhar", "⇋  ▾", "Espelhar", b =>
         {
             var sel = _preview.Selecionadas.ToList();
             var m = new MenuCanva();
             m.Item("⇋", "Na horizontal", () => EspelharPecas(sel, horizontal: true));
             m.Item("⇅", "Na vertical", () => EspelharPecas(sel, horizontal: false));
             MostrarMenu(m.Pronto(), b, new Point(0, b.Height + 2));
-        });
+        }, 52);
         Botao("cantos", "▢", "Arredondar os cantos", _ =>
         {
             var fotos = PecasPorFoto(_preview.Selecionadas).Select(a => a.Item).ToList();
             if (fotos.Count > 0) MostrarPopupCantos(fotos);
         });
+        Traco("organizar");
+        // Organizar
+        Botao("alinhar", "⊟  ▾", "Alinhar: 1 peça (ou um grupo) em relação à folha; várias, entre si", b =>
+            _menuAlinhar.Show(b, 0, b.Height + 2), 52);
         Botao("travar", "🔒", "Travar: a peça não sai do lugar (Alt+Shift+L). Só no modo livre.", _ => AlternarTrava(_preview.Selecionadas));
         Botao("organizar", "🗂", "Organizar: alinhar, medidas e camadas", _ => AbrirPainelPosicao());
-        // Alinhar: 1 peça (ou um grupo) = em relação à folha; várias = entre si (como no Canva).
-        foreach (var (id, ic, nome, modo) in new[]
-        {
-            ("al-esq", "⇤", "Alinhar à esquerda", Alinhamento.Esquerda),
-            ("al-ch", "↔", "Centralizar na horizontal", Alinhamento.CentroHorizontal),
-            ("al-dir", "⇥", "Alinhar à direita", Alinhamento.Direita),
-            ("al-topo", "⤒", "Alinhar no topo", Alinhamento.Topo),
-            ("al-meio", "↕", "Centralizar na vertical", Alinhamento.Meio),
-            ("al-base", "⤓", "Alinhar na base", Alinhamento.Base),
-        })
-        {
-            var m = modo;
-            Botao(id, ic, nome + " (1 peça ou grupo: em relação à folha; várias: entre si)", _ => AlinharSelecao(m),
-                antes: id == "al-esq" ? 8 : 0);
-        }
+        Traco("corte");
+        // Linhas de corte (vale para a folha toda, com ou sem seleção)
+        Botao("corte", "⌗  ▾", "Linhas de corte: em volta das fotos e até a borda (refiladora), espessura e cor", b => MostrarPopupCorte(b), 52);
         return barra;
     }
 
-    private static readonly Dictionary<string, Alinhamento> _botoesAlinhar = new()
-    {
-        ["al-esq"] = Alinhamento.Esquerda, ["al-ch"] = Alinhamento.CentroHorizontal, ["al-dir"] = Alinhamento.Direita,
-        ["al-topo"] = Alinhamento.Topo, ["al-meio"] = Alinhamento.Meio, ["al-base"] = Alinhamento.Base,
-    };
+    private readonly Dictionary<string, Divisoria> _divisorias = [];
 
     private void AtualizarBarraSelecao()
     {
@@ -276,34 +278,113 @@ sealed partial class MainForm
         var sel = _preview.Selecionadas;
         _barraSelecao.Visible = !_modoPoster;
         if (_modoPoster) return;
-        bool ativa = _swEditar.Checked && sel.Count > 0 && !_preview.Recortando;
+        bool editando = EditandoPagina && !_preview.Recortando;
+        bool ativa = editando && sel.Count > 0;
         bool travada = ativa && TemTravada(sel);
         _botoesSelecao["travar"].Text = travada ? "🔓" : "🔒";
         var acesa = new Dictionary<string, bool>
         {
             ["recortar"] = ativa && sel.Count == 1 && !travada,
+            ["moldura"] = ativa && sel.Count == 1 && !travada,
             ["espelhar"] = ativa,
             ["cantos"] = ativa && _presetEfetivo?.Formato != Formato.Circulo,
+            ["alinhar"] = editando, // o menu também tem "peças por cima", "voltar a folha" e "arrumar sozinho"
             ["travar"] = ativa && (travada || PodeTravar),
-            ["organizar"] = _swEditar.Checked && !_preview.Recortando,
+            ["organizar"] = editando,
+            ["corte"] = !_preview.Recortando,
         };
-        foreach (var (id, modo) in _botoesAlinhar) acesa[id] = ativa && !travada && PodeAlinhar(modo);
-        // Telas estreitas: os alinhamentos saem juntos primeiro (estão no menu Alinhar), depois os de trás.
+        // Telas estreitas: os de menos uso saem primeiro (todos continuam no menu da peça / painel Organizar).
         // (Visible de um filho de controle escondido sempre lê false: por isso a conta usa as larguras.)
         var pai = _barraSelecao.Parent;
         int ocupado = pai == null ? 0 : pai.Controls.Cast<Control>().Where(c => c.Visible && c != _barraSelecao)
             .Sum(c => c.Width + c.Margin.Horizontal) + pai.Padding.Horizontal;
         int livre = (pai?.ClientSize.Width ?? 0) - ocupado - _barraSelecao.Margin.Horizontal;
-        int Larg(Botao b) => b.Width + b.Margin.Horizontal;
-        int basicos = _botoesSelecao.Where(kv => !_botoesAlinhar.ContainsKey(kv.Key)).Sum(kv => Larg(kv.Value));
-        int alinhar = _botoesSelecao.Where(kv => _botoesAlinhar.ContainsKey(kv.Key)).Sum(kv => Larg(kv.Value));
-        bool verAlinhar = basicos + alinhar <= livre;
-        int usado = 0;
+        int Larg(Control c) => c.Width + c.Margin.Horizontal;
+        var mostrar = _botoesSelecao.Keys.ToHashSet();
+        int total = _botoesSelecao.Values.Sum(Larg) + _divisorias.Values.Sum(Larg);
+        foreach (var id in new[] { "organizar", "cantos", "espelhar", "moldura", "recortar" })
+        {
+            if (total <= livre) break;
+            mostrar.Remove(id);
+            total -= Larg(_botoesSelecao[id]);
+        }
         foreach (var (id, b) in _botoesSelecao)
         {
-            bool ehAlinhar = _botoesAlinhar.ContainsKey(id);
-            b.Visible = ehAlinhar ? verAlinhar : (usado += Larg(b)) <= livre;
+            b.Visible = mostrar.Contains(id);
             b.Enabled = acesa[id];
         }
+        // Traço só entre seções com botões dos dois lados.
+        _divisorias["organizar"].Visible = mostrar.Overlaps(["recortar", "moldura", "espelhar", "cantos"]);
+        _divisorias["corte"].Visible = true;
+    }
+
+    /// <summary>
+    /// Linhas de corte (⌗ da barra de cima e o cartão "Linhas de corte" dos Ajustes): ligar/desligar, espessura e
+    /// cor, separado para o contorno das fotos e para as linhas até a borda (refiladora). Muda ao vivo.
+    /// </summary>
+    private void MostrarPopupCorte(Control ancora)
+    {
+        var dicas = new ToolTip();
+        var col = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(Tema.E(16), Tema.E(12), Tema.E(16), Tema.E(12)), Tag = "superficie",
+        };
+        var popup = new ToolStripDropDown { Padding = new Padding(1), Renderer = new RenderizadorMenu(), BackColor = Tema.Atual.Superficie };
+        void Mudou()
+        {
+            EstiloCorte.Guardar(_config);
+            SalvarConfig();
+            _preview.Invalidate();
+            PedirMiniaturas();
+        }
+        void Secao(string titulo, string dica, Interruptor original, Func<Color> cor, Action<Color> definirCor, Func<double> mm, Action<double> definirMm, bool primeira)
+        {
+            var chave = new Interruptor { Checked = original.Checked, Width = Tema.E(44) };
+            chave.CheckedChanged += (_, _) => original.Checked = chave.Checked;
+            var linha = LinhaOpcao(titulo, chave, null, dicas, dica);
+            linha.Width = Tema.E(330);
+            linha.Height = Tema.E(42);
+            linha.Margin = new Padding(0, primeira ? 0 : Tema.E(10), 0, 0);
+            linha.Font = Tema.Fonte(10.5f, FontStyle.Bold);
+            col.Controls.Add(linha);
+            col.Controls.Add(new Label { Text = "Espessura", AutoSize = true, Tag = "secundario", Font = Tema.Fonte(9), Margin = new Padding(0, Tema.E(2), 0, Tema.E(4)) });
+            var seg = new Segmentado
+            {
+                Opcoes = EstiloCorte.Espessuras.Select(e => $"{e.ToString("0.0#", new System.Globalization.CultureInfo("pt-BR"))} mm").ToArray(),
+                Width = Tema.E(330), Height = Tema.E(36), Font = Tema.Fonte(9), Margin = new Padding(0, 0, 0, Tema.E(8)),
+                Selecionado = Math.Max(0, Array.FindIndex(EstiloCorte.Espessuras, e => Math.Abs(e - mm()) < 0.001)),
+            };
+            dicas.SetToolTip(seg, "Fininha (0,1 mm) é o padrão. Mais grossa aparece melhor para cortar à mão.");
+            seg.Escolheu += (_, _) => { definirMm(EstiloCorte.Espessuras[seg.Selecionado]); Mudou(); };
+            col.Controls.Add(seg);
+            col.Controls.Add(new Label { Text = "Cor", AutoSize = true, Tag = "secundario", Font = Tema.Fonte(9), Margin = new Padding(0, 0, 0, Tema.E(2)) });
+            var cores = new EscolhaCor { Cor = cor(), Margin = new Padding(0, 0, 0, Tema.E(4)) };
+            cores.Escolheu += c => { definirCor(c); Mudou(); };
+            cores.DialogoAberto += aberto => popup.AutoClose = !aberto;
+            col.Controls.Add(cores);
+        }
+        Secao("Em volta das fotos", "Linha no contorno de cada foto (guia para cortar).", _swContorno,
+            () => EstiloCorte.ContornoCor, c => EstiloCorte.ContornoCor = c, () => EstiloCorte.ContornoMm, v => EstiloCorte.ContornoMm = v, true);
+        Secao("Até a borda (refiladora)", "Prolonga as linhas até a borda da folha, para a refiladora. Nunca passam por cima das fotos.", _swLinhasBorda,
+            () => EstiloCorte.BordaCor, c => EstiloCorte.BordaCor = c, () => EstiloCorte.BordaMm, v => EstiloCorte.BordaMm = v, false);
+        var padrao = new Botao { Text = "↺  Voltar ao padrão (cinza claro, 0,1 mm)", Estilo = EstiloBotao.Fantasma, Width = Tema.E(330), Height = Tema.E(36), Margin = new Padding(0, Tema.E(8), 0, 0) };
+        padrao.Click += (_, _) =>
+        {
+            EstiloCorte.ContornoCor = EstiloCorte.BordaCor = EstiloCorte.CorPadrao;
+            EstiloCorte.ContornoMm = EstiloCorte.BordaMm = EstiloCorte.EspessuraPadraoMm;
+            Mudou();
+            popup.Close();
+        };
+        col.Controls.Add(padrao);
+        Tema.Aplicar(col);
+        col.BackColor = Tema.Atual.Superficie;
+        var host = new ToolStripControlHost(col) { AutoSize = false, Margin = Padding.Empty, Padding = Padding.Empty };
+        col.PerformLayout();
+        host.Size = col.PreferredSize;
+        popup.Items.Add(host);
+        popup.Closed += (_, _) => BeginInvoke(() => { popup.Dispose(); dicas.Dispose(); });
+        FecharMenuAberto();
+        popup.Show(ancora, new Point(0, ancora.Height + 2));
     }
 }

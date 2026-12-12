@@ -1,4 +1,4 @@
-﻿using FotoPrint.Core;
+using FotoPrint.Core;
 
 namespace FotoPrint.App;
 
@@ -145,8 +145,8 @@ sealed partial class MainForm
         {
             _carregando = antes;
         }
-        _fixasNoPronto = !ModoLivreElementos; // as folhas manuais restauradas são deste modo
-        if (_fixasGuardadas?.NoPronto == _fixasNoPronto) _fixasGuardadas = null;
+        _modoDasFixas = ChaveFixas; // as folhas manuais restauradas são desta aba
+        _fixasPorModo.Remove(_modoDasFixas);
         Recalcular();
         _preview.LimparSelecao();
         _restaurando = false;
@@ -199,7 +199,7 @@ sealed partial class MainForm
         // Colar vale na janela toda (menos digitando num campo): peças copiadas, arquivos ou imagem.
         if (!digitando && keyData == (Keys.Control | Keys.V)) { Colar(); return true; }
         // Ctrl+A seleciona todas as peças da folha ativa (em qualquer lugar da janela, menos digitando).
-        if (!digitando && !_modoPoster && keyData == (Keys.Control | Keys.A) && _swEditar.Checked) { _preview.SelecionarTudo(); return true; }
+        if (!digitando && !_modoPoster && keyData == (Keys.Control | Keys.A) && EditandoPagina) { _preview.SelecionarTudo(); return true; }
         // Folhas (como no Canva): Ctrl+Enter = nova folha em branco abaixo; Ctrl+Shift+D = duplicar a folha.
         if (!digitando && !_modoPoster && keyData == (Keys.Control | Keys.Enter)) { NovaFolhaEmBranco(); return true; }
         if (!digitando && !_modoPoster && keyData == (Keys.Control | Keys.Shift | Keys.D)) { DuplicarFolha(); return true; }
@@ -251,8 +251,7 @@ sealed partial class MainForm
         _btnDesfazer.Enabled = _posHistorico > 0;
         _btnRefazer.Enabled = _posHistorico < _historico.Count - 1;
 
-        _btnAlinhar.Visible = _swEditar.Checked;
-        if (_swEditar.Checked)
+        if (EditandoPagina)
         {
             // "Voltar a folha ao original" fica dentro do menu Alinhar (a barra não cabe em telas 1366).
             _btnAcaoEdicao.Visible = false;
@@ -269,7 +268,7 @@ sealed partial class MainForm
 
     private void DesfazerEdicao()
     {
-        if (_swEditar.Checked)
+        if (EditandoPagina)
         {
             foreach (var chave in _ajustes.Keys.Where(k => k.Pagina == _paginaAtual).ToList())
                 _ajustes.Remove(chave);

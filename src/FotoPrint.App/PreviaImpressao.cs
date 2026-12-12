@@ -13,7 +13,8 @@ sealed class PreviaImpressao : Panel
         Func<List<int>?, List<int>> Paginas,
         Func<int, (double L, double A)> Tamanho,
         Action<Graphics, int, float> Desenhar,
-        Func<int, string?> Nome);
+        Func<int, string?> Nome,
+        Func<bool>? PretoEBranco = null);
 
     private readonly Fonte _fonte;
     private readonly Control _papel;
@@ -78,7 +79,8 @@ sealed class PreviaImpressao : Panel
         _proxima.Enabled = _atual < _paginas.Count - 1;
         if (_paginas.Count == 0) { _rotulo.Text = "Nenhuma folha"; return; }
         string? nome = _fonte.Nome(_paginas[_atual]);
-        _rotulo.Text = $"{_atual + 1} de {_paginas.Count}" + (nome != null ? $"  ·  {nome}" : "");
+        _rotulo.Text = $"{_atual + 1} de {_paginas.Count}" + (nome != null ? $"  ·  {nome}" : "")
+                       + (_fonte.PretoEBranco?.Invoke() == true ? "  ·  preto e branco" : "");
     }
 
     /// <summary>Onde o papel é desenhado (centrado, com sombra, sempre branco).</summary>
@@ -110,14 +112,42 @@ sealed class PreviaImpressao : Panel
             using (var sombra = new SolidBrush(Color.FromArgb(Tema.Atual.Escuro ? 120 : 40, 0, 0, 0)))
                 g.FillRectangle(sombra, ox + 3, oy + 4, lp, ap);
             g.FillRectangle(Brushes.White, ox, oy, lp, ap); // o papel é branco nos dois temas
+            // Preto e branco escolhido no driver: a prévia mostra em tons de cinza, como vai sair (11/12/2026).
+            if (_dono._fonte.PretoEBranco?.Invoke() == true)
+            {
+                int w = Math.Max(1, (int)Math.Ceiling(lp)), h = Math.Max(1, (int)Math.Ceiling(ap));
+                using var bmp = new Bitmap(w, h);
+                using (var gb = Graphics.FromImage(bmp))
+                {
+                    gb.Clear(Color.White);
+                    gb.SmoothingMode = SmoothingMode.AntiAlias;
+                    Desenhar(gb, pagina, escala, l, a);
+                }
+                using var cinza = new System.Drawing.Imaging.ImageAttributes();
+                cinza.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix(
+                [
+                    [0.299f, 0.299f, 0.299f, 0, 0],
+                    [0.587f, 0.587f, 0.587f, 0, 0],
+                    [0.114f, 0.114f, 0.114f, 0, 0],
+                    [0, 0, 0, 1, 0],
+                    [0, 0, 0, 0, 1],
+                ]));
+                g.DrawImage(bmp, new Rectangle((int)ox, (int)oy, w, h), 0, 0, w, h, GraphicsUnit.Pixel, cinza);
+                return;
+            }
             var estado = g.Save();
             g.TranslateTransform(ox, oy);
+            Desenhar(g, pagina, escala, l, a);
+            g.Restore(estado);
+        }
+
+        private void Desenhar(Graphics g, int pagina, float escala, double l, double a)
+        {
             g.ScaleTransform(escala, escala);
             g.SetClip(new RectangleF(0, 0, (float)l, (float)a));
             g.InterpolationMode = InterpolationMode.HighQualityBilinear;
             try { _dono._fonte.Desenhar(g, pagina, escala); }
             catch (Exception ex) { Registro.Erro("Prévia da impressão", ex); }
-            g.Restore(estado);
         }
     }
 }

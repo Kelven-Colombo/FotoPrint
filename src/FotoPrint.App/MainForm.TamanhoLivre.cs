@@ -1,4 +1,4 @@
-﻿using FotoPrint.Core;
+using FotoPrint.Core;
 
 namespace FotoPrint.App;
 
@@ -34,29 +34,120 @@ sealed partial class MainForm
     private bool _soltas;
 
     /// <summary>
-    /// As folhas manuais e em branco são de um modo só: livre ou pronto (as medidas são outras). Ao trocar, as do
-    /// outro modo ficam guardadas aqui e voltam quando a pessoa volta para ele.
+    /// As folhas manuais e em branco são de UMA aba só (Livre, Prontos, Medida ou Por folha: as medidas são outras).
+    /// Ao trocar de aba, as da aba que sai ficam guardadas e as da aba que entra voltam (pedido de 11/12/2026: cada aba
+    /// guarda o que foi mexido nela, em vez de começar do zero).
     /// </summary>
-    private bool _fixasNoPronto;
-    private sealed record FixasGuardadas(bool NoPronto, Dictionary<ItemImagem, (int Folha, Retangulo Moldura, double Giro)> Pecas, HashSet<int> Brancas);
-    private FixasGuardadas? _fixasGuardadas;
+    private int ChaveFixas => ModoLivreElementos ? ModoElementos : _modoTamanho;
+    private int _modoDasFixas = ModoElementos;
+    private sealed record FixasGuardadas(Dictionary<ItemImagem, (int Folha, Retangulo Moldura, double Giro)> Pecas, HashSet<int> Brancas);
+    private readonly Dictionary<int, FixasGuardadas> _fixasPorModo = [];
+
+    private FixasGuardadas FotografarFixas() =>
+        new(_itens.Where(i => i.Fixa).ToDictionary(i => i, i => (i.FolhaFixa, i.MolduraFixa, i.GiroFixo)), [.. _folhasEmBranco]);
 
     private void TrocarModoDasFixas()
     {
-        bool pronto = !ModoLivreElementos;
-        if (pronto == _fixasNoPronto) return;
-        var atuais = new FixasGuardadas(_fixasNoPronto,
-            _itens.Where(i => i.Fixa).ToDictionary(i => i, i => (i.FolhaFixa, i.MolduraFixa, i.GiroFixo)), [.. _folhasEmBranco]);
+        int chave = ChaveFixas;
+        if (chave == _modoDasFixas) return;
+        var atuais = FotografarFixas();
+        if (atuais.Pecas.Count + atuais.Brancas.Count > 0) _fixasPorModo[_modoDasFixas] = atuais;
+        else _fixasPorModo.Remove(_modoDasFixas);
         foreach (var item in _itens) item.FolhaFixa = -1; // o Grupo fica: volta junto com a folha manual
         _folhasEmBranco = [];
-        if (_fixasGuardadas is { } g && g.NoPronto == pronto)
+        if (_fixasPorModo.Remove(chave, out var g))
         {
             foreach (var (item, (folha, moldura, giro)) in g.Pecas)
                 if (_itens.Contains(item)) (item.FolhaFixa, item.MolduraFixa, item.GiroFixo) = (folha, moldura, giro);
             _folhasEmBranco = [.. g.Brancas];
         }
-        _fixasGuardadas = atuais.Pecas.Count + atuais.Brancas.Count > 0 ? atuais : null;
-        _fixasNoPronto = pronto;
+        _modoDasFixas = chave;
+    }
+
+    /// <summary>
+    /// "Levar este layout para o Livre": cada foto fica no lugar e no tamanho que tinha no modelo, agora solta (como
+    /// elemento do Livre). A aba do modelo guarda o arranjo dela; o que havia no Livre é trocado por este.
+    /// </summary>
+    private void LevarLayoutParaLivre()
+    {
+        if (_layout == null || _presetEfetivo == null) return;
+        int origem = ChaveFixas;
+        var preset = _presetEfetivo;
+        _historicoSuspenso++;
+        try
+        {
+            FixarTodasAsFolhas();
+            var doModelo = FotografarFixas();
+            foreach (var it in _itens.Where(i => i.Fixa))
+            {
+                var m = it.MolduraFixa;
+                // No Livre a foto não deita/levanta sozinha: o giro automático do modelo vira o giro da foto.
+                var (_, rot) = EncaixeImagem.CalcularComRotacao(it.LarguraPx, it.AlturaPx, m, it.EncaixeCom(preset.Encaixe),
+                    preset.GirarImagemAuto, it.Rotacao, it.DeslocX, it.DeslocY);
+                it.Rotacao = rot;
+                (it.LarguraMm, it.AlturaMm) = (m.Largura, m.Altura);
+                if (preset.Formato == Formato.Circulo) it.Arredondar = 1; // redondo continua redondo
+            }
+            _fixasPorModo[origem] = doModelo;
+            _fixasPorModo.Remove(ModoElementos);
+            _carregando = true;
+            _modoTamanho = ModoElementos;
+            _segTamanho.Selecionado = SegDoModo(ModoElementos);
+            _carregando = false;
+            _modoDasFixas = ModoElementos; // as folhas manuais de agora passam a ser do Livre
+            MostrarModoTamanho();
+            RecriarLinhas();
+        }
+        finally { _historicoSuspenso--; }
+        Recalcular();
+        Avisar("Layout levado para o Livre: as fotos ficaram soltas, no mesmo lugar", desfazer: true);
+    }
+
+    /// <summary>Saindo de um modelo para o Livre: levar o layout do modelo ou voltar ao Livre como estava. 0 = cancelar.</summary>
+    private int PerguntarVoltaAoLivre()
+    {
+        string nome = _modoTamanho switch { 0 => $"\"{_presetAtual.Nome}\"", 1 => "da Medida", _ => "do Por folha" };
+        var levar = new TaskDialogCommandLinkButton("Levar este layout para o Livre",
+            "Cada foto continua no lugar e no tamanho do modelo, e fica solta para mexer à vontade.");
+        var voltar = new TaskDialogCommandLinkButton("Voltar ao Livre como estava",
+            "O Livre volta do jeito que você deixou. O modelo guarda o arranjo dele para quando voltar.");
+        var pagina = new TaskDialogPage
+        {
+            Caption = "FotoPrint",
+            Heading = "Voltar para o modo Livre",
+            Text = $"As fotos estão arrumadas no modelo {nome}.",
+            Buttons = { levar, voltar, TaskDialogButton.Cancel },
+            DefaultButton = levar,
+            Icon = TaskDialogIcon.Information,
+        };
+        var r = TaskDialog.ShowDialog(this, pagina);
+        return r == levar ? 1 : r == voltar ? 2 : 0;
+    }
+
+    /// <summary>
+    /// "↺ Restaurar" do Tamanho: a aba atual volta ao padrão (as fotos se arrumam sozinhas de novo): tira posições e
+    /// tamanhos mudados à mão, giros na folha, grupos, travas e folhas em branco. Recorte, espelho e giro da foto ficam.
+    /// </summary>
+    private void RestaurarModoAtual()
+    {
+        bool livre = ModoLivreElementos;
+        foreach (var it in _itens)
+        {
+            it.FolhaFixa = -1;
+            it.Grupo = 0;
+            it.Bloqueada = false;
+            it.GiroFixo = 0;
+            if (livre) { it.LarguraMm = it.AlturaMm = 0; it.ProporcaoTravada = true; }
+            else it.ProntaLarguraMm = it.ProntaAlturaMm = 0;
+        }
+        _folhasEmBranco = [];
+        _ajustes.Clear();
+        _girosPeca.Clear();
+        _fixasPorModo.Remove(ChaveFixas);
+        _preview.LimparSelecao();
+        RecriarLinhas();
+        Recalcular();
+        Avisar(livre ? "Livre restaurado: cada foto voltou à medida dela" : "Tamanho restaurado: as fotos voltaram ao molde", desfazer: true);
     }
 
     /// <summary>Tamanho pronto: a medida própria da foto, ou a peça do tamanho escolhido (como fica na folha).</summary>
@@ -230,21 +321,17 @@ sealed partial class MainForm
             _segTamanho.Selecionado = SegDoModo(_modoTamanho);
             return;
         }
+        // Saindo de um modelo para o Livre: perguntar se leva o layout junto (11/12/2026).
+        if (modo == ModoElementos && !ModoLivreElementos && _itens.Count > 0 && !_carregando && !_restaurando && _layout != null)
+        {
+            switch (PerguntarVoltaAoLivre())
+            {
+                case 0: _segTamanho.Selecionado = SegDoModo(_modoTamanho); return;
+                case 1: LevarLayoutParaLivre(); return;
+            }
+        }
         _carregando = true;
-        if (modo == 1)
-        {
-            // Medida começa VAZIA: nada muda até a pessoa digitar (cada foto continua com a sua medida).
-            _medidaL = _medidaA = 0;
-            MostrarMedidaNosCampos(0, 0);
-        }
-        if (modo == 2 && _modoTamanho == 0 && _layout != null)
-        {
-            // Começa do tamanho que estava na tela (ex.: 10×15 → Medida 10 × 15; 9 por folha → Quantidade 9).
-            var p = _presetAtual;
-            _segFormatoLivre.Selecionado = p.Formato == Formato.Circulo ? 1 : 0;
-            _numLivreAltura.Enabled = _btnTravaMedida.Enabled = p.Formato != Formato.Circulo;
-            if (_layout.PorFolha > 0) _numLivreQtd.Value = Limitar(_numLivreQtd, _layout.PorFolha);
-        }
+        // Cada aba guarda o que foi escolhido nela (a medida digitada, a quantidade por folha): nada recomeça do zero.
         _modoTamanho = modo;
         _segTamanho.Selecionado = SegDoModo(modo);
         if (modo == 0) _presetAtual = _presetPronto;

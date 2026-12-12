@@ -1,4 +1,4 @@
-﻿using System.Drawing.Drawing2D;
+using System.Drawing.Drawing2D;
 using System.Globalization;
 
 namespace FotoPrint.App;
@@ -83,6 +83,8 @@ static class Icones
         ["◧"] = "R 4 4 16 16 2.5 M 12 4 L 12 20",
         ["▦"] = "R 3 5 7.5 14 1.5 R 13.5 5 7.5 14 1.5",
         ["…"] = "O 5 12 1.4 O 12 12 1.4 O 19 12 1.4",
+        // Linhas de corte (marcas de refile em volta de uma foto) — 11/12/2026
+        ["⌗"] = "R 7 7 10 10 1 M 7 2.5 L 7 5 M 17 2.5 L 17 5 M 7 19 L 7 21.5 M 17 19 L 17 21.5 M 2.5 7 L 5 7 M 2.5 17 L 5 17 M 19 7 L 21.5 7 M 19 17 L 21.5 17",
     };
 
     /// <summary>"🖨  Imprimir" → ("🖨", "Imprimir", sem seta). "Alinhar  ▾" → (null, "Alinhar", com seta).</summary>

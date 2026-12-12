@@ -80,4 +80,15 @@ public class FrenteVersoTests
         Assert.Equal(10, folhas[0].Count);
         Assert.All(folhas[1], v => Assert.Equal("V", v));
     }
+
+    [Fact]
+    public void L3250_VemComACalibracaoDaLoja_EASalvaTemPrioridade()
+    {
+        var c = new ConfigApp();
+        Assert.Equal(new AjusteVerso(-0.5, -0.25), c.VersoDe("EPSON79B028 (L3250 Series)", UniaoMargem.Longa));
+        Assert.Equal(new AjusteVerso(0, -0.5), c.VersoDe("EPSON L3250 Series", UniaoMargem.Curta));
+        Assert.Null(c.VersoDe("HP LaserJet", UniaoMargem.Longa));
+        c.AjustesVerso[ConfigApp.ChaveVerso("EPSON L3250 Series", UniaoMargem.Longa)] = new AjusteVerso(1, 2);
+        Assert.Equal(new AjusteVerso(1, 2), c.VersoDe("EPSON L3250 Series", UniaoMargem.Longa));
+    }
 }

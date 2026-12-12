@@ -1,4 +1,4 @@
-﻿using FotoPrint.Core;
+using FotoPrint.Core;
 
 namespace FotoPrint.App;
 
@@ -339,7 +339,7 @@ sealed partial class MainForm
             _posicoesCopiadas = [];
             _paginaAtual = folha;
             _pontoColar = mm;
-            if (!_swEditar.Checked) _swEditar.Checked = true;
+            if (!EditandoPagina) _swEditar.Checked = true;
             ColarNaFolhaAtiva();
         }
         finally

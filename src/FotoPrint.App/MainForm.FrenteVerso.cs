@@ -1,4 +1,4 @@
-﻿using FotoPrint.Core;
+using FotoPrint.Core;
 
 namespace FotoPrint.App;
 
@@ -18,7 +18,7 @@ sealed partial class MainForm
     private Label _infoCalibracao = null!, _dicaDriverFV = null!;
 
     private AjusteVerso? AjusteVersoAtual =>
-        ImpressoraSelecionada is string imp && _config.AjustesVerso.TryGetValue(ConfigApp.ChaveVerso(imp, _uniao), out var a) ? a : null;
+        ImpressoraSelecionada is string imp ? _config.VersoDe(imp, _uniao) : null;
 
     private FlowLayoutPanel MontarBlocoFrenteVerso()
     {

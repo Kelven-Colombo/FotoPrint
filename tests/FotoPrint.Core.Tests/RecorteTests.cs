@@ -146,4 +146,62 @@ public class RecorteProporcaoTests
         Assert.Equal("Quadrado", ProporcaoRecorte.Prontas[0].NomeNa(true));
         Assert.Equal("A4", ProporcaoRecorte.Prontas.First(x => x.Nome == "A4").NomeNa(true));
     }
+
+    // ---- Ajustar a foto na moldura (Canva) ----
+    private static readonly Retangulo Moldura = new(10, 10, 40, 30);
+
+    [Fact]
+    public void CobrirMoldura_AumentaAFotoQueNaoCobre()
+    {
+        var f = Recorte.CobrirMoldura(new Retangulo(10, 15, 40, 20), Moldura); // 2:1, mais baixa que a moldura
+        Assert.Equal(60, f.Largura, 6);
+        Assert.Equal(30, f.Altura, 6);
+        Assert.True(f.X <= Moldura.X && f.Direita >= Moldura.Direita && f.Y <= Moldura.Y + 1e-9 && f.Inferior >= Moldura.Inferior - 1e-9);
+    }
+
+    [Fact]
+    public void MoverFoto_NaoDeixaCantoVazio()
+    {
+        var foto = new Retangulo(0, 0, 80, 60);
+        var r = Recorte.MoverFoto(foto, Moldura, 50, 50); // empurrou demais para baixo/direita
+        Assert.Equal(10, r.X, 6);
+        Assert.Equal(10, r.Y, 6);
+        r = Recorte.MoverFoto(foto, Moldura, -100, -100);
+        Assert.Equal(Moldura.Direita - 80, r.X, 6);
+        Assert.Equal(Moldura.Inferior - 60, r.Y, 6);
+    }
+
+    [Fact]
+    public void EscalarFoto_MantemAProporcao_ECantoOpostoParado()
+    {
+        var foto = new Retangulo(0, 0, 80, 60);
+        var r = Recorte.EscalarFoto(foto, Moldura, LadosRecorte.Direita | LadosRecorte.Base, 40, 0, esticar: false);
+        Assert.Equal(120, r.Largura, 6);
+        Assert.Equal(90, r.Altura, 6);
+        Assert.Equal(0, r.X, 6);
+        Assert.Equal(0, r.Y, 6);
+    }
+
+    [Fact]
+    public void EscalarFoto_NuncaFicaMenorQueAMoldura()
+    {
+        var foto = new Retangulo(0, 0, 80, 60);
+        // Puxa o canto de cima/esquerda para dentro, muito: o canto parado (50+... ) fica, e a foto cobre até a borda.
+        var r = Recorte.EscalarFoto(foto, Moldura, LadosRecorte.Esquerda | LadosRecorte.Topo, 200, 200, esticar: false);
+        Assert.True(r.X <= Moldura.X + 1e-9 && r.Y <= Moldura.Y + 1e-9);
+        Assert.Equal(80, r.Direita, 6);
+        Assert.Equal(60, r.Inferior, 6);
+        Assert.Equal(80.0 / 60, r.Largura / r.Altura, 6);
+    }
+
+    [Fact]
+    public void EscalarFoto_ComShift_Estica()
+    {
+        var foto = new Retangulo(0, 0, 80, 60);
+        var r = Recorte.EscalarFoto(foto, Moldura, LadosRecorte.Direita | LadosRecorte.Base, 20, -5, esticar: true);
+        Assert.Equal(100, r.Largura, 6);
+        Assert.Equal(55, r.Altura, 6);
+        r = Recorte.EscalarFoto(foto, Moldura, LadosRecorte.Direita | LadosRecorte.Base, -70, 0, esticar: true);
+        Assert.Equal(Moldura.Direita, r.Largura, 6); // parou ao cobrir a moldura
+    }
 }

@@ -1,4 +1,4 @@
-﻿using FotoPrint.Core;
+using FotoPrint.Core;
 
 namespace FotoPrint.App;
 
@@ -56,6 +56,16 @@ sealed partial class MainForm
         Tag = "superficie",
     };
 
+    /// <summary>Cartão de um assunto dos Ajustes: título com ícone e as opções embaixo.</summary>
+    private static FlowLayoutPanel CartaoAjuste(string icone, string titulo, params Control[] itens)
+    {
+        var cartao = Bloco(new Padding(14, 10, 12, 10));
+        cartao.Margin = new Padding(0, 0, 0, 8);
+        cartao.Controls.Add(new RotuloIcone { Icone = icone, Text = titulo, Font = Tema.Fonte(10.5f, FontStyle.Bold), Margin = new Padding(0, 0, 0, 4), Tag = "titulo" });
+        cartao.Controls.AddRange(itens);
+        return cartao;
+    }
+
     /// <summary>Painel de cards em duas colunas (tamanhos prontos e atalhos de pôster).</summary>
     private static FlowLayoutPanel GradeCards() => new PainelDeCards
     {
@@ -74,10 +84,13 @@ sealed partial class MainForm
     private Control MontarPainelFotos()
     {
         // --- Opções da impressão ---
-        _secaoOpcoes = new CabecalhoSecao { Text = "Opções da impressão", Tag = "superficie", Margin = Padding.Empty };
-        _opcoesFotos = Bloco(new Padding(16, 0, 14, 14));
-        _opcoesFotos.Margin = new Padding(0, 0, 0, 10);
-        _opcoesFotos.Tag = "superficie-baixo"; // continua o cartão do cabeçalho
+        // "Ajustes" (antes "Opções da impressão", 11/12/2026): cada assunto num cartão próprio, mais fácil de achar.
+        _secaoOpcoes = new CabecalhoSecao { Text = "Ajustes", Tag = "superficie", Margin = new Padding(0, 0, 0, 8) };
+        _opcoesFotos = new FlowLayoutPanel
+        {
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown,
+            WrapContents = false, Padding = Padding.Empty, Margin = new Padding(0, 0, 0, 10),
+        };
         var dicas = new ToolTip();
         // Chaves sem texto: o nome fica à esquerda da linha e a chave alinhada à direita (como nas configurações do celular).
         _swCortar = new Interruptor { Checked = true, Width = 44 };
@@ -103,8 +116,9 @@ sealed partial class MainForm
         var linhaJuntar = LinhaOpcao("Juntar tudo na mesma folha", _swJuntar, null, dicas,
             "Só no modo livre.\nDesligado: cada página de PDF fica numa folha só dela (as fotos continuam juntas).\n" +
             "Ligado: as páginas de PDF também dividem a folha com o que couber.");
-        _grupoFolhas = GrupoOpcoes("Folhas");
-        _linhaJuntar = linhaJuntar;
+        var btnEstiloCorte = new Botao { Text = "⌗  Espessura e cor das linhas…", Estilo = EstiloBotao.Fantasma, Height = 36, Width = 260, Margin = new Padding(0, 2, 0, 0) };
+        dicas.SetToolTip(btnEstiloCorte, "Escolher a espessura e a cor das linhas de corte (também no ⌗ da barra de cima).");
+        btnEstiloCorte.Click += (_, _) => MostrarPopupCorte(btnEstiloCorte);
         _avisoMargem = new Label
         {
             Text = "⚠ Margem de segurança desligada",
@@ -114,23 +128,33 @@ sealed partial class MainForm
             Margin = new Padding(0, 4, 0, 0),
             Visible = false,
         };
-        _opcoesFotos.Controls.AddRange([
-            GrupoOpcoes("Foto no quadro", primeiro: true), linhaCortar, _dicaCortar,
-            GrupoOpcoes("Linhas de corte"), linhaContorno, linhaBorda,
-            GrupoOpcoes("Espaços"), linhaEspaco, linhaMargem, _infoMargem, _avisoMargem,
-            _grupoFolhas, linhaJuntar,
-        ]);
-        // Linhas na largura toda do bloco (o nome à esquerda, a chave encostada à direita).
-        _opcoesFotos.SizeChanged += (_, _) =>
+        var cartoes = new List<FlowLayoutPanel>
         {
-            int w = _opcoesFotos.ClientSize.Width - _opcoesFotos.Padding.Horizontal;
-            if (w < 100) return;
-            foreach (Control c in _opcoesFotos.Controls)
-            {
-                if (c is TableLayoutPanel) c.Width = w;
-                else if (c is Label { AutoSize: true } l && l.Tag as string == "secundario") l.MaximumSize = new Size(w, 0);
-            }
+            CartaoAjuste("🖼", "Foto no quadro", linhaCortar, _dicaCortar),
+            CartaoAjuste("⌗", "Linhas de corte", linhaContorno, linhaBorda, btnEstiloCorte),
+            CartaoAjuste("⬚", "Espaços", linhaEspaco, linhaMargem, _infoMargem, _avisoMargem),
+            CartaoAjuste("📄", "Folhas", linhaJuntar),
         };
+        _grupoFolhas = _linhaJuntar = cartoes[^1];
+        _opcoesFotos.Controls.AddRange([.. cartoes]);
+        // Cartões na largura toda; dentro, as linhas também (o nome à esquerda, a chave encostada à direita).
+        void Larguras()
+        {
+            int w = _opcoesFotos.MaximumSize.Width; // a coluna dá a largura (ColunaRolavel)
+            if (w < 120) return;
+            foreach (var cartao in cartoes)
+            {
+                cartao.MinimumSize = cartao.MaximumSize = new Size(w - cartao.Margin.Horizontal, 0);
+                int dentro = w - cartao.Margin.Horizontal - cartao.Padding.Horizontal;
+                foreach (Control c in cartao.Controls)
+                {
+                    if (c is TableLayoutPanel || c is Botao) c.Width = dentro;
+                    else if (c is Label { AutoSize: true } l && l.Tag as string != null && l.Tag as string != "titulo") l.MaximumSize = new Size(dentro, 0);
+                }
+            }
+        }
+        _opcoesFotos.SizeChanged += (_, _) => Larguras();
+        _opcoesFotos.VisibleChanged += (_, _) => Larguras();
 
         // Sempre abre recolhida (pedido de 08/12/2026): o resumo mostra as opções; clicar abre.
         _secaoOpcoes.Aberta = false;
@@ -138,7 +162,16 @@ sealed partial class MainForm
         _secaoOpcoes.Alternou += (_, _) => _opcoesFotos.Visible = _secaoOpcoes.Aberta;
 
         // --- Tamanho: Prontos | Medida | Quantidade ---
-        var tituloTamanho = new Label { Text = "Tamanho", AutoSize = true, Font = Tema.Fonte(11, FontStyle.Bold), Margin = new Padding(2, 8, 0, 8) };
+        var rotuloTamanho = new Label { Text = "Tamanho", AutoSize = true, Font = Tema.Fonte(11, FontStyle.Bold), Anchor = AnchorStyles.Left, Margin = new Padding(2, 0, 0, 0) };
+        var btnRestaurar = new Botao { Text = "↺  Restaurar", Estilo = EstiloBotao.Fantasma, Width = 118, Height = 34, Anchor = AnchorStyles.Right, Margin = Padding.Empty };
+        dicas.SetToolTip(btnRestaurar, "Volta esta aba ao padrão: as fotos se arrumam sozinhas de novo\n" +
+            "(tira posições, tamanhos e giros mudados à mão, grupos, travas e folhas em branco). Ctrl+Z desfaz.");
+        btnRestaurar.Click += (_, _) => RestaurarModoAtual();
+        var tituloTamanho = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, Height = 44, Width = 330, Margin = new Padding(0, 4, 0, 6) };
+        tituloTamanho.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        tituloTamanho.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        tituloTamanho.Controls.Add(rotuloTamanho, 0, 0);
+        tituloTamanho.Controls.Add(btnRestaurar, 1, 0);
         _segTamanho = new Segmentado { Opcoes = ["Livre", "Prontos", "Medida", "Por folha"], Margin = new Padding(0, 0, 0, 12), Font = Tema.Fonte(9.5f) };
         dicas.SetToolTip(_segTamanho, "Livre: cada foto com a sua medida (ajuste na lista, com o cadeado da proporção).\n" +
             "Prontos: as fotos entram no molde do tamanho escolhido.\nMedida: digite a medida do molde em cm.\nPor folha: diga quantas fotos quer em cada folha.");
@@ -384,12 +417,14 @@ sealed partial class MainForm
     /// <summary>Modo da lateral: 0 = Fotos, 1 = Frente e verso, 2 = Pôster.</summary>
     private int ModoAtual => _modoPoster ? 2 : _frenteVerso ? 1 : 0;
 
-    /// <summary>Como estava o "Editar página" antes de ir para o frente e verso / pôster.</summary>
-    private bool _editarAntesDoModo = true;
+    /// <summary>
+    /// "Editar página" valendo de verdade. A chave só muda quando a PESSOA mexe nela (pedido de 11/12/2026: trocar de
+    /// modo desligava a chave e a folha parecia travada); no frente e verso e no pôster ela fica escondida e sem efeito.
+    /// </summary>
+    private bool EditandoPagina => _swEditar.Checked && !_modoPoster && !_frenteVerso;
 
     private void AplicarModo(int modo)
     {
-        int anterior = ModoAtual;
         _modoPoster = modo == 2;
         _frenteVerso = modo == 1;
         _segModo.Selecionado = modo;
@@ -405,17 +440,14 @@ sealed partial class MainForm
             _segTamanho.Selecionado = SegDoModo(0);
             MostrarModoTamanho();
         }
-        // Frente e verso e pôster: peças sempre na grade. Ao voltar para Fotos, o "Editar página" volta como estava
-        // (antes ficava desligado e parecia que a folha tinha travado: nenhuma peça mexia).
-        if (modo != 0 && anterior == 0) _editarAntesDoModo = _swEditar.Checked;
-        if (modo != 0) _swEditar.Checked = false;
-        else if (anterior != 0 && _editarAntesDoModo) _swEditar.Checked = true;
+        // Frente e verso e pôster: peças sempre na grade (a chave continua como a pessoa deixou; ver EditandoPagina).
         if (_modoPoster) _swMoverFoto.Checked = false;
         _swEditar.Visible = modo == 0;
         _swMoverFoto.Visible = !_modoPoster;
         _btnCompletar.Visible = !_modoPoster;
         _btnPosicao.Enabled = !_modoPoster;
         AtualizarBotoesVisao();
+        AtualizarModo();
     }
 
     private void AlternarModo(int modo)

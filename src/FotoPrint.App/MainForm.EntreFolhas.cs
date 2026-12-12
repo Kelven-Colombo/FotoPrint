@@ -1,4 +1,4 @@
-﻿using FotoPrint.Core;
+using FotoPrint.Core;
 
 namespace FotoPrint.App;
 
@@ -305,8 +305,54 @@ sealed partial class MainForm
     private void SelecionarFotoNaFolha(ItemImagem item)
     {
         if (_modoPoster) return;
-        if (!_swEditar.Checked) _swEditar.Checked = true;
+        if (!EditandoPagina) _swEditar.Checked = true;
         SelecionarItensNaFolha([item]);
+        _preview.Focus();
+    }
+
+    /// <summary>Última linha clicada sem Shift (ponto de partida do Shift + clique).</summary>
+    private ItemImagem? _ancoraLista;
+
+    /// <summary>
+    /// Clique numa linha da lista de imagens, como numa lista do Windows (11/12/2026): sozinho seleciona só ela;
+    /// Ctrl + clique soma/tira; Shift + clique pega da última clicada até esta. As peças são selecionadas na folha
+    /// da foto clicada (seleção de várias vale numa folha por vez, como no Canva).
+    /// </summary>
+    private void CliqueNaLinha(ItemImagem item)
+    {
+        if (_modoPoster) return;
+        if (!EditandoPagina) _swEditar.Checked = true;
+        var mod = ModifierKeys;
+        var pecas = _preview.Pecas;
+        var atuais = _preview.Selecionadas.Where(i => i < pecas.Count).Select(i => pecas[i]).ToHashSet();
+        HashSet<ItemImagem> alvo;
+        if ((mod & Keys.Shift) != 0 && _ancoraLista != null && _itens.Contains(_ancoraLista) && _itens.Contains(item))
+        {
+            int a = _itens.IndexOf(_ancoraLista), b = _itens.IndexOf(item);
+            alvo = _itens.Skip(Math.Min(a, b)).Take(Math.Abs(a - b) + 1).ToHashSet();
+            if ((mod & Keys.Control) != 0) alvo.UnionWith(atuais);
+        }
+        else if ((mod & Keys.Control) != 0)
+        {
+            alvo = atuais;
+            if (!alvo.Remove(item)) alvo.Add(item);
+            _ancoraLista = item;
+        }
+        else
+        {
+            alvo = [item];
+            _ancoraLista = item;
+        }
+        if (alvo.Count == 0) { _preview.LimparSelecao(); MarcarLinhasSelecionadas(); return; }
+        // Folha: a da foto clicada (se ela ficou na seleção), senão a que já estava.
+        int pagina = alvo.Contains(item) ? _paginas.FindIndex(pg => pg.Contains(item)) : -1;
+        if (pagina < 0) pagina = _paginas.FindIndex(pg => pg.Any(alvo.Contains));
+        if (pagina < 0) return;
+        if (pagina != _paginaAtual) IrParaPagina(pagina, rolar: true);
+        _preview.Selecionar(_paginas[pagina].Select((it, k) => (it, k)).Where(t => alvo.Contains(t.it)).Select(t => t.k));
+        MarcarLinhasSelecionadas();
+        if (alvo.Any(i => !_paginas[pagina].Contains(i) && _paginas.Any(pg => pg.Contains(i))))
+            Avisar("Só as fotos desta folha entram juntas na seleção (como no Canva)", ms: 3500);
         _preview.Focus();
     }
 
@@ -321,7 +367,7 @@ sealed partial class MainForm
     /// <summary>Seleciona na prévia as peças destas entradas (na folha da primeira), indo até ela.</summary>
     private void SelecionarItensNaFolha(IReadOnlyCollection<ItemImagem> itens)
     {
-        if (itens.Count == 0 || _modoPoster || !_swEditar.Checked) return;
+        if (itens.Count == 0 || _modoPoster || !EditandoPagina) return;
         var conjunto = itens.ToHashSet();
         int pagina = _paginas.FindIndex(pg => pg.Any(conjunto.Contains));
         if (pagina < 0) return;
@@ -548,7 +594,7 @@ sealed partial class MainForm
         var linha = new LinhaImagem(item);
         linha.CopiasAlteradas += (_, _) => Recalcular();
         linha.CorteAlterado += (_, _) => Recalcular();
-        linha.Clicada += (_, _) => SelecionarFotoNaFolha(item);
+        linha.Clicada += (_, _) => CliqueNaLinha(item);
         linha.ArrasteComecou += ComecarArrasteLinha;
         linha.ArrasteMoveu += tela => MoverArrasteLinha(linha, tela);
         linha.ArrasteTerminou += SoltarArrasteLinha;

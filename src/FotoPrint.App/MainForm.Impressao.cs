@@ -1,4 +1,4 @@
-﻿using FotoPrint.Core;
+using FotoPrint.Core;
 
 namespace FotoPrint.App;
 
@@ -56,7 +56,8 @@ sealed partial class MainForm
         },
         p => _modoPoster
             ? p < _folhasPoster.Count ? _folhasPoster[p].Folha.Nome : null
-            : _frenteVerso ? $"folha {p / 2 + 1} · {(p % 2 == 0 ? "frente" : "verso")}" : $"folha {p + 1}");
+            : _frenteVerso ? $"folha {p / 2 + 1} · {(p % 2 == 0 ? "frente" : "verso")}" : $"folha {p + 1}",
+        () => Driver.PretoEBranco(DevmodeAtual()) == true);
 
     /// <summary>Confirmação: resumo, preferências e troca de impressora (a mesma escolha do rodapé).</summary>
     private bool ConfirmarImpressao()

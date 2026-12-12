@@ -1,4 +1,4 @@
-﻿using FotoPrint.Core;
+using FotoPrint.Core;
 
 namespace FotoPrint.App;
 
@@ -109,6 +109,12 @@ sealed class CalibracaoForm : Form
             _numX.Value = Math.Clamp((decimal)Math.Round(a.XMm, 2), _numX.Minimum, _numX.Maximum);
             _numY.Value = Math.Clamp((decimal)Math.Round(a.YMm, 2), _numY.Minimum, _numY.Maximum);
             _status.Text = $"Valor salvo para este modo: X {a.XMm:+0.##;−0.##;0} mm · Y {a.YMm:+0.##;−0.##;0} mm.";
+        }
+        else if (ConfigApp.VersoPadrao(_impressora, Uniao) is { } p)
+        {
+            _numX.Value = (decimal)p.XMm;
+            _numY.Value = (decimal)p.YMm;
+            _status.Text = "Valores padrão da L3250 (medidos na loja). Se o verso ainda sair torto nesta impressora, calibre e salve.";
         }
         else
         {

@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace FotoPrint.Core;
@@ -30,6 +30,12 @@ public sealed class ConfigApp
     public bool ListaRecolhida { get; set; }
     /// <summary>Faixa de miniaturas das folhas embaixo da prévia aberta.</summary>
     public bool MiniaturasAbertas { get; set; }
+    /// <summary>Linhas de corte em volta das fotos: cor (ARGB) e espessura em mm. 0 = padrão (cinza claro, 0,1 mm).</summary>
+    public int CorteContornoCor { get; set; }
+    public double CorteContornoMm { get; set; }
+    /// <summary>Linhas de corte até a borda (refiladora): cor (ARGB) e espessura em mm. 0 = padrão.</summary>
+    public int CorteBordaCor { get; set; }
+    public double CorteBordaMm { get; set; }
     public bool LateralRecolhida { get; set; }
     /// <summary>Largura (px a 100%) da lista de fotos e da lateral de tamanhos, puxadas com o mouse; 0 = padrão.</summary>
     public int LarguraLista { get; set; }
@@ -49,6 +55,19 @@ public sealed class ConfigApp
     public List<string> OrdemPresets { get; set; } = [];
 
     public static string ChaveVerso(string impressora, UniaoMargem uniao) => $"{impressora}|{uniao}";
+
+    /// <summary>
+    /// Correção do verso medida na loja para a EPSON L3250 (11/12/2026): vale para toda L3250 que ainda não foi
+    /// calibrada (a calibração feita na própria impressora tem prioridade).
+    /// </summary>
+    public static AjusteVerso? VersoPadrao(string impressora, UniaoMargem uniao) =>
+        impressora.Contains("L3250", StringComparison.OrdinalIgnoreCase)
+            ? uniao == UniaoMargem.Longa ? new AjusteVerso(-0.5, -0.25) : new AjusteVerso(0, -0.5)
+            : null;
+
+    /// <summary>Correção do verso desta impressora e modo: a calibrada aqui ou, se não houver, a padrão do modelo.</summary>
+    public AjusteVerso? VersoDe(string impressora, UniaoMargem uniao) =>
+        AjustesVerso.TryGetValue(ChaveVerso(impressora, uniao), out var a) ? a : VersoPadrao(impressora, uniao);
 }
 
 /// <summary>Conteúdo do arquivo de exportação/importação de presets.</summary>

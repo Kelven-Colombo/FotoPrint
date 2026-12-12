@@ -1,4 +1,4 @@
-﻿using System.Drawing.Drawing2D;
+using System.Drawing.Drawing2D;
 using FotoPrint.Core;
 
 namespace FotoPrint.App;
@@ -584,6 +584,7 @@ sealed class PreviewPagina : Control
             var local = Local(mm);
             _recInicioLocal = local;
             _recSelInicial = _recSel;
+            _recFotoInicial = _recFoto;
             if (NaAlcaGiroRecorte(e.Location))
             {
                 _recAnguloInicio = _recAngulo;
@@ -593,7 +594,7 @@ sealed class PreviewPagina : Control
             }
             _recLados = AlcaRecorteEm(e.Location);
             if (_recLados != LadosRecorte.Nenhum) _acao = Acao.RecorteAlca;
-            else if (Dentro(_recSel, local)) _acao = Acao.RecorteMover;
+            else if (Dentro(_recNaMoldura ? _recFoto : _recSel, local)) _acao = Acao.RecorteMover;
             else if (!Dentro(_recFoto, local)) AplicarRecorte(); // clicou fora da foto: termina, como no Word
             return;
         }
@@ -809,7 +810,10 @@ sealed class PreviewPagina : Control
             {
                 var local = Local(mm);
                 double travada = RazaoRecorte();
-                if (travada > 0)
+                if (_recNaMoldura)
+                    _recFoto = Core.Recorte.EscalarFoto(_recFotoInicial, _recSel, _recLados,
+                        local.X - _recInicioLocal.X, local.Y - _recInicioLocal.Y, esticar: ModifierKeys.HasFlag(Keys.Shift));
+                else if (travada > 0)
                     // Proporção pronta escolhida: qualquer alça mantém a proporção.
                     _recSel = Core.Recorte.ArrastarAlcaTravada(_recSelInicial, _recFoto, _recLados,
                         local.X - _recInicioLocal.X, local.Y - _recInicioLocal.Y, minimo: 2, travada);
@@ -827,7 +831,10 @@ sealed class PreviewPagina : Control
             case Acao.RecorteMover:
             {
                 var local = Local(mm);
-                _recSel = Core.Recorte.Mover(_recSelInicial, _recFoto, local.X - _recInicioLocal.X, local.Y - _recInicioLocal.Y);
+                if (_recNaMoldura)
+                    _recFoto = Core.Recorte.MoverFoto(_recFotoInicial, _recSel, local.X - _recInicioLocal.X, local.Y - _recInicioLocal.Y);
+                else
+                    _recSel = Core.Recorte.Mover(_recSelInicial, _recFoto, local.X - _recInicioLocal.X, local.Y - _recInicioLocal.Y);
                 Invalidate();
                 break;
             }
@@ -1029,7 +1036,7 @@ sealed class PreviewPagina : Control
                 LadosRecorte.Esquerda or LadosRecorte.Direita => Cursors.SizeWE,
                 LadosRecorte.Topo or LadosRecorte.Base => Cursors.SizeNS,
                 LadosRecorte.Esquerda | LadosRecorte.Topo or LadosRecorte.Direita | LadosRecorte.Base => Cursors.SizeNWSE,
-                LadosRecorte.Nenhum => Dentro(_recSel, mm) ? Cursors.SizeAll : Cursors.Default,
+                LadosRecorte.Nenhum => Dentro(_recNaMoldura ? _recFoto : _recSel, mm) ? Cursors.SizeAll : Cursors.Default,
                 _ => Cursors.SizeNESW,
             };
             return;
@@ -1162,6 +1169,29 @@ sealed class PreviewPagina : Control
     private PointF _recCentro, _recInicioLocal;
     private double _recAngulo, _recAnguloInicio, _recAnguloMouse;
 
+    /// <summary>
+    /// Variante do recorte, como no Canva: a MOLDURA fica parada e a FOTO anda e cresce/diminui atrás dela (alças nos
+    /// cantos da foto; Shift estica). No fim vira o mesmo recorte (a parte da foto que aparece na moldura).
+    /// </summary>
+    private bool _recNaMoldura;
+    private Retangulo _recFotoInicial;
+    /// <summary>Largura/altura da foto em pixels (já girada): para saber se a foto ficou esticada.</summary>
+    private double _recAspectoPx = 1;
+    public bool AjustandoNaMoldura => Recortando && _recNaMoldura;
+    /// <summary>O último recorte aplicado deixou a foto esticada (Shift no "Ajustar na moldura").</summary>
+    public bool RecorteEsticou { get; private set; }
+
+    /// <summary>"Ajustar a foto na moldura" (como o duplo clique do Canva): a peça não muda; a foto, sim.</summary>
+    public void IniciarAjusteNaMoldura(int i)
+    {
+        IniciarRecorte(i);
+        if (!Recortando) return;
+        _recNaMoldura = true;
+        _recSel = CelulasAtuais[i]; // a moldura inteira (com "foto inteira", a foto passa a cobrir a moldura)
+        _recFoto = Core.Recorte.CobrirMoldura(_recFoto, _recSel);
+        Invalidate();
+    }
+
     /// <summary>Modo de recorte ligado numa peça (duplo clique ou "Recortar" no menu).</summary>
     public bool Recortando => _recIndice >= 0;
 
@@ -1201,6 +1231,8 @@ sealed class PreviewPagina : Control
         // Canto da foto já recortada na folha; daí, onde ficaria a foto inteira.
         double x0 = pos.Destino.X - pos.Origem.X * sx, y0 = pos.Destino.Y - pos.Origem.Y * sy;
         _recFoto = new Retangulo(x0 - rc.X * lt * sx, y0 - rc.Y * at * sy, lt * sx, at * sy);
+        _recAspectoPx = at > 0 ? (double)lt / at : 1;
+        _recNaMoldura = false;
         _recSel = pos.Destino; // o que aparece hoje na peça
         _recRotacao = rot;
         _recCentro = new PointF((float)(celula.X + celula.Largura / 2), (float)(celula.Y + celula.Altura / 2));
@@ -1219,6 +1251,7 @@ sealed class PreviewPagina : Control
     {
         if (_recIndice < 0) return;
         _recIndice = -1;
+        _recNaMoldura = false;
         if (_acao is Acao.RecorteAlca or Acao.RecorteMover or Acao.RecorteGirar) _acao = Acao.Nenhuma;
         Invalidate();
     }
@@ -1234,11 +1267,15 @@ sealed class PreviewPagina : Control
         var item = Pecas[i];
         var naTela = Core.Recorte.Limitar(Core.Recorte.EmFracao(_recSel, _recFoto));
         var recorte = Core.Recorte.Desgirar(naTela, _recRotacao);
+        // Ajustar na moldura com Shift: a foto ficou com outra proporção → a peça mostra a foto esticada.
+        bool esticou = _recNaMoldura && Math.Abs(_recFoto.Largura / _recFoto.Altura / _recAspectoPx - 1) > 0.002;
+        RecorteEsticou = esticou;
+        _recNaMoldura = false;
         // Recortar pode trocar o "deitada/em pé" da foto, e o giro automático mudaria: compensa no giro escolhido
         // para a foto continuar como estava na tela.
         var (_, _, pl, pa) = Core.Recorte.EmPixels(recorte, item.LarguraTotalPx, item.AlturaTotalPx);
         int auto = EncaixeImagem.RotacaoTotal(pl, pa, CelulasAtuais[i],
-            Preset.GirarImagemAuto && item.EncaixeCom(Preset.Encaixe) != Encaixe.Esticar, 0);
+            Preset.GirarImagemAuto && !esticou && item.EncaixeCom(Preset.Encaixe) != Encaixe.Esticar, 0);
         int rotUsuario = EncaixeImagem.Normalizar(_recRotacao - auto);
         // Moldura reta da peça recortada, centrada onde o recorte está na folha (com a peça girada, o centro gira junto).
         var centro = DoLocal(new PointF((float)(_recSel.X + _recSel.Largura / 2), (float)(_recSel.Y + _recSel.Altura / 2)));
@@ -1252,8 +1289,9 @@ sealed class PreviewPagina : Control
         if (!Recortando) return LadosRecorte.Nenhum;
         var local = Local(ParaMm(px));
         var p0 = PontoTela(local.X, local.Y); // o ponto como se a peça estivesse reta
-        foreach (var (lados, p) in AlcasRecorte(ParaTela(_recSel)))
-            if (Math.Abs(p0.X - p.X) <= 9 && Math.Abs(p0.Y - p.Y) <= 9) return lados;
+        // Na moldura (Canva): só os 4 cantos da FOTO.
+        foreach (var (lados, p) in _recNaMoldura ? AlcasRecorte(ParaTela(_recFoto)).Take(4) : AlcasRecorte(ParaTela(_recSel)))
+            if (Math.Abs(p0.X - p.X) <= (_recNaMoldura ? 11 : 9) && Math.Abs(p0.Y - p.Y) <= (_recNaMoldura ? 11 : 9)) return lados;
         return LadosRecorte.Nenhum;
     }
 
@@ -1268,7 +1306,7 @@ sealed class PreviewPagina : Control
 
     private bool NaAlcaGiroRecorte(Point px)
     {
-        if (!Recortando) return false;
+        if (!Recortando || _recNaMoldura) return false;
         var p = PosicaoAlcaGiroRecorte();
         return Math.Abs(px.X - p.X) <= 12 && Math.Abs(px.Y - p.Y) <= 12;
     }
@@ -1318,8 +1356,22 @@ sealed class PreviewPagina : Control
 
         using (var bordaFoto = new Pen(Color.FromArgb(140, 0, 0, 0), 1))
             g.DrawRectangle(bordaFoto, foto.X, foto.Y, foto.Width, foto.Height);
-        using (var linha = new Pen(tema.Destaque, 1.5f))
+        using (var linha = new Pen(tema.Destaque, _recNaMoldura ? 2.5f : 1.5f))
             g.DrawRectangle(linha, sel.X, sel.Y, sel.Width, sel.Height);
+        if (_recNaMoldura)
+        {
+            // Como no Canva: bolinhas brancas nos cantos da FOTO (a moldura fica parada).
+            foreach (var (_, p) in AlcasRecorte(foto).Take(4))
+            {
+                using var bolinha = new GraphicsPath();
+                bolinha.AddEllipse(p.X - 7, p.Y - 7, 14, 14);
+                DesenharAlcaBranca(g, bolinha);
+            }
+            g.Restore(giroAntes);
+            DesenharEtiquetaRecorte(g, tema, "Arraste a foto · cantos aumentam · Shift estica");
+            DesenharBarraRecorte(g, tema);
+            return;
+        }
 
         // Alças como no Word: cantos em "L" e traços no meio dos lados (pretos com contorno branco).
         const float c = 12, grossura = 4;
@@ -1357,9 +1409,16 @@ sealed class PreviewPagina : Control
         var cantos = new[] { new PointF((float)_recFoto.X, (float)_recFoto.Y), new PointF((float)_recFoto.Direita, (float)_recFoto.Y),
             new PointF((float)_recFoto.X, (float)_recFoto.Inferior), new PointF((float)_recFoto.Direita, (float)_recFoto.Inferior) }
             .Select(p => { var m = DoLocal(p); return PontoTela(m.X, m.Y); }).ToList();
-        float topo = cantos.Min(p => p.Y), baixo = Math.Max(cantos.Max(p => p.Y), ag.Y + 12), meioX = cantos.Average(p => p.X);
         string angulo = _recAngulo > 0.05 && _recAngulo < 359.95 ? $"  ·  {_recAngulo:0.#}°" : "";
-        string texto = $"{Medidas.FormatarTamanhoCm(_recSel.Largura, _recSel.Altura)}{angulo}";
+        DesenharEtiquetaRecorte(g, tema, $"{Medidas.FormatarTamanhoCm(_recSel.Largura, _recSel.Altura)}{angulo}", cantos, ag);
+        DesenharBarraRecorte(g, tema);
+    }
+
+    private void DesenharEtiquetaRecorte(Graphics g, Paleta tema, string texto, List<PointF>? cantos = null, PointF? alca = null)
+    {
+        cantos ??= new[] { new PointF((float)_recSel.X, (float)_recSel.Y), new PointF((float)_recSel.Direita, (float)_recSel.Inferior) }
+            .Select(p => { var m = DoLocal(p); return PontoTela(m.X, m.Y); }).ToList();
+        float topo = cantos.Min(p => p.Y), baixo = Math.Max(cantos.Max(p => p.Y), (alca?.Y ?? 0) + 12), meioX = cantos.Average(p => p.X);
         var tam = TextRenderer.MeasureText(texto, Font);
         var etiqueta = NaTela(new Rectangle((int)(meioX - tam.Width / 2 - 6), (int)topo - tam.Height - 14, tam.Width + 12, tam.Height + 6));
         if (etiqueta.Top < 4) etiqueta.Y = (int)baixo + 10;
@@ -1368,7 +1427,6 @@ sealed class PreviewPagina : Control
         using (var path = Tema.Arredondado(etiqueta, 6))
             g.FillPath(fundo, path);
         TextRenderer.DrawText(g, texto, Font, etiqueta, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-        DesenharBarraRecorte(g, tema);
     }
 
     // ---------------- Barra do recorte: proporções prontas (como no Fotos do Windows) ----------------
@@ -1451,6 +1509,7 @@ sealed class PreviewPagina : Control
             ("aplicar", "✔", "Aplicar", "Aplicar o recorte (Enter)"),
             ("cancelar", "✕", null, "Cancelar (Esc)"),
         };
+        if (_recNaMoldura) defs.RemoveAll(d => d.Id is "proporcao" or "inverter");
         float lado = Tema.E(34), folga = Tema.E(5), icone = Tema.E(16);
         var larguras = defs.Select(d => d.Texto == null ? lado
             : icone + Tema.E(8) + TextRenderer.MeasureText(d.Texto, fonte).Width + Tema.E(22)).ToList();
@@ -1460,16 +1519,29 @@ sealed class PreviewPagina : Control
             new PointF((float)_recFoto.X, (float)_recFoto.Inferior), new PointF((float)_recFoto.Direita, (float)_recFoto.Inferior) }
             .Select(p => { var m = DoLocal(p); return PontoTela(m.X, m.Y); }).ToList();
         var ag = PosicaoAlcaGiroRecorte();
-        float baixo = Math.Max(cantos.Max(p => p.Y), ag.Y + 12), meioX = cantos.Average(p => p.X);
-        float y = baixo + Tema.E(12);
+        float baixo = Math.Max(cantos.Max(p => p.Y), ag.Y + 12), topoFoto = cantos.Min(p => p.Y), meioX = cantos.Average(p => p.X);
         float limite = Height - h - Tema.E(64); // as pílulas de página e zoom ficam embaixo
-        if (y > limite) y = Math.Max(4, limite);
         float x = Math.Clamp(meioX - w / 2, 4, Math.Max(4, Width - w - 4));
+        // Onde a barra pode ficar, na ordem de preferência: embaixo da foto, em cima dela (acima da etiqueta da medida),
+        // no alto da tela, no pé da tela. Fica na primeira que não cobre o recorte nem as alças dele (11/12/2026:
+        // com a foto ocupando a tela, a barra tampava a parte de baixo e não dava para puxar a alça de baixo).
+        var area = _recNaMoldura ? _recFoto : _recSel; // na moldura, as alças ficam nos cantos da foto
+        var sel = new[] { new PointF((float)area.X, (float)area.Y), new PointF((float)area.Direita, (float)area.Y),
+            new PointF((float)area.X, (float)area.Inferior), new PointF((float)area.Direita, (float)area.Inferior) }
+            .Select(p => { var m = DoLocal(p); return PontoTela(m.X, m.Y); }).ToList();
+        float folgaAlca = Tema.E(16);
+        var zona = RectangleF.FromLTRB(sel.Min(p => p.X) - folgaAlca, sel.Min(p => p.Y) - folgaAlca,
+            sel.Max(p => p.X) + folgaAlca, Math.Max(sel.Max(p => p.Y), ag.Y) + folgaAlca);
+        var candidatos = new[] { baixo + Tema.E(12), topoFoto - h - Tema.E(48), Tema.E(8), limite }
+            .Where(c => c >= 4 && c <= Math.Max(4, limite)).ToList();
+        if (candidatos.Count == 0) candidatos.Add(Math.Max(4, limite));
+        float Cobre(float yy) { var r = RectangleF.Intersect(new RectangleF(x, yy, w, h), zona); return r.IsEmpty ? 0 : r.Width * r.Height; }
+        float y = candidatos.FirstOrDefault(c => Cobre(c) == 0, candidatos.OrderBy(Cobre).First());
         var lista = new List<(RectangleF, string, string, string?, string)>();
         float cx = x + folga;
         for (int k = 0; k < defs.Count; k++)
         {
-            if (k == 2) cx += Tema.E(6); // separa "aplicar/cancelar"
+            if (defs[k].Id == "aplicar" && k > 0) cx += Tema.E(6); // separa "aplicar/cancelar"
             lista.Add((new RectangleF(cx, y + folga, larguras[k], lado), defs[k].Id, defs[k].Icone, defs[k].Texto, defs[k].Dica));
             cx += larguras[k];
         }

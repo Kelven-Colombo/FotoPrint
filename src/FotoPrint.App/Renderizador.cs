@@ -97,7 +97,9 @@ static class Renderizador
 
         if (larguraLinhaCorteMm > 0 && (preset.LinhaCorte || linhasAteBorda))
         {
-            using var caneta = new Pen(CorLinhaCorte, larguraLinhaCorteMm);
+            // Cor e espessura escolhidas (EstiloCorte); na tela, nunca mais fina que 1 pixel.
+            using var caneta = new Pen(EstiloCorte.ContornoCor, (float)Math.Max(larguraLinhaCorteMm, EstiloCorte.ContornoMm));
+            using var canetaBorda = new Pen(EstiloCorte.BordaCor, (float)Math.Max(larguraLinhaCorteMm, EstiloCorte.BordaMm));
             // Contorno de cada foto (opcional: chave "Linha de corte em volta das fotos").
             if (preset.LinhaCorte)
             {
@@ -117,7 +119,7 @@ static class Renderizador
             {
                 var obstaculos = contornosTortos.Select(t => EdicaoPagina.EnvolventeGirado(t.Contorno, t.Giro)).ToList();
                 foreach (var s in LinhasCorte.AteABorda(papel, contornosRetos.Select(t => t.Contorno).ToList(), obstaculos))
-                    g.DrawLine(caneta, (float)s.X1, (float)s.Y1, (float)s.X2, (float)s.Y2);
+                    g.DrawLine(canetaBorda, (float)s.X1, (float)s.Y1, (float)s.X2, (float)s.Y2);
             }
         }
 
