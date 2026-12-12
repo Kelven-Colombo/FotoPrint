@@ -852,6 +852,30 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   fora), vermelho de 0,1 mm. Só folhas de fotos (pôster avisa). No Studio precisa da Designer Edition para abrir SVG.
   Ainda não conferido no Silhouette Studio de verdade.
 
+### Versão 1.6.6: traçar como no Silhouette e aba Recorte (12/12/2026, pedidos do usuário)
+- **Traçar a forma da figura** (`Core.Tracado`, com testes; `TracadoPecas` na App): o contorno de corte acompanha a borda
+  de um PNG sem fundo, afastado 0–10 mm (`ItemImagem.TracadoMm`, null = desligado), com **borda branca de adesivo**
+  opcional (`TracadoBranco`). Como funciona: a peça é desenhada SOZINHA numa máscara (10 px/mm, até 1600 px) com o mesmo
+  Renderizador (recorte, encaixe, espelho, cantos e moldura entram sozinhos), a transparência vira contorno (quadrados
+  marchando + dilatação por distância exata para o afastamento + buracos preenchidos + Douglas-Peucker/Chaikin) e o
+  resultado (mm, relativo à peça reta) fica em cache. Na tela é calculado em segundo plano (`TracadoPecas.Atualizou`
+  repinta; enquanto isso usa o último, esticado); impressão, PDF, PNG e exportações esperam. A linha do traçado substitui
+  a da peça (vale `ContornoCom`), e o branco é pintado antes da foto. No Ctrl+Z (`FotoNaLista.Tracado/TracadoBranco`) e
+  no projeto (`FotoProjeto.Tracado/TracadoBranco`). Foto sem transparência: o contorno sai no formato da peça (avisa).
+- **Aba "✂ Recorte"** (4ª aba da lateral; `_modoRecorte`, `ModoAtual` = 3): é a aba Fotos com o bloco "Recorte
+  (Silhouette)" em cima (`MontarBlocoRecorte`, preenchido na 1ª vez que abre: `PreencherBlocoRecorte`): contorno pela
+  forma, distância (deslizador + número), borda branca, mostrar a linha, e os botões de exportar. Vale para as fotos
+  selecionadas, ou todas sem seleção (`AlvoTracado`); atualiza ao mudar a seleção. O Ctrl+Z não tira da aba.
+  Também há o ✂ na barra de cima e "Traçar a forma (Silhouette)…" no menu da peça (`MostrarPopupTracado`).
+- **Silhouette Studio (edição comum) não abre SVG** (testado pelo usuário: abre GSD, DXF, PNG, JPEG, BMP, GIF, TIFF e os
+  próprios .studio). Por isso **"Exportar para o Silhouette Studio (DXF + PNG)"** (`ExportarPng.Silhouette`): por folha,
+  um `.dxf` (R12, mm, Y para cima; camada CORTE com o contorno de cada peça ou do traçado, camada FOLHA com o retângulo
+  do papel para alinhar) e um `.png` transparente a 600 DPI, mesmo nome. No Studio: abrir o .dxf, mesclar o .png,
+  alinhar pelo retângulo da folha e tirar o corte dele. O SVG continua (Designer Edition, Inkscape). Polígonos de corte
+  em `ExportarPng.PoligonosDeCorte` (usados no SVG e no DXF). Ainda não conferido no Studio.
+- **Seletor de cores que "não abria":** aberto de dentro de uma janelinha, ela pegava o foco de volta e o seletor fechava
+  ao perder o foco. Agora fecha só com clique fora dele (filtro de mensagens), Enter ou Esc.
+
 ### Arrastar e soltar (adiantado da Fase 6)
 - Arrastar arquivos ou pastas do Explorer para qualquer parte da janela. Pastas: as imagens de dentro (sem subpastas), por nome.
 - Arrastar uma linha da lista (pela alça, foto ou nome) muda a ordem (animado, ver "Arrastar como no Canva"); a ordem

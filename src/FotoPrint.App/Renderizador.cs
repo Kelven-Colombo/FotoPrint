@@ -35,7 +35,8 @@ static class Renderizador
         bool mostrarCelulasVazias,
         IReadOnlyList<double>? giros = null,
         IReadOnlyDictionary<int, int>? esticando = null,
-        bool esticandoCorta = false)
+        bool esticandoCorta = false,
+        bool tracar = true)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
@@ -47,6 +48,7 @@ static class Renderizador
         int n = Math.Min(pecas.Count, celulas.Count);
         var contornosRetos = new List<(Retangulo Contorno, double Raio, FormaMoldura Forma, bool Linha)>(n); // peças retas (0/90/180/270): linhas normais
         var contornosTortos = new List<(Retangulo Contorno, double Giro, double Cx, double Cy, double Raio, FormaMoldura Forma, bool Linha)>(); // outros ângulos
+        var tracados = new List<(List<PointF[]> Contornos, Retangulo Moldura, double Giro, bool Linha)>(); // "Traçar" (forma da figura)
         var ocupado = new List<Retangulo>(n);                        // espaço que cada peça ocupa na folha
         for (int i = 0; i < n; i++)
         {
@@ -88,8 +90,12 @@ static class Renderizador
             var contornoPeca = contornarFoto ? d : moldura;
             // Cantos arredondados: com a foto inteira, quem arredonda é a própria foto (não a sobra branca).
             double raio = forma == FormaMoldura.Retangulo ? RaioDosCantos(item, contornoPeca, Formato.Retangulo) : 0;
+            // "Traçar" (como no Silhouette): o contorno segue a forma da figura do PNG; na tela é feito em segundo plano.
+            var tracado = tracar ? TracadoPecas.Contornos(item, preset, moldura.Largura, moldura.Altura, esperar: !mostrarCelulasVazias) : null;
             var estado = g.Save();
             if (giro != 0) Girar(g, cx, cy, giro);
+            if (tracado != null && item.TracadoBranco)
+                using (var branco = TracadoPecas.Caminho(tracado, moldura)) g.FillPath(Brushes.White, branco);
             if (estilo != null) PintarMoldura(g, estilo, forma, moldura, raio);
             var clip = estilo != null ? areaFoto : raio > 0 ? contornoPeca : moldura;
             using (var contorno = CaminhoForma(forma, clip, RaioDentro(estilo, raio, estilo?.BordaMm + estilo?.EspacoMm ?? 0)))
@@ -100,12 +106,13 @@ static class Renderizador
 
             ocupado.Add(EdicaoPagina.EnvolventeGirado(moldura, giro));
             if (EhReto(giro))
-                contornosRetos.Add((EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)), raio, forma, item.ContornoCom(preset.LinhaCorte)));
+                contornosRetos.Add((EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)), raio, forma, tracado == null && item.ContornoCom(preset.LinhaCorte)));
             else
-                contornosTortos.Add((contornoPeca, giro, cx, cy, raio, forma, item.ContornoCom(preset.LinhaCorte)));
+                contornosTortos.Add((contornoPeca, giro, cx, cy, raio, forma, tracado == null && item.ContornoCom(preset.LinhaCorte)));
+            if (tracado != null) tracados.Add((tracado, moldura, giro, item.ContornoCom(preset.LinhaCorte)));
         }
 
-        bool algumContorno = contornosRetos.Any(t => t.Linha) || contornosTortos.Any(t => t.Linha);
+        bool algumContorno = contornosRetos.Any(t => t.Linha) || contornosTortos.Any(t => t.Linha) || tracados.Any(t => t.Linha);
         if (larguraLinhaCorteMm > 0 && (algumContorno || linhasAteBorda))
         {
             // Cor e espessura escolhidas (EstiloCorte); na tela, nunca mais fina que 1 pixel.
@@ -116,6 +123,8 @@ static class Renderizador
             {
                 foreach (var (c, raio, forma, _) in contornosRetos.Where(t => t.Linha))
                     DesenharContorno(g, caneta, c, forma, raio);
+                foreach (var t in tracados.Where(t => t.Linha))
+                    using (var p = TracadoPecas.Caminho(t.Contornos, t.Moldura, t.Giro)) g.DrawPath(caneta, p);
                 foreach (var (c, giro, cx, cy, raio, forma, _) in contornosTortos.Where(t => t.Linha))
                 {
                     var estado = g.Save();

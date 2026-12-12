@@ -174,6 +174,14 @@ sealed class ItemImagem : IDisposable
 
     /// <summary>Linha de corte em volta só desta foto (null = segue a chave geral "Em volta das fotos").</summary>
     public bool? ContornoProprio { get; set; }
+
+    /// <summary>
+    /// "Traçar" como no Silhouette: o contorno segue a forma da figura (pela transparência do PNG), afastado tantos mm
+    /// (null = desligado; 0 = rente). Vale para todas as cópias. Ver <see cref="TracadoPecas"/>.
+    /// </summary>
+    public double? TracadoMm { get; set; }
+    /// <summary>Com o traçado: preencher de branco entre a figura e o contorno (borda branca de adesivo).</summary>
+    public bool TracadoBranco { get; set; }
     public bool ContornoCom(bool geral) => ContornoProprio ?? geral;
 
     /// <summary>
@@ -364,6 +372,8 @@ sealed class ItemImagem : IDisposable
         ProntaAlturaMm = ProntaAlturaMm,
         EncaixeProprio = EncaixeProprio,
         ContornoProprio = ContornoProprio,
+        TracadoMm = TracadoMm,
+        TracadoBranco = TracadoBranco,
         Arredondar = Arredondar,
         MolduraEstilo = MolduraEstilo,
         Vazia = Vazia,
@@ -482,11 +492,11 @@ sealed class ItemImagem : IDisposable
 sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int Rotacao, double LarguraMm, double AlturaMm, bool Travada,
     Retangulo? Recorte, int FolhaFixa = -1, Retangulo MolduraFixa = default, double GiroFixo = 0, bool EspelharH = false, bool EspelharV = false,
     double ProntaL = 0, double ProntaA = 0, Encaixe? Encaixe = null, int Grupo = 0, double Arredondar = 0, bool Bloqueada = false,
-    EstiloMoldura? MolduraEstilo = null, bool? Contorno = null)
+    EstiloMoldura? MolduraEstilo = null, bool? Contorno = null, double? Tracado = null, bool TracadoBranco = false)
 {
     public static FotoNaLista De(ItemImagem i) =>
         new(i, i.Copias, i.DeslocX, i.DeslocY, i.Rotacao, i.LarguraMm, i.AlturaMm, i.ProporcaoTravada, i.Recorte,
-            i.FolhaFixa, i.MolduraFixa, i.GiroFixo, i.EspelharH, i.EspelharV, i.ProntaLarguraMm, i.ProntaAlturaMm, i.EncaixeProprio, i.Grupo, i.Arredondar, i.Bloqueada, i.MolduraEstilo, i.ContornoProprio);
+            i.FolhaFixa, i.MolduraFixa, i.GiroFixo, i.EspelharH, i.EspelharV, i.ProntaLarguraMm, i.ProntaAlturaMm, i.EncaixeProprio, i.Grupo, i.Arredondar, i.Bloqueada, i.MolduraEstilo, i.ContornoProprio, i.TracadoMm, i.TracadoBranco);
 
     public void AplicarNoItem()
     {
@@ -505,6 +515,8 @@ sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int
         Item.Arredondar = Arredondar;
         Item.MolduraEstilo = MolduraEstilo;
         Item.ContornoProprio = Contorno;
+        Item.TracadoMm = Tracado;
+        Item.TracadoBranco = TracadoBranco;
         Item.Recorte = null; // espelho antes do recorte: senão o recorte guardado seria espelhado de novo
         Item.EspelharH = EspelharH;
         Item.EspelharV = EspelharV;

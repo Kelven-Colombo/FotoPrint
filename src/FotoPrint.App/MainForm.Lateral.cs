@@ -185,12 +185,13 @@ sealed partial class MainForm
         _painelLivre = MontarPainelLivre();
         _painelLivre.Visible = false;
         _blocoFrenteVerso = MontarBlocoFrenteVerso();
+        _blocoRecorte = MontarBlocoRecorte();
 
         return ColunaRolavel(largura =>
         {
             _larguraCards = largura;
             AjustarLarguraCards();
-        }, _blocoFrenteVerso, _secaoOpcoes, _opcoesFotos, tituloTamanho, _segTamanho, _dicaElementos, _painelPresets, _painelLivre);
+        }, _blocoFrenteVerso, _blocoRecorte, _secaoOpcoes, _opcoesFotos, tituloTamanho, _segTamanho, _dicaElementos, _painelPresets, _painelLivre);
     }
 
     /// <summary>Tamanho livre: pela medida (cm) ou pela quantidade por folha (o programa calcula a medida).</summary>
@@ -414,8 +415,8 @@ sealed partial class MainForm
         _swPosterCortar.Visible = _dicaCortarPoster.Visible = !porTamanho;
     }
 
-    /// <summary>Modo da lateral: 0 = Fotos, 1 = Frente e verso, 2 = Pôster.</summary>
-    private int ModoAtual => _modoPoster ? 2 : _frenteVerso ? 1 : 0;
+    /// <summary>Modo da lateral: 0 = Fotos, 1 = Frente e verso, 2 = Pôster, 3 = Recorte (traçado e Silhouette).</summary>
+    private int ModoAtual => _modoPoster ? 2 : _frenteVerso ? 1 : _modoRecorte ? 3 : 0;
 
     /// <summary>
     /// "Editar página" valendo de verdade. A chave só muda quando a PESSOA mexe nela (pedido de 11/12/2026: trocar de
@@ -427,7 +428,10 @@ sealed partial class MainForm
     {
         _modoPoster = modo == 2;
         _frenteVerso = modo == 1;
+        _modoRecorte = modo == 3;
         _segModo.Selecionado = modo;
+        _blocoRecorte.Visible = _modoRecorte;
+        if (_modoRecorte) { PreencherBlocoRecorte(); AtualizarBlocoRecorte(); }
         _conteudoFotos.Visible = !_modoPoster;
         _conteudoPoster.Visible = _modoPoster;
         _blocoFrenteVerso.Visible = _frenteVerso;

@@ -61,6 +61,15 @@ static class ExportarPdf
         doc.Save(arquivo);
     }
 
+    /// <summary>Contornos do "Traçar" (mm relativos à peça) como caminho do PDF, na posição da peça reta.</summary>
+    private static XGraphicsPath CaminhoTracado(List<PointF[]> contornos, Retangulo moldura)
+    {
+        var path = new XGraphicsPath { FillMode = XFillMode.Winding };
+        foreach (var c in contornos)
+            if (c.Length >= 3) path.AddPolygon(c.Select(p => new XPoint(p.X + moldura.X, p.Y + moldura.Y)).ToArray());
+        return path;
+    }
+
     // ---------------- Folha de fotos (mesma lógica do Renderizador) ----------------
 
     private static void DesenharFolhaDeFotos(XGraphics gfx, Papel papel, IReadOnlyList<Retangulo> celulas, Preset preset,
@@ -68,6 +77,7 @@ static class ExportarPdf
     {
         int n = Math.Min(pecas.Count, celulas.Count);
         var contornosRetos = new List<(Retangulo Contorno, double Raio, FormaMoldura Forma, bool Linha)>(n);
+        var tracados = new List<(List<PointF[]> Contornos, Retangulo Moldura, double Giro, bool Linha)>();
         var contornosTortos = new List<(Retangulo Contorno, double Giro, double Cx, double Cy, double Raio, FormaMoldura Forma, bool Linha)>();
         for (int i = 0; i < n; i++)
         {
@@ -85,8 +95,10 @@ static class ExportarPdf
 
             var contornoPeca = contornarFoto ? pos.Destino : moldura;
             double raio = forma == FormaMoldura.Retangulo ? Renderizador.RaioDosCantos(item, contornoPeca, Formato.Retangulo) : 0;
+            var tracado = TracadoPecas.Contornos(item, preset, moldura.Largura, moldura.Altura, esperar: true);
             var estado = gfx.Save();
             if (giro != 0) gfx.RotateAtTransform(giro, new XPoint(cx, cy));
+            if (tracado != null && item.TracadoBranco) gfx.DrawPath(XBrushes.White, CaminhoTracado(tracado, moldura));
             if (estilo != null)
             {
                 if (estilo.BordaMm > 0) gfx.DrawPath(new XSolidBrush(CorX(estilo.BordaCor)), Caminho(forma, moldura, raio));
@@ -104,12 +116,13 @@ static class ExportarPdf
             gfx.Restore(estado);
 
             if (Renderizador.EhReto(giro))
-                contornosRetos.Add((EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)), raio, forma, item.ContornoCom(preset.LinhaCorte)));
+                contornosRetos.Add((EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)), raio, forma, tracado == null && item.ContornoCom(preset.LinhaCorte)));
             else
-                contornosTortos.Add((contornoPeca, giro, cx, cy, raio, forma, item.ContornoCom(preset.LinhaCorte)));
+                contornosTortos.Add((contornoPeca, giro, cx, cy, raio, forma, tracado == null && item.ContornoCom(preset.LinhaCorte)));
+            if (tracado != null) tracados.Add((tracado, moldura, giro, item.ContornoCom(preset.LinhaCorte)));
         }
 
-        bool algumContorno = contornosRetos.Any(t => t.Linha) || contornosTortos.Any(t => t.Linha);
+        bool algumContorno = contornosRetos.Any(t => t.Linha) || contornosTortos.Any(t => t.Linha) || tracados.Any(t => t.Linha);
         if (!algumContorno && !linhasAteBorda) return;
         static XColor Cor(Color c) => XColor.FromArgb(c.A, c.R, c.G, c.B);
         var caneta = new XPen(Cor(EstiloCorte.ContornoCor), EstiloCorte.ContornoMm);
@@ -117,6 +130,14 @@ static class ExportarPdf
         if (algumContorno)
         {
             foreach (var (c, raio, forma, _) in contornosRetos.Where(t => t.Linha)) gfx.DrawPath(caneta, Caminho(forma, c, raio));
+            foreach (var t in tracados.Where(t => t.Linha))
+            {
+                var estado = gfx.Save();
+                if (t.Giro != 0)
+                    gfx.RotateAtTransform(t.Giro, new XPoint(t.Moldura.X + t.Moldura.Largura / 2, t.Moldura.Y + t.Moldura.Altura / 2));
+                gfx.DrawPath(caneta, CaminhoTracado(t.Contornos, t.Moldura));
+                gfx.Restore(estado);
+            }
             foreach (var (c, giro, cx, cy, raio, forma, _) in contornosTortos.Where(t => t.Linha))
             {
                 var estado = gfx.Save();

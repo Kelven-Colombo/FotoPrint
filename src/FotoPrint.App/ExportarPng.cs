@@ -70,24 +70,31 @@ static class ExportarPng
                 "xlink:href=\"data:image/png;base64,");
             w.Write(base64);
             w.Write("\"/></g>\n<g id=\"Linhas de corte\" fill=\"none\" stroke=\"#E4002B\" stroke-width=\"0.1\">\n");
-            foreach (var d in CaminhosDeCorte(preset, paginas[p], celulas[p], giros[p], N))
-                w.Write($"<path d=\"{d}\"/>\n");
+            foreach (var c in PoligonosDeCorte(preset, paginas[p], celulas[p], giros[p]))
+                w.Write("<path d=\"M" + string.Join(" L", c.Select(pt => N(pt.X) + " " + N(pt.Y))) + " Z\"/>\n");
             w.Write("</g>\n</svg>\n");
         }
         return nomes;
     }
 
-    /// <summary>Contorno de cada peça (forma, cantos, giro) como caminho SVG em mm. Moldura vazia não tem corte.</summary>
-    internal static List<string> CaminhosDeCorte(Preset preset, IReadOnlyList<ItemImagem> pecas, IReadOnlyList<Retangulo> celulas,
-        IReadOnlyList<double>? giros, Func<double, string> n)
+    /// <summary>Contorno de corte de cada peça (forma, cantos, giro, ou o traçado da figura), em mm da folha. Moldura vazia não tem corte.</summary>
+    internal static List<PointF[]> PoligonosDeCorte(Preset preset, IReadOnlyList<ItemImagem> pecas, IReadOnlyList<Retangulo> celulas,
+        IReadOnlyList<double>? giros)
     {
-        var lista = new List<string>();
+        var lista = new List<PointF[]>();
         for (int i = 0; i < Math.Min(pecas.Count, celulas.Count); i++)
         {
             var item = pecas[i];
             if (item.Vazia) continue;
             var moldura = celulas[i];
             double giro = Renderizador.GiroDaPeca(giros, i);
+            // "Traçar": o corte segue a forma da figura (PNG sem fundo), não a peça.
+            if (TracadoPecas.Contornos(item, preset, moldura.Largura, moldura.Altura, esperar: true) is { } tracado)
+            {
+                using var caminho = TracadoPecas.Caminho(tracado, moldura, giro);
+                lista.AddRange(Poligonos(caminho));
+                continue;
+            }
             var estilo = Renderizador.MolduraDe(item);
             var forma = Molduras.FormaDaPeca(estilo, preset.Formato);
             var encaixe = item.EncaixeCom(preset.Encaixe);
@@ -98,22 +105,88 @@ static class ExportarPng
                     preset.GirarImagemAuto, item.Rotacao, item.DeslocX, item.DeslocY).Pos.Destino;
             double raio = forma == FormaMoldura.Retangulo ? Renderizador.RaioDosCantos(item, contorno, Formato.Retangulo) : 0;
             using var path = Renderizador.CaminhoForma(forma, contorno, raio);
-            using var m = new Matrix();
-            if (giro != 0) m.RotateAt((float)giro, new PointF((float)(moldura.X + moldura.Largura / 2), (float)(moldura.Y + moldura.Altura / 2)));
-            path.Flatten(m, 0.02f);
-            if (path.PointCount == 0) continue;
-            var pts = path.PathPoints;
-            var tipos = path.PathTypes;
-            var sb = new System.Text.StringBuilder();
-            for (int k = 0; k < pts.Length; k++)
+            if (giro != 0)
             {
-                bool inicio = (tipos[k] & 0x07) == 0;
-                sb.Append(inicio ? (sb.Length > 0 ? " M" : "M") : " L").Append(n(pts[k].X)).Append(' ').Append(n(pts[k].Y));
-                if ((tipos[k] & 0x80) != 0) sb.Append(" Z");
+                using var m = new Matrix();
+                m.RotateAt((float)giro, new PointF((float)(moldura.X + moldura.Largura / 2), (float)(moldura.Y + moldura.Altura / 2)));
+                path.Transform(m);
             }
-            lista.Add(sb.ToString());
+            lista.AddRange(Poligonos(path));
         }
         return lista;
+    }
+
+    /// <summary>As figuras fechadas de um caminho, já em linhas retas (curvas viram trechos de 0,02 mm de erro).</summary>
+    private static List<PointF[]> Poligonos(GraphicsPath path)
+    {
+        var r = new List<PointF[]>();
+        if (path.PointCount == 0) return r;
+        path.Flatten(null, 0.02f);
+        var pts = path.PathPoints;
+        var tipos = path.PathTypes;
+        var atual = new List<PointF>();
+        for (int k = 0; k < pts.Length; k++)
+        {
+            if ((tipos[k] & 0x07) == 0 && atual.Count > 0) { if (atual.Count >= 3) r.Add([.. atual]); atual.Clear(); }
+            atual.Add(pts[k]);
+        }
+        if (atual.Count >= 3) r.Add([.. atual]);
+        return r;
+    }
+
+    /// <summary>
+    /// Para o Silhouette Studio (que não abre SVG na edição comum): DXF com as linhas de corte em mm, uma por peça, e o
+    /// retângulo da folha na camada "FOLHA" (para alinhar o PNG da folha, que vai junto, e depois desligar o corte dele).
+    /// Devolve os arquivos criados (um .dxf e um .png por folha).
+    /// </summary>
+    public static List<string> Silhouette(string arquivo, Papel papel, Preset preset, IReadOnlyList<List<ItemImagem>> paginas,
+        IReadOnlyList<IReadOnlyList<Retangulo>> celulas, IReadOnlyList<IReadOnlyList<double>?> giros,
+        IReadOnlyList<int>? numeros = null, int totalNumeros = 0)
+    {
+        var dxfs = Nomes(Path.ChangeExtension(arquivo, ".dxf"), paginas.Count, numeros, totalNumeros);
+        var pngs = dxfs.Select(d => Path.ChangeExtension(d, ".png")).ToList();
+        var ci = System.Globalization.CultureInfo.InvariantCulture;
+        for (int p = 0; p < paginas.Count; p++)
+        {
+            // A folha em PNG transparente a 600 DPI, sem as linhas (o corte vem do DXF).
+            using (var bmp = NovaFolha(papel.LarguraMm, papel.AlturaMm, false, out var g))
+            {
+                using (var fotos = new Impressao.FotosDaFolha(paginas[p].Take(celulas[p].Count), transparente: true, dpiMaximo: Dpi))
+                using (g)
+                    Renderizador.DesenharPagina(g, papel, celulas[p], preset, paginas[p], fotos.Obter,
+                        larguraLinhaCorteMm: 0, linhasAteBorda: false, mostrarCelulasVazias: false, giros: giros[p]);
+                bmp.Save(pngs[p], ImageFormat.Png);
+            }
+            double alt = papel.AlturaMm;
+            var sb = new System.Text.StringBuilder();
+            void G(int codigo, string valor) => sb.Append(codigo).Append("\r\n").Append(valor).Append("\r\n");
+            void N(int codigo, double v) => G(codigo, v.ToString("0.####", ci));
+            void Poligono(IReadOnlyList<PointF> pts, string camada, int cor)
+            {
+                G(0, "POLYLINE"); G(8, camada); G(62, cor.ToString(ci)); G(66, "1"); G(70, "1");
+                N(10, 0); N(20, 0); N(30, 0);
+                foreach (var pt in pts)
+                {
+                    // DXF tem o Y para cima: vira em relação à folha.
+                    G(0, "VERTEX"); G(8, camada); N(10, pt.X); N(20, alt - pt.Y); N(30, 0);
+                }
+                G(0, "SEQEND"); G(8, camada);
+            }
+            G(0, "SECTION"); G(2, "HEADER");
+            G(9, "$ACADVER"); G(1, "AC1009");
+            G(9, "$INSUNITS"); G(70, "4"); // milímetros
+            G(9, "$MEASUREMENT"); G(70, "1");
+            G(9, "$EXTMIN"); N(10, 0); N(20, 0); N(30, 0);
+            G(9, "$EXTMAX"); N(10, papel.LarguraMm); N(20, alt); N(30, 0);
+            G(0, "ENDSEC");
+            G(0, "SECTION"); G(2, "ENTITIES");
+            Poligono([new PointF(0, 0), new PointF((float)papel.LarguraMm, 0), new PointF((float)papel.LarguraMm, (float)alt), new PointF(0, (float)alt)], "FOLHA", 8);
+            foreach (var c in PoligonosDeCorte(preset, paginas[p], celulas[p], giros[p])) Poligono(c, "CORTE", 1);
+            G(0, "ENDSEC");
+            G(0, "EOF");
+            File.WriteAllText(dxfs[p], sb.ToString(), System.Text.Encoding.ASCII);
+        }
+        return [.. dxfs, .. pngs];
     }
 
     /// <summary>PNG sem perda, ou JPEG na qualidade 100 (o máximo do codificador do Windows).</summary>

@@ -33,7 +33,8 @@ sealed partial class MainForm
         Item("📄  Exportar PDF (qualidade máxima)…", "Ctrl+E", ExportarPdfDialogo);
         Item("🖼  Exportar PNG (fundo transparente)…", "Ctrl+Shift+E", () => ExportarImagemDialogo(jpeg: false));
         Item("🖼  Exportar JPEG (alta qualidade)…", "Ctrl+Shift+J", () => ExportarImagemDialogo(jpeg: true));
-        Item("✂  Exportar para o Silhouette (SVG)…", null, () => ExportarImagemDialogo(jpeg: false, svg: true));
+        Item("✂  Exportar para o Silhouette Studio (DXF + PNG)…", null, () => ExportarImagemDialogo(jpeg: false, dxf: true));
+        Item("✂  Exportar SVG (Silhouette Designer, Inkscape)…", null, () => ExportarImagemDialogo(jpeg: false, svg: true));
         Item("⭳  Baixar só o que está selecionado…", "Ctrl+Alt+E", ExportarSelecaoDialogo);
         menu.Opening += (_, _) =>
         {
@@ -204,7 +205,8 @@ sealed partial class MainForm
             itens.Add(new FotoNaLista(item, Math.Max(1, f.Copias), f.DeslocX, f.DeslocY, EncaixeImagem.Normalizar(f.Rotacao),
                 f.LarguraMm, f.AlturaMm, f.Travada, recorte, folha, moldura, folha >= 0 ? f.Giro : 0, f.EspelharH, f.EspelharV,
                 f.ProntaLarguraMm, f.ProntaAlturaMm, f.Encaixe, folha >= 0 ? f.Grupo : 0, Math.Clamp(f.Arredondar, 0, 1), folha >= 0 && f.Bloqueada,
-                f.MolduraEstilo is { Vazia: false } mol ? mol : null, f.Contorno));
+                f.MolduraEstilo is { Vazia: false } mol ? mol : null, f.Contorno,
+                f.Tracado is double t ? Math.Clamp(t, 0, 20) : null, f.TracadoBranco));
         }
         return (dados, itens);
     }
@@ -365,7 +367,7 @@ sealed partial class MainForm
     /// Cada folha vira uma imagem a 600 DPI no tamanho exato do papel: PNG com fundo transparente, ou JPEG em alta
     /// qualidade (qualidade 100, papel branco).
     /// </summary>
-    private async void ExportarImagemDialogo(bool jpeg, bool svg = false)
+    private async void ExportarImagemDialogo(bool jpeg, bool svg = false, bool dxf = false)
     {
         if (_itens.Count == 0)
         {
@@ -373,12 +375,12 @@ sealed partial class MainForm
             return;
         }
         if (_modoPoster ? _folhasPoster.Count == 0 : _layout.PorFolha == 0) return;
-        if (svg && _modoPoster)
+        if ((svg || dxf) && _modoPoster)
         {
-            Avisar("O SVG para o Silhouette é só para as folhas de fotos (não para o pôster).");
+            Avisar("A exportação para o Silhouette é só para as folhas de fotos (não para o pôster).");
             return;
         }
-        string formato = svg ? "SVG" : jpeg ? "JPEG" : "PNG", ext = svg ? ".svg" : jpeg ? ".jpg" : ".png";
+        string formato = dxf ? "DXF" : svg ? "SVG" : jpeg ? "JPEG" : "PNG", ext = dxf ? ".dxf" : svg ? ".svg" : jpeg ? ".jpg" : ".png";
         if (!EscolherFolhas("Exportar " + formato, out var escolhidas)) return;
         // Números das folhas (a partir de 0) como aparecem na tela: o arquivo leva o número dela ("folha 03").
         var numeros = escolhidas ?? Enumerable.Range(0, TotalFolhasParaEscolher).ToList();
@@ -387,7 +389,7 @@ sealed partial class MainForm
         using var dlg = new SaveFileDialog
         {
             Title = folhas > 1 ? $"Exportar {formato} ({folhas} folhas: um arquivo por folha)" : "Exportar " + formato,
-            Filter = svg ? "SVG para o Silhouette Studio (*.svg)|*.svg" : jpeg ? "Imagem JPEG (*.jpg)|*.jpg;*.jpeg" : "Imagem PNG (*.png)|*.png",
+            Filter = dxf ? "Silhouette Studio: linhas de corte (*.dxf) + folha (*.png)|*.dxf" : svg ? "SVG para o Silhouette Studio (*.svg)|*.svg" : jpeg ? "Imagem JPEG (*.jpg)|*.jpg;*.jpeg" : "Imagem PNG (*.png)|*.png",
             FileName = nomeBase + ext,
             AddExtension = true,
             DefaultExt = ext,
@@ -414,7 +416,9 @@ sealed partial class MainForm
         List<string> criados;
         try
         {
-            criados = await Task.Run(() => svg
+            criados = await Task.Run(() => dxf
+                ? ExportarPng.Silhouette(arquivo, papel, preset, paginas, celulas, giros, numerosArquivo, totalNumeros)
+                : svg
                 ? ExportarPng.Svg(arquivo, papel, preset, paginas, celulas, giros, numerosArquivo, totalNumeros)
                 : poster
                 ? ExportarPng.Poster(arquivo, folhasPoster, emendas, jpeg, numerosArquivo, totalNumeros)
@@ -433,6 +437,24 @@ sealed partial class MainForm
         }
 
         string onde = criados.Count == 1 ? criados[0] : $"{criados.Count} arquivos em {Path.GetDirectoryName(arquivo)}\n({Path.GetFileName(criados[0])}, ...)";
+        if (dxf)
+        {
+            int n = criados.Count / 2;
+            string pasta = Path.GetDirectoryName(arquivo) ?? "";
+            if (MessageBox.Show(this,
+                    $"{n} folha(s) para o Silhouette Studio salvas em:\n{pasta}\n\n" +
+                    "Cada folha tem 2 arquivos com o mesmo nome:\n• .dxf = as linhas de corte (e o contorno da folha)\n• .png = as fotos, sem fundo\n\n" +
+                    "No Silhouette Studio:\n1. Arquivo → Abrir: o .dxf (as linhas já vêm na medida).\n" +
+                    "2. Arquivo → Mesclar: o .png da mesma folha.\n" +
+                    "3. Selecione os dois e alinhe pelo canto (o retângulo da folha e o PNG têm o mesmo tamanho).\n" +
+                    "4. Tire o corte do retângulo da folha (ou apague-o) e corte só as linhas das fotos.\n\nAbrir a pasta?",
+                    "FotoPrint", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+            {
+                try { System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{criados[0]}\""); }
+                catch { /* sem Explorer: ignora */ }
+            }
+            return;
+        }
         string descricao = svg ? $"SVG para o Silhouette ({papel.LarguraMm / 10:0.#} × {papel.AlturaMm / 10:0.#} cm, linhas de corte em vetor)"
             : jpeg ? $"JPEG em alta qualidade ({ExportarPng.Dpi} DPI)" : $"PNG com fundo transparente ({ExportarPng.Dpi} DPI)";
         if (MessageBox.Show(this, $"{descricao} salvo:\n{onde}\n\nAbrir a pasta?",

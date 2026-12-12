@@ -142,6 +142,8 @@ sealed partial class MainForm
         {
             var fotos = alvo.Select(a => a.Item).ToList();
             string? nomeMoldura = fotos.Count > 0 ? fotos[0].MolduraEstilo is { } mol ? (mol.Nome.Length > 0 ? mol.Nome : "Personalizada") : null : null;
+            m.Item("✂", "Traçar a forma (Silhouette)…", () => MostrarPopupTracado(fotos, null),
+                fotos.Any(f => f.TracadoMm != null) ? "ligado" : null);
             m.Item("◙", "Moldura…", () => MostrarPopupMolduras(fotos), nomeMoldura,
                 dica: "Polaroid, bordas, coração, estrela... e as suas (como no Canva)");
         }

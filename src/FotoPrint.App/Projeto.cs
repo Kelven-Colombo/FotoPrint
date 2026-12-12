@@ -47,6 +47,9 @@ sealed class FotoProjeto
     public bool Vazia { get; set; }
     /// <summary>Linha em volta só desta foto (null = segue a chave geral).</summary>
     public bool? Contorno { get; set; }
+    /// <summary>Traçado pela forma da figura (mm de afastamento; null = desligado) e borda branca.</summary>
+    public double? Tracado { get; set; }
+    public bool TracadoBranco { get; set; }
 }
 
 /// <summary>Peça movida/redimensionada/girada à mão.</summary>
@@ -161,6 +164,8 @@ static class Projeto
                     MolduraEstilo = item.MolduraEstilo,
                     Vazia = item.Vazia,
                     Contorno = item.ContornoProprio,
+                    Tracado = item.TracadoMm,
+                    TracadoBranco = item.TracadoBranco,
                 });
             }
             var entrada = zip.CreateEntry(ArquivoDados, CompressionLevel.Optimal);

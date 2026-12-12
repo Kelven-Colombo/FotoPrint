@@ -139,7 +139,7 @@ sealed partial class MainForm
             _segUniao.Selecionado = e.MargemCurta ? 1 : 0;
             _verso180Manual = e.Verso180;
             _swVerso180.Checked = e.Verso180;
-            AplicarModo(e.ModoPoster ? 2 : e.FrenteVersoLigado ? 1 : 0);
+            AplicarModo(e.ModoPoster ? 2 : e.FrenteVersoLigado ? 1 : _modoRecorte ? 3 : 0); // a aba Recorte é só um jeito de ver
         }
         finally
         {

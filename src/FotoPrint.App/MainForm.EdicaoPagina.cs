@@ -263,6 +263,11 @@ sealed partial class MainForm
             var fotos = PecasPorFoto(_preview.Selecionadas).Select(a => a.Item).ToList();
             if (fotos.Count > 0) MostrarPopupCantos(fotos);
         });
+        Botao("tracar", "✂", "Traçar a forma da figura (como no Silhouette): a linha de corte acompanha o PNG sem fundo", b =>
+        {
+            var fotos = PecasPorFoto(_preview.Selecionadas).Select(a => a.Item).ToList();
+            if (fotos.Count > 0) MostrarPopupTracado(fotos, b);
+        });
         Botao("molduras", "◙", "Molduras (como no Canva): com foto selecionada, Polaroid, bordas, coração, estrela... e as suas;\nsem seleção, adiciona uma moldura vazia para arrastar uma foto da lista para dentro", b =>
         {
             var fotos = PecasPorFoto(_preview.Selecionadas).Select(a => a.Item).ToList();
@@ -302,6 +307,7 @@ sealed partial class MainForm
             ["espelhar"] = ativa,
             ["cantos"] = ativa && _presetEfetivo?.Formato != Formato.Circulo,
             ["molduras"] = editando,
+            ["tracar"] = ativa && sel.Count >= 1,
             ["alinhar"] = editando, // o menu também tem "peças por cima", "voltar a folha" e "arrumar sozinho"
             ["travar"] = ativa && (travada || PodeTravar),
             ["organizar"] = editando,
@@ -316,7 +322,7 @@ sealed partial class MainForm
         int Larg(Control c) => c.Width + c.Margin.Horizontal;
         var mostrar = _botoesSelecao.Keys.ToHashSet();
         int total = _botoesSelecao.Values.Sum(Larg) + _divisorias.Values.Sum(Larg);
-        foreach (var id in new[] { "organizar", "cantos", "espelhar", "molduras", "moldura" })
+        foreach (var id in new[] { "organizar", "cantos", "espelhar", "tracar", "molduras", "moldura" })
         {
             if (total <= livre) break;
             mostrar.Remove(id);
@@ -328,7 +334,7 @@ sealed partial class MainForm
             b.Enabled = acesa[id];
         }
         // Traço só entre seções com botões dos dois lados.
-        _divisorias["organizar"].Visible = mostrar.Overlaps(["moldura", "espelhar", "cantos", "molduras"]);
+        _divisorias["organizar"].Visible = mostrar.Overlaps(["moldura", "espelhar", "cantos", "molduras", "tracar"]);
         _divisorias["corte"].Visible = true;
     }
 

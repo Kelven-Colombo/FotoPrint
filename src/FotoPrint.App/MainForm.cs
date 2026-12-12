@@ -305,7 +305,7 @@ sealed partial class MainForm : Form
 
         // ---------- Direita: Fotos | Frente/verso | Pôster, e o cartão de impressão fixo no pé ----------
         var direita = _painelDireito = new Panel { Dock = DockStyle.Fill, Margin = new Padding(6, 12, 10, 10) };
-        _segModo = new Segmentado { Opcoes = ["📷 Fotos", "Frente/verso", "🖼 Pôster"], Dock = DockStyle.Top, Height = 46 };
+        _segModo = new Segmentado { Opcoes = ["📷 Fotos", "Frente/verso", "🖼 Pôster", "✂ Recorte"], Dock = DockStyle.Top, Height = 46 };
         _segModo.Escolheu += (_, _) => AlternarModo(_segModo.Selecionado);
         var espaco = new Panel { Dock = DockStyle.Top, Height = 12 };
 
@@ -410,6 +410,10 @@ sealed partial class MainForm : Form
                         && _listaImagens.Controls.OfType<LinhaImagem>().FirstOrDefault(l => l.Item == _preview.Pecas[indice]) is { } linha)
                         linha.MostrarMedida(r.Largura, r.Altura);
         };
+        // "Traçar": contorno calculado em segundo plano ficou pronto → repinta.
+        void TracadoPronto() { if (IsHandleCreated && !IsDisposed) BeginInvoke(() => { _preview.Invalidate(); PedirMiniaturas(); }); }
+        TracadoPecas.Atualizou += TracadoPronto;
+        FormClosed += (_, _) => TracadoPecas.Atualizou -= TracadoPronto;
         _preview.SoltouNaMoldura += (origem, vazia) =>
         {
             if (origem < _preview.Pecas.Count && vazia < _preview.Pecas.Count)
@@ -449,7 +453,7 @@ sealed partial class MainForm : Form
         };
         _preview.TravasValem = () => ModoLivreElementos;
         _preview.EdicaoConcluida += AoConcluirEdicao;
-        _preview.SelecaoMudou += () => { AtualizarBarraSelecao(); MarcarLinhasSelecionadas(); MostrarLinhaSelecionada(); PedirAtualizarPosicao(); };
+        _preview.SelecaoMudou += () => { AtualizarBlocoRecorte(); AtualizarBarraSelecao(); MarcarLinhasSelecionadas(); MostrarLinhaSelecionada(); PedirAtualizarPosicao(); };
         _preview.RolarPagina += direcao => IrParaPagina(_paginaAtual + direcao);
         // Folhas uma embaixo da outra (como no Canva): clicar numa folha a torna a ativa; o rótulo segue a do meio da tela.
         _preview.DadosDaPagina = p => p >= 0 && p < _paginas.Count ? (_paginas[p], CelulasDaPagina(p), GiroDasPecas(p)) : ([], [], null);

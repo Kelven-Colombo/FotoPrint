@@ -78,10 +78,34 @@ sealed class SeletorCor : Form
         Show(ancora.FindForm());
     }
 
-    protected override void OnDeactivate(EventArgs e)
+    // Fecha com um clique FORA dele (em qualquer janela do programa), Enter ou Esc. Antes fechava ao perder o foco, e
+    // aberto de dentro de uma janelinha (linhas de corte, molduras) a janelinha pegava o foco de volta no mesmo
+    // instante: o seletor abria e fechava na hora ("clico no + e nada acontece").
+    private FiltroClique? _filtro;
+
+    protected override void OnShown(EventArgs e)
     {
-        base.OnDeactivate(e);
-        if (!_pegando && !_fechando) Concluir();
+        base.OnShown(e);
+        _filtro = new FiltroClique(this);
+        Application.AddMessageFilter(_filtro);
+        BeginInvoke(Activate);
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        if (_filtro != null) Application.RemoveMessageFilter(_filtro);
+        base.OnFormClosed(e);
+    }
+
+    private sealed class FiltroClique(SeletorCor seletor) : IMessageFilter
+    {
+        public bool PreFilterMessage(ref Message m)
+        {
+            if (m.Msg is 0x201 or 0x204 or 0x207 or 0xA1 or 0xA4 && !seletor._pegando && !seletor._fechando
+                && !seletor.Bounds.Contains(Cursor.Position))
+                seletor.Concluir();
+            return false;
+        }
     }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)

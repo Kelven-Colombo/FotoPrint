@@ -1,0 +1,282 @@
+using FotoPrint.Core;
+
+namespace FotoPrint.App;
+
+/// <summary>
+/// "Traçar" como no Silhouette Studio (12/12/2026): o contorno de corte segue a forma da figura de um PNG sem fundo,
+/// afastado à escolha, com borda branca opcional (adesivo). O contorno sai na tela, na impressão, no PDF e como linha
+/// de corte em vetor no SVG do Silhouette (o Studio já recebe pronto, sem traçar). Cálculo em <see cref="TracadoPecas"/>.
+/// </summary>
+public partial class MainForm
+{
+    /// <summary>Afastamento padrão ao ligar (como o "offset" comum de adesivo).</summary>
+    private const double TracadoPadraoMm = 2;
+
+    /// <summary>Janelinha do traçado (✂ da barra, menu da peça). Muda ao vivo; ao fechar vira um passo do Ctrl+Z.</summary>
+    private void MostrarPopupTracado(IReadOnlyList<ItemImagem> fotos, Control? ancora)
+    {
+        fotos = fotos.Where(f => !f.Vazia).Distinct().ToList();
+        if (fotos.Count == 0) return;
+        var dicas = new ToolTip();
+        var col = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(Tema.E(16), Tema.E(12), Tema.E(16), Tema.E(12)), Tag = "superficie",
+        };
+        var popup = new ToolStripDropDown { Padding = new Padding(1), Renderer = new RenderizadorMenu(), BackColor = Tema.Atual.Superficie };
+        var antes = fotos.Select(f => (f.TracadoMm, f.TracadoBranco, f.ContornoProprio)).ToList();
+        var sel = _preview.Selecionadas;
+        int largura = Tema.E(330);
+
+        col.Controls.Add(new Label
+        {
+            Text = "Traçar a forma da figura", AutoSize = true, Font = Tema.Fonte(11f, FontStyle.Bold), Margin = new Padding(0, 0, 0, Tema.E(2)),
+        });
+        col.Controls.Add(new Label
+        {
+            Text = "Como o \"Traçar\" do Silhouette: a linha de corte acompanha a borda do PNG sem fundo.",
+            AutoSize = false, Width = largura, Height = Tema.E(36), Tag = "secundario", Font = Tema.Fonte(9), Margin = new Padding(0, 0, 0, Tema.E(6)),
+        });
+
+        bool ligado = fotos.All(f => f.TracadoMm != null);
+        var chave = new Interruptor { Checked = ligado, Width = Tema.E(44) };
+        var linhaChave = LinhaOpcao(fotos.Count == 1 ? "Contorno pela forma" : $"Contorno pela forma ({fotos.Count} fotos)", chave, null, dicas,
+            "Ligado: o contorno segue a figura (a parte transparente do PNG fica de fora).\nDesligado: o contorno é a peça (retângulo, círculo...).");
+        linhaChave.Width = largura;
+        linhaChave.Height = Tema.E(42);
+        linhaChave.Font = Tema.Fonte(10.5f, FontStyle.Bold);
+        col.Controls.Add(linhaChave);
+
+        col.Controls.Add(new Label { Text = "Distância da figura", AutoSize = true, Tag = "secundario", Font = Tema.Fonte(9), Margin = new Padding(0, Tema.E(4), 0, Tema.E(4)) });
+        var distancia = new DeslizadorComNumero(0, 10, 0.1, 1, "mm") { Width = largura, Margin = new Padding(0, 0, 0, Tema.E(6)) };
+        distancia.Valor = fotos[0].TracadoMm ?? TracadoPadraoMm;
+        dicas.SetToolTip(distancia.CampoNumero, "Quanto o contorno fica afastado da figura (0 = rente). 2 a 3 mm é o comum em adesivos.");
+        col.Controls.Add(distancia);
+
+        var chaveBranco = new Interruptor { Checked = fotos.All(f => f.TracadoBranco), Width = Tema.E(44) };
+        var linhaBranco = LinhaOpcao("Borda branca (adesivo)", chaveBranco, null, dicas,
+            "Pinta de branco o espaço entre a figura e o contorno, como a borda de um adesivo recortado.");
+        linhaBranco.Width = largura;
+        linhaBranco.Height = Tema.E(40);
+        col.Controls.Add(linhaBranco);
+
+        bool comLinha = fotos.All(f => f.ContornoCom(_swContorno.Checked));
+        var chaveLinha = new Interruptor { Checked = comLinha, Width = Tema.E(44) };
+        var linhaLinha = LinhaOpcao("Mostrar a linha de corte", chaveLinha, null, dicas,
+            "A linha no contorno (na tela, na impressão e no PDF). No SVG do Silhouette o corte vai sempre.");
+        linhaLinha.Width = largura;
+        linhaLinha.Height = Tema.E(40);
+        col.Controls.Add(linhaLinha);
+
+        var aviso = new Label
+        {
+            AutoSize = false, Width = largura, Height = Tema.E(36), Tag = "aviso", Font = Tema.Fonte(9), Margin = new Padding(0, Tema.E(6), 0, 0),
+            Text = "⚠ Sem fundo transparente: o contorno fica no formato da peça. Use um PNG sem fundo.",
+            Visible = false,
+        };
+        col.Controls.Add(aviso);
+        // Ver se as fotos têm transparência (lê o arquivo): fora da tela, para a janelinha abrir na hora.
+        Task.Run(() => fotos.Any(TracadoPecas.TemTransparencia)).ContinueWith(t =>
+        {
+            if (!t.IsFaulted && !t.Result && !col.IsDisposed) col.BeginInvoke(() => aviso.Visible = true);
+        });
+
+        void Atualizar()
+        {
+            distancia.Enabled = chaveBranco.Enabled = chave.Checked;
+            _preview.Invalidate();
+        }
+        chave.CheckedChanged += (_, _) =>
+        {
+            foreach (var f in fotos) f.TracadoMm = chave.Checked ? distancia.Valor : null;
+            // Ligar o traçado já mostra a linha (é para isso que serve).
+            if (chave.Checked && !chaveLinha.Checked) chaveLinha.Checked = true;
+            Atualizar();
+        };
+        distancia.Mudou += v =>
+        {
+            if (!chave.Checked) return;
+            foreach (var f in fotos) f.TracadoMm = v;
+            _preview.Invalidate();
+        };
+        chaveBranco.CheckedChanged += (_, _) =>
+        {
+            foreach (var f in fotos) f.TracadoBranco = chaveBranco.Checked;
+            _preview.Invalidate();
+        };
+        chaveLinha.CheckedChanged += (_, _) =>
+        {
+            foreach (var f in fotos) f.ContornoProprio = chaveLinha.Checked == _swContorno.Checked ? null : chaveLinha.Checked;
+            _preview.Invalidate();
+        };
+        distancia.CampoNumero.KeyDown += (_, e) => { if (e.KeyCode is Keys.Enter or Keys.Escape) popup.Close(); };
+        Atualizar();
+
+        Tema.Aplicar(col);
+        col.BackColor = Tema.Atual.Superficie;
+        var host = new ToolStripControlHost(col) { AutoSize = false, Margin = Padding.Empty, Padding = Padding.Empty };
+        col.PerformLayout();
+        host.Size = col.PreferredSize;
+        popup.Items.Add(host);
+        popup.Closed += (_, _) => BeginInvoke(() =>
+        {
+            popup.Dispose();
+            dicas.Dispose();
+            if (fotos.Select(f => (f.TracadoMm, f.TracadoBranco, f.ContornoProprio)).SequenceEqual(antes)) return;
+            Recalcular();
+            if (EditandoPagina) _preview.Selecionar(sel);
+        });
+        FecharMenuAberto();
+        if (ancora != null) MostrarPopupProtegido(popup, ancora, new Point(0, ancora.Height + 2));
+        else MostrarPopupNoMouse(popup);
+    }
+
+    // ---------------- Aba "✂ Recorte" (12/12/2026): tudo do traçado e do Silhouette num lugar só ----------------
+
+    /// <summary>Aba Recorte: igual à de Fotos (mesma folha e tamanhos), com o bloco do traçado em cima.</summary>
+    private bool _modoRecorte;
+    private FlowLayoutPanel _blocoRecorte = null!;
+    private Interruptor? _swTracar, _swTracarBranco, _swTracarLinha;
+    private DeslizadorComNumero? _distTracar;
+    private Label? _alvoTracar, _avisoTracar;
+    private bool _atualizandoRecorte;
+
+    /// <summary>O bloco nasce vazio (com a janela, antes da escala) e é preenchido na primeira vez que a aba abre.</summary>
+    private FlowLayoutPanel MontarBlocoRecorte()
+    {
+        var bloco = Bloco(new Padding(16, 14, 16, 16));
+        bloco.Margin = new Padding(0, 0, 0, 10);
+        bloco.Visible = false;
+        return bloco;
+    }
+
+    private void PreencherBlocoRecorte()
+    {
+        if (_swTracar != null) return;
+        var dicas = new ToolTip();
+        int largura = Tema.E(316);
+        Label Texto(string t, bool forte = false, int alto = 0) => new()
+        {
+            Text = t, AutoSize = alto == 0, Width = largura, Height = alto == 0 ? 0 : Tema.E(alto), MaximumSize = new Size(largura, 0),
+            Font = forte ? Tema.Fonte(11, FontStyle.Bold) : Tema.Fonte(9), Tag = forte ? null : "secundario",
+            Margin = new Padding(0, 0, 0, Tema.E(forte ? 2 : 6)),
+        };
+        TableLayoutPanel Linha(string nome, Interruptor chave, string dica)
+        {
+            var l = LinhaOpcao(nome, chave, null, dicas, dica);
+            l.Width = largura;
+            l.Height = Tema.E(40);
+            return l;
+        }
+        _swTracar = new Interruptor { Width = Tema.E(44) };
+        _swTracarBranco = new Interruptor { Width = Tema.E(44) };
+        _swTracarLinha = new Interruptor { Width = Tema.E(44) };
+        _distTracar = new DeslizadorComNumero(0, 10, 0.1, 1, "mm") { Width = largura, Margin = new Padding(0, 0, 0, Tema.E(4)) };
+        _distTracar.Valor = TracadoPadraoMm;
+        dicas.SetToolTip(_distTracar.CampoNumero, "Quanto o contorno fica afastado da figura (0 = rente). 2 a 3 mm é o comum em adesivos.");
+        _alvoTracar = new Label { AutoSize = true, Font = Tema.Fonte(9, FontStyle.Bold), Tag = "ok", Margin = new Padding(0, Tema.E(2), 0, Tema.E(4)) };
+        _avisoTracar = new Label
+        {
+            AutoSize = true, MaximumSize = new Size(largura, 0), Tag = "aviso", Font = Tema.Fonte(9), Visible = false,
+            Text = "⚠ Estas fotos não têm fundo transparente: o contorno fica no formato da peça. Use PNG sem fundo.",
+            Margin = new Padding(0, Tema.E(4), 0, Tema.E(4)),
+        };
+        var btnStudio = new Botao { Text = "✂  Exportar para o Silhouette Studio", Estilo = EstiloBotao.Primario, Width = largura, Height = Tema.E(42), Margin = new Padding(0, Tema.E(10), 0, Tema.E(4)) };
+        dicas.SetToolTip(btnStudio, "Um .dxf (linhas de corte, na medida) e um .png (as fotos sem fundo) por folha.\nNo Studio: abrir o .dxf e mesclar o .png.");
+        btnStudio.Click += (_, _) => ExportarImagemDialogo(jpeg: false, dxf: true);
+        var btnSvg = new Botao { Text = "⭳  SVG (Silhouette Designer, Inkscape)", Estilo = EstiloBotao.Fantasma, Width = largura, Height = Tema.E(36) };
+        dicas.SetToolTip(btnSvg, "Um arquivo só por folha, com as fotos e as linhas de corte. O Silhouette Studio só abre SVG na Designer Edition.");
+        btnSvg.Click += (_, _) => ExportarImagemDialogo(jpeg: false, svg: true);
+
+        _blocoRecorte.Controls.AddRange([
+            Texto("Recorte (Silhouette)", forte: true),
+            Texto("Como o \"Traçar\" do Silhouette: a linha de corte acompanha a borda das figuras de PNG sem fundo."),
+            _alvoTracar,
+            Linha("Contorno pela forma", _swTracar, "Ligado: o contorno segue a figura (a parte transparente do PNG fica de fora).\nDesligado: o contorno é a peça."),
+            Texto("Distância da figura"),
+            _distTracar,
+            Linha("Borda branca (adesivo)", _swTracarBranco, "Pinta de branco o espaço entre a figura e o contorno, como a borda de um adesivo."),
+            Linha("Mostrar a linha de corte", _swTracarLinha, "A linha no contorno, na tela, na impressão e no PDF. Para o Silhouette o corte vai sempre."),
+            _avisoTracar, btnStudio, btnSvg,
+        ]);
+
+        _swTracar.CheckedChanged += (_, _) =>
+        {
+            if (_atualizandoRecorte) return;
+            var alvo = AlvoTracado();
+            foreach (var f in alvo)
+            {
+                f.TracadoMm = _swTracar.Checked ? _distTracar.Valor : null;
+                if (_swTracar.Checked && !f.ContornoCom(_swContorno.Checked)) f.ContornoProprio = _swContorno.Checked ? null : true;
+            }
+            ConcluirRecorte();
+        };
+        _distTracar.Mudou += v =>
+        {
+            if (_atualizandoRecorte || !_swTracar.Checked) return;
+            foreach (var f in AlvoTracado()) f.TracadoMm = v;
+            _preview.Invalidate();
+        };
+        _distTracar.Concluiu += (_, _) => { if (!_atualizandoRecorte && _swTracar.Checked) ConcluirRecorte(); };
+        _swTracarBranco.CheckedChanged += (_, _) =>
+        {
+            if (_atualizandoRecorte) return;
+            foreach (var f in AlvoTracado()) f.TracadoBranco = _swTracarBranco.Checked;
+            ConcluirRecorte();
+        };
+        _swTracarLinha.CheckedChanged += (_, _) =>
+        {
+            if (_atualizandoRecorte) return;
+            foreach (var f in AlvoTracado()) f.ContornoProprio = _swTracarLinha.Checked == _swContorno.Checked ? null : _swTracarLinha.Checked;
+            ConcluirRecorte();
+        };
+        Tema.Aplicar(_blocoRecorte);
+        AtualizarBlocoRecorte();
+    }
+
+    /// <summary>As fotos selecionadas na folha; sem seleção, todas.</summary>
+    private List<ItemImagem> AlvoTracado()
+    {
+        var sel = EditandoPagina ? PecasPorFoto(_preview.Selecionadas).Select(a => a.Item).Where(i => !i.Vazia).Distinct().ToList() : [];
+        return sel.Count > 0 ? sel : _itens.Where(i => !i.Vazia).ToList();
+    }
+
+    /// <summary>Uma mudança da aba Recorte: um passo do Ctrl+Z, a seleção continua.</summary>
+    private void ConcluirRecorte()
+    {
+        var sel = _preview.Selecionadas.ToList();
+        Recalcular();
+        if (EditandoPagina && sel.Count > 0) _preview.Selecionar(sel);
+        AtualizarBlocoRecorte();
+    }
+
+    /// <summary>Mostra no bloco como estão as fotos do alvo (seleção ou todas).</summary>
+    private void AtualizarBlocoRecorte()
+    {
+        if (!_modoRecorte || _swTracar == null) return;
+        _atualizandoRecorte = true;
+        try
+        {
+            var alvo = AlvoTracado();
+            bool selecao = EditandoPagina && _preview.Selecionadas.Count > 0;
+            _alvoTracar!.Text = alvo.Count == 0 ? "Adicione fotos (PNG sem fundo) para traçar."
+                : selecao ? (alvo.Count == 1 ? "Vale para a foto selecionada" : $"Vale para as {alvo.Count} fotos selecionadas")
+                : alvo.Count == 1 ? "Vale para a foto da lista" : $"Vale para todas as {alvo.Count} fotos (selecione para mudar só algumas)";
+            bool ligado = alvo.Count > 0 && alvo.All(f => f.TracadoMm != null);
+            _swTracar.Checked = ligado;
+            if (alvo.FirstOrDefault(f => f.TracadoMm != null)?.TracadoMm is double d) _distTracar!.Valor = d;
+            _distTracar!.Enabled = _swTracarBranco!.Enabled = ligado;
+            _swTracarBranco.Checked = alvo.Count > 0 && alvo.All(f => f.TracadoBranco);
+            _swTracarLinha!.Checked = alvo.Count > 0 && alvo.All(f => f.ContornoCom(_swContorno.Checked));
+            _swTracar.Enabled = _swTracarLinha.Enabled = alvo.Count > 0;
+        }
+        finally { _atualizandoRecorte = false; }
+        // Aviso de "sem fundo transparente" (lê os arquivos): fora da tela.
+        var fotos = AlvoTracado();
+        Task.Run(() => fotos.Count == 0 || fotos.Any(TracadoPecas.TemTransparencia)).ContinueWith(t =>
+        {
+            if (!t.IsFaulted && _avisoTracar is { IsDisposed: false } aviso)
+                aviso.BeginInvoke(() => aviso.Visible = !t.Result);
+        });
+    }
+}
