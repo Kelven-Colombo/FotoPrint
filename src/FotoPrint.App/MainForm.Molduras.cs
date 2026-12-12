@@ -87,28 +87,67 @@ partial class MainForm
     }
 
     /// <summary>A moldura vazia (de cima) no ponto da folha, ou null.</summary>
-    private ItemImagem? MolduraVaziaEm(int folha, PointF mm)
+    private ItemImagem? MolduraVaziaEm(int folha, PointF mm) => VaziaEm(folha, mm)?.Item;
+
+    /// <summary>A moldura vazia (de cima) no ponto da folha, com o índice da peça.</summary>
+    private (ItemImagem Item, int Indice)? VaziaEm(int folha, PointF mm)
     {
-        if (folha < 0 || folha >= _paginas.Count) return null;
+        if (_modoPoster || folha < 0 || folha >= _paginas.Count) return null;
         var pecas = _paginas[folha];
         var celulas = CelulasDaPagina(folha);
         var giros = GiroDasPecas(folha);
         for (int i = Math.Min(pecas.Count, celulas.Count) - 1; i >= 0; i--)
         {
             double giro = giros != null && i < giros.Count ? giros[i] : 0;
-            if (EdicaoPagina.PontoDentroGirado(celulas[i], giro, mm.X, mm.Y)) return pecas[i].Vazia ? pecas[i] : null;
+            if (EdicaoPagina.PontoDentroGirado(celulas[i], giro, mm.X, mm.Y)) return pecas[i].Vazia ? (pecas[i], i) : null;
         }
         return null;
+    }
+
+    /// <summary>Destaca (ou apaga) a moldura vazia no ponto, enquanto algo é arrastado por cima. True = há uma.</summary>
+    private bool DestacarVaziaEm(int folha, PointF mm)
+    {
+        if (VaziaEm(folha, mm) is not var (item, i))
+        {
+            _preview.MostrarMolduraAlvo(-1, null);
+            return false;
+        }
+        var giros = GiroDasPecas(folha);
+        var forma = Molduras.FormaDaPeca(Renderizador.MolduraDe(item), _presetEfetivo?.Formato ?? Formato.Retangulo);
+        _preview.MostrarMolduraAlvo(folha, CelulasDaPagina(folha)[i], giros != null && i < giros.Count ? giros[i] : 0, forma);
+        return true;
+    }
+
+    /// <summary>Arquivo do Windows solto em cima de uma moldura vazia: entra na lista e vai para dentro dela.</summary>
+    private async Task<bool> SoltarArquivoNaMoldura(string[] arquivos, int folha, PointF mm)
+    {
+        if (MolduraVaziaEm(folha, mm) is not { } vazia) return false;
+        var arquivo = arquivos.FirstOrDefault(a => !Projeto.EhProjeto(a) && !Directory.Exists(a));
+        if (arquivo == null) return false;
+        var antes = _itens.ToHashSet();
+        await AdicionarArquivos([arquivo]);
+        var novo = _itens.FirstOrDefault(i => !antes.Contains(i));
+        if (novo == null) return true;
+        _itens.Remove(novo); // ela mesma vai para a moldura (não fica uma peça a mais)
+        PreencherMoldura(vazia, novo);
+        return true;
     }
 
     /// <summary>
     /// A foto entra na moldura vazia: fica no lugar, no tamanho, na forma e na moldura dela, cortada para preencher
     /// (depois dá para ajustar com duplo clique). Um passo do Ctrl+Z.
     /// </summary>
-    private void PreencherMoldura(ItemImagem vazia, ItemImagem foto)
+    /// <param name="tirarOrigem">A foto veio de uma peça da folha: ela sai de lá (vai para dentro da moldura, como no Canva).</param>
+    private void PreencherMoldura(ItemImagem vazia, ItemImagem foto, bool tirarOrigem = false)
     {
         int indice = _itens.IndexOf(vazia);
         if (indice < 0) return;
+        if (tirarOrigem && _itens.Contains(foto))
+        {
+            if (foto.Copias > 1) foto.Copias--;
+            else _itens.Remove(foto);
+            indice = _itens.IndexOf(vazia);
+        }
         var nova = foto.CriarCopia();
         nova.Vazia = false;
         nova.Copias = vazia.Copias;
@@ -270,7 +309,7 @@ partial class MainForm
         corBorda.Escolheu += c => Mexeu(m => m with { BordaCor = c.ToArgb(), BordaMm = m.BordaMm > 0 ? m.BordaMm : 3 });
         corEspaco.Escolheu += c => Mexeu(m => m with { EspacoCor = c.ToArgb(), EspacoMm = m.TemMargem ? m.EspacoMm : 3 });
         foreach (var e in new[] { corBorda, corEspaco })
-            e.DialogoAberto += aberto => popup.AutoClose = !aberto;
+            e.DialogoAberto += aberto => { popup.AutoClose = !aberto; if (_popupFiltro != null) _popupFiltro.Pausado = aberto; };
         foreach (var d in new[] { borda, espaco, baseMm })
             d.CampoNumero.KeyDown += (_, e) => { if (e.KeyCode is Keys.Enter or Keys.Escape) popup.Close(); };
 
@@ -334,12 +373,8 @@ partial class MainForm
             });
         };
         FecharMenuAberto();
-        if (ancora != null) popup.Show(ancora, new Point(0, ancora.Height + 2));
-        else
-        {
-            var onde = Cursor.Position;
-            popup.Show(new Point(onde.X + Tema.E(8), onde.Y + Tema.E(8)));
-        }
+        if (ancora != null) MostrarPopupProtegido(popup, ancora, new Point(0, ancora.Height + 2));
+        else MostrarPopupNoMouse(popup);
     }
 }
 

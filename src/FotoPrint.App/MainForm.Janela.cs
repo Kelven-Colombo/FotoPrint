@@ -222,7 +222,14 @@ sealed partial class MainForm
 
     private void AoArrastarPorCima(DragEventArgs e)
     {
-        if (e.Data?.GetDataPresent(DataFormats.FileDrop) == true) e.Effect = DragDropEffects.Copy;
+        if (e.Data?.GetDataPresent(DataFormats.FileDrop) == true)
+        {
+            e.Effect = DragDropEffects.Copy;
+            // Em cima de uma moldura vazia: destaca (soltando, a foto entra nela).
+            if (!_modoPoster && _preview.Visible && _preview.PontoNaFolha(_preview.PointToClient(new Point(e.X, e.Y))) is var (folha, mm))
+                DestacarVaziaEm(folha, mm);
+            else _preview.MostrarMolduraAlvo(-1, null);
+        }
         else e.Effect = DragDropEffects.None;
     }
 
@@ -232,8 +239,10 @@ sealed partial class MainForm
         {
             Activate();
             // Soltas em cima de uma folha: entram NELA, no ponto onde o mouse estava (como no Canva).
+            _preview.MostrarMolduraAlvo(-1, null);
             if (!_modoPoster && _preview.Visible && _preview.PontoNaFolha(_preview.PointToClient(new Point(e.X, e.Y))) is var (folha, mm))
             {
+                if (await SoltarArquivoNaMoldura(arquivos, folha, mm)) return;
                 _paginaAtual = folha;
                 _pontoColar = mm;
                 try { await AdicionarNaFolhaAtiva(arquivos.ToList()); }
@@ -313,15 +322,18 @@ sealed partial class MainForm
             && _preview.PontoNaFolha(_preview.PointToClient(tela)) is var (folha, mm))
         {
             _fotoParaFolha = (folha, mm);
+            if (!linha.Item.Vazia && DestacarVaziaEm(folha, mm)) { _preview.MostrarFotoChegando(-1, null); return; }
             var (l, a) = MotorLivre.CaberNaArea(TamanhoNaFolha(linha.Item).Largura, TamanhoNaFolha(linha.Item).Altura, _layout.AreaUtil);
             _preview.MostrarFotoChegando(folha, new Retangulo(mm.X - l / 2, mm.Y - a / 2, l, a));
         }
         else _preview.MostrarFotoChegando(-1, null);
+        if (_fotoParaFolha == null) _preview.MostrarMolduraAlvo(-1, null);
     }
 
     private void SoltarArrasteLinha(LinhaImagem linha)
     {
         _preview.MostrarFotoChegando(-1, null);
+        _preview.MostrarMolduraAlvo(-1, null);
         if (_fotoParaFolha is not var (folha, mm)) { _arrasteLista?.Soltar(); return; }
         _fotoParaFolha = null;
         _arrasteLista?.Cancelar();

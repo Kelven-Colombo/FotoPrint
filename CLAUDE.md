@@ -826,6 +826,32 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   `PreencherMoldura`) troca a vazia por uma cópia da foto no mesmo lugar, tamanho, forma e moldura, cortada para
   preencher. Ctrl+Z traz a vazia; projeto guarda (`FotoProjeto.Vazia`).
 
+### Versão 1.6.5 (12/12/2026, pedidos do usuário)
+- **Foto na moldura vazia por qualquer caminho:** além da linha da lista, uma PEÇA da folha levada para cima de uma moldura
+  vazia (`PreviewPagina.SoltouNaMoldura` → `PreencherMoldura(..., tirarOrigem: true)`: sai de onde estava) e um ARQUIVO
+  do Explorador solto em cima dela (`SoltarArquivoNaMoldura`). Enquanto leva, a moldura fica destacada na forma dela com
+  "Soltar na moldura" (`MostrarMolduraAlvo`/`DestacarVaziaEm`). (Antes só a linha da lista funcionava.)
+- **Linha "Em volta das fotos" por foto:** com fotos selecionadas, a chave do ⌗ (e "⌗ Linha de corte em volta" no menu
+  da peça) vale só para elas (`ItemImagem.ContornoProprio`, null = segue a chave geral; `DefinirContorno`). Sem seleção,
+  vale para todas e zera as escolhas por foto. Renderizador e PDF desenham por peça. No Ctrl+Z (`FotoNaLista.Contorno`) e
+  no projeto (`FotoProjeto.Contorno`).
+- **Janelinhas (popups) que não ficam presas:** linhas de corte, molduras e cantos abrem com `MostrarPopupProtegido`
+  (`FiltroPopup`: clique fora em qualquer janela do programa, Esc ou trocar de janela fecham; pausa enquanto o seletor de
+  cor está aberto). Antes, depois do seletor de cores o popup perdia o "fechar sozinho" e ficava por cima de tudo.
+- Ícone ⭳ (download) no "Baixar só o que está selecionado".
+- **Sem as chaves "Mover foto" e "Editar página" na barra de cima** (sobravam): a edição da folha está sempre ligada
+  (`_swEditar` segue no código, sempre ligada; ler com `EditandoPagina`) e mexer na foto dentro do quadro é o "ajustar na
+  moldura". Fora da edição (frente e verso) o arrastar já move a foto no quadro (`AtualizarModo` → `ModoEdicao.MoverFoto`).
+  Saiu também "Mover a foto no quadro" do menu da peça.
+- **Recortar e ajustar viraram UMA ferramenta** (⬚ na barra, "Recortar / ajustar a foto" no menu, duplo clique): abre o
+  ajustar na moldura; a barra embaixo da foto tem "⬚ Recortar" (vai para o recorte com proporções prontas) e, no recorte,
+  "🖼 Ajustar" (volta). Troca = `ClicouBarraRecorte("trocar")` (começa de novo no outro modo).
+- **Exportar para o Silhouette (SVG)** (Arquivo; `ExportarPng.Svg`): um .svg por folha com `width/height` em mm (o Studio
+  passa a abrir no tamanho certo da folha), a folha como PNG transparente a 600 DPI embutido e, por cima, a camada
+  "Linhas de corte" com o contorno de CADA peça em vetor (forma, cantos, giro; `CaminhosDeCorte`; moldura vazia fica de
+  fora), vermelho de 0,1 mm. Só folhas de fotos (pôster avisa). No Studio precisa da Designer Edition para abrir SVG.
+  Ainda não conferido no Silhouette Studio de verdade.
+
 ### Arrastar e soltar (adiantado da Fase 6)
 - Arrastar arquivos ou pastas do Explorer para qualquer parte da janela. Pastas: as imagens de dentro (sem subpastas), por nome.
 - Arrastar uma linha da lista (pela alça, foto ou nome) muda a ordem (animado, ver "Arrastar como no Canva"); a ordem

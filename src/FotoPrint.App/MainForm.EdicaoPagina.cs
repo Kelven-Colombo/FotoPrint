@@ -206,8 +206,9 @@ sealed partial class MainForm
 
     private void AtualizarModo()
     {
-        _preview.Modo = _swMoverFoto.Checked ? ModoEdicao.MoverFoto
-                      : EditandoPagina ? ModoEdicao.Layout
+        // Fora da edição (frente e verso), arrastar uma foto escolhe a parte que aparece no quadro.
+        _preview.Modo = EditandoPagina ? ModoEdicao.Layout
+                      : !_modoPoster ? ModoEdicao.MoverFoto
                       : ModoEdicao.Nenhum;
         AtualizarBarraEdicao();
     }
@@ -241,12 +242,10 @@ sealed partial class MainForm
             barra.Controls.Add(t);
         }
         // A foto
-        Botao("recortar", "⬚", "Recortar a foto (duplo clique)", _ =>
-        {
-            var sel = _preview.Selecionadas;
-            if (sel.Count == 1 && !ImpedidoPelaTrava(sel)) _preview.IniciarRecorte(sel[0]);
-        });
-        Botao("moldura", "🖼", "Ajustar a foto na moldura (como no Canva): arraste a foto, cantos aumentam, Shift estica", _ =>
+        // Uma ferramenta só (12/12/2026): abre o "ajustar na moldura"; a barra embaixo da foto troca para o recorte
+        // com proporções prontas (e volta).
+        Botao("moldura", "⬚", "Recortar / ajustar a foto (duplo clique): arraste a foto, cantos aumentam, Shift estica.\n" +
+            "Na barra embaixo da foto, \"Recortar\" corta as bordas com proporções prontas (3 × 4, 10 × 15...).", _ =>
         {
             var sel = _preview.Selecionadas;
             if (sel.Count == 1 && !ImpedidoPelaTrava(sel)) _preview.IniciarAjusteNaMoldura(sel[0]);
@@ -299,7 +298,6 @@ sealed partial class MainForm
         _botoesSelecao["travar"].Text = travada ? "🔓" : "🔒";
         var acesa = new Dictionary<string, bool>
         {
-            ["recortar"] = ativa && sel.Count == 1 && !travada,
             ["moldura"] = ativa && sel.Count == 1 && !travada,
             ["espelhar"] = ativa,
             ["cantos"] = ativa && _presetEfetivo?.Formato != Formato.Circulo,
@@ -318,7 +316,7 @@ sealed partial class MainForm
         int Larg(Control c) => c.Width + c.Margin.Horizontal;
         var mostrar = _botoesSelecao.Keys.ToHashSet();
         int total = _botoesSelecao.Values.Sum(Larg) + _divisorias.Values.Sum(Larg);
-        foreach (var id in new[] { "organizar", "cantos", "espelhar", "molduras", "moldura", "recortar" })
+        foreach (var id in new[] { "organizar", "cantos", "espelhar", "molduras", "moldura" })
         {
             if (total <= livre) break;
             mostrar.Remove(id);
@@ -330,7 +328,7 @@ sealed partial class MainForm
             b.Enabled = acesa[id];
         }
         // Traço só entre seções com botões dos dois lados.
-        _divisorias["organizar"].Visible = mostrar.Overlaps(["recortar", "moldura", "espelhar", "cantos", "molduras"]);
+        _divisorias["organizar"].Visible = mostrar.Overlaps(["moldura", "espelhar", "cantos", "molduras"]);
         _divisorias["corte"].Visible = true;
     }
 
@@ -354,10 +352,25 @@ sealed partial class MainForm
             _preview.Invalidate();
             PedirMiniaturas();
         }
+        // Com fotos selecionadas, "Em volta das fotos" vale SÓ para elas (como no Canva); sem seleção, para todas.
+        var selecionadas = EditandoPagina ? PecasPorFoto(_preview.Selecionadas).Select(a => a.Item).Distinct().ToList() : [];
+        bool geral = _swContorno.Checked;
         void Secao(string titulo, string dica, Interruptor original, Func<Color> cor, Action<Color> definirCor, Func<double> mm, Action<double> definirMm, bool primeira)
         {
-            var chave = new Interruptor { Checked = original.Checked, Width = Tema.E(44) };
-            chave.CheckedChanged += (_, _) => original.Checked = chave.Checked;
+            bool soSelecao = original == _swContorno && selecionadas.Count > 0;
+            var chave = new Interruptor
+            {
+                Checked = soSelecao ? selecionadas.All(i => i.ContornoCom(geral)) : original.Checked, Width = Tema.E(44),
+            };
+            if (soSelecao)
+            {
+                titulo += selecionadas.Count == 1 ? " (só a selecionada)" : $" (só as {selecionadas.Count} selecionadas)";
+                dica = "Liga ou desliga a linha só nas fotos selecionadas.\nSem nada selecionado, a chave vale para todas as fotos.";
+                chave.CheckedChanged += (_, _) => DefinirContorno(selecionadas, chave.Checked);
+            }
+            else if (original == _swContorno)
+                chave.CheckedChanged += (_, _) => DefinirContorno(null, chave.Checked);
+            else chave.CheckedChanged += (_, _) => original.Checked = chave.Checked;
             var linha = LinhaOpcao(titulo, chave, null, dicas, dica);
             linha.Width = Tema.E(330);
             linha.Height = Tema.E(42);
@@ -376,7 +389,7 @@ sealed partial class MainForm
             col.Controls.Add(new Label { Text = "Cor", AutoSize = true, Tag = "secundario", Font = Tema.Fonte(9), Margin = new Padding(0, 0, 0, Tema.E(2)) });
             var cores = new EscolhaCor { Cor = cor(), Margin = new Padding(0, 0, 0, Tema.E(4)) };
             cores.Escolheu += c => { definirCor(c); Mudou(gravar: false); };
-            cores.DialogoAberto += aberto => popup.AutoClose = !aberto;
+            cores.DialogoAberto += aberto => { popup.AutoClose = !aberto; if (_popupFiltro != null) _popupFiltro.Pausado = aberto; };
             col.Controls.Add(cores);
         }
         Secao("Em volta das fotos", "Linha no contorno de cada foto (guia para cortar).", _swContorno,
@@ -400,6 +413,85 @@ sealed partial class MainForm
         popup.Items.Add(host);
         popup.Closed += (_, _) => BeginInvoke(() => { SalvarConfig(); popup.Dispose(); dicas.Dispose(); });
         FecharMenuAberto();
-        popup.Show(ancora, new Point(0, ancora.Height + 2));
+        MostrarPopupProtegido(popup, ancora, new Point(0, ancora.Height + 2));
+    }
+
+    /// <summary>
+    /// Linha em volta das fotos: nas fotos dadas (só nelas, como no Canva) ou, com null, em todas (a chave geral, e
+    /// cada foto volta a seguir a chave). Um passo do Ctrl+Z.
+    /// </summary>
+    private void DefinirContorno(IReadOnlyList<ItemImagem>? fotos, bool ligar)
+    {
+        if (fotos == null)
+        {
+            foreach (var item in _itens) item.ContornoProprio = null;
+            if (_swContorno.Checked != ligar) { _swContorno.Checked = ligar; return; } // a chave recalcula
+        }
+        else
+        {
+            var selecao = _preview.Selecionadas.ToList();
+            foreach (var item in fotos) item.ContornoProprio = ligar == _swContorno.Checked ? null : ligar;
+            Recalcular();
+            if (EditandoPagina) _preview.Selecionar(selecao);
+            return;
+        }
+        Recalcular();
+    }
+
+    /// <summary>
+    /// Abre um popup (ToolStripDropDown) que se fecha com certeza: clicar fora, Esc ou trocar de janela. O fechar
+    /// sozinho do Windows se perde quando um diálogo (seletor de cores, conta-gotas) abre por cima, e o popup ficava
+    /// preso na tela por cima de tudo. Enquanto um diálogo dele está aberto, ele espera.
+    /// </summary>
+    private void MostrarPopupProtegido(ToolStripDropDown popup, Control ancora, Point ponto) =>
+        MostrarPopupProtegido(popup, () => popup.Show(ancora, ponto));
+
+    /// <summary>Popup protegido aberto perto do mouse (menu do botão direito).</summary>
+    private void MostrarPopupNoMouse(ToolStripDropDown popup)
+    {
+        var onde = Cursor.Position;
+        MostrarPopupProtegido(popup, () => popup.Show(new Point(onde.X + Tema.E(8), onde.Y + Tema.E(8))));
+    }
+
+    private void MostrarPopupProtegido(ToolStripDropDown popup, Action mostrar)
+    {
+        var filtro = new FiltroPopup(popup);
+        Application.AddMessageFilter(filtro);
+        void Fora(object? s, EventArgs e) { if (!filtro.Pausado && popup.Visible) popup.Close(); }
+        Deactivate += Fora;
+        popup.Closed += (_, _) =>
+        {
+            Application.RemoveMessageFilter(filtro);
+            Deactivate -= Fora;
+        };
+        _popupFiltro = filtro;
+        mostrar();
+    }
+
+    /// <summary>O filtro do popup aberto (para os diálogos de cor o pausarem).</summary>
+    private FiltroPopup? _popupFiltro;
+
+    /// <summary>Fecha o popup ao clicar fora dele (em qualquer janela do programa) ou com Esc.</summary>
+    internal sealed class FiltroPopup(ToolStripDropDown popup) : IMessageFilter
+    {
+        /// <summary>Um diálogo do popup está aberto (seletor de cores): não fecha.</summary>
+        public bool Pausado { get; set; }
+
+        public bool PreFilterMessage(ref Message m)
+        {
+            if (Pausado || popup.IsDisposed || !popup.Visible) return false;
+            const int WM_LBUTTONDOWN = 0x201, WM_RBUTTONDOWN = 0x204, WM_MBUTTONDOWN = 0x207, WM_NCLBUTTONDOWN = 0xA1,
+                WM_NCRBUTTONDOWN = 0xA4, WM_KEYDOWN = 0x100;
+            if (m.Msg is WM_LBUTTONDOWN or WM_RBUTTONDOWN or WM_MBUTTONDOWN or WM_NCLBUTTONDOWN or WM_NCRBUTTONDOWN)
+            {
+                if (!popup.Bounds.Contains(Cursor.Position)) popup.BeginInvoke(popup.Close);
+            }
+            else if (m.Msg == WM_KEYDOWN && (Keys)(int)m.WParam == Keys.Escape)
+            {
+                popup.Close();
+                return true;
+            }
+            return false;
+        }
     }
 }

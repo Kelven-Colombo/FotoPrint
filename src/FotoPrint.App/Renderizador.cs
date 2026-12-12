@@ -45,8 +45,8 @@ static class Renderizador
         attrs.SetWrapMode(WrapMode.TileFlipXY);
 
         int n = Math.Min(pecas.Count, celulas.Count);
-        var contornosRetos = new List<(Retangulo Contorno, double Raio, FormaMoldura Forma)>(n); // peças retas (0/90/180/270): linhas normais
-        var contornosTortos = new List<(Retangulo Contorno, double Giro, double Cx, double Cy, double Raio, FormaMoldura Forma)>(); // outros ângulos
+        var contornosRetos = new List<(Retangulo Contorno, double Raio, FormaMoldura Forma, bool Linha)>(n); // peças retas (0/90/180/270): linhas normais
+        var contornosTortos = new List<(Retangulo Contorno, double Giro, double Cx, double Cy, double Raio, FormaMoldura Forma, bool Linha)>(); // outros ângulos
         var ocupado = new List<Retangulo>(n);                        // espaço que cada peça ocupa na folha
         for (int i = 0; i < n; i++)
         {
@@ -100,22 +100,23 @@ static class Renderizador
 
             ocupado.Add(EdicaoPagina.EnvolventeGirado(moldura, giro));
             if (EhReto(giro))
-                contornosRetos.Add((EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)), raio, forma));
+                contornosRetos.Add((EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)), raio, forma, item.ContornoCom(preset.LinhaCorte)));
             else
-                contornosTortos.Add((contornoPeca, giro, cx, cy, raio, forma));
+                contornosTortos.Add((contornoPeca, giro, cx, cy, raio, forma, item.ContornoCom(preset.LinhaCorte)));
         }
 
-        if (larguraLinhaCorteMm > 0 && (preset.LinhaCorte || linhasAteBorda))
+        bool algumContorno = contornosRetos.Any(t => t.Linha) || contornosTortos.Any(t => t.Linha);
+        if (larguraLinhaCorteMm > 0 && (algumContorno || linhasAteBorda))
         {
             // Cor e espessura escolhidas (EstiloCorte); na tela, nunca mais fina que 1 pixel.
             using var caneta = new Pen(EstiloCorte.ContornoCor, (float)Math.Max(larguraLinhaCorteMm, EstiloCorte.ContornoMm));
             using var canetaBorda = new Pen(EstiloCorte.BordaCor, (float)Math.Max(larguraLinhaCorteMm, EstiloCorte.BordaMm));
             // Contorno de cada foto (opcional: chave "Linha de corte em volta das fotos").
-            if (preset.LinhaCorte)
+            if (algumContorno)
             {
-                foreach (var (c, raio, forma) in contornosRetos)
+                foreach (var (c, raio, forma, _) in contornosRetos.Where(t => t.Linha))
                     DesenharContorno(g, caneta, c, forma, raio);
-                foreach (var (c, giro, cx, cy, raio, forma) in contornosTortos)
+                foreach (var (c, giro, cx, cy, raio, forma, _) in contornosTortos.Where(t => t.Linha))
                 {
                     var estado = g.Save();
                     Girar(g, cx, cy, giro);

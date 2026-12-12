@@ -456,6 +456,48 @@ sealed class PreviewPagina : Control
     /// Foto da lista sendo arrastada para cima de uma folha: mostra onde ela vai cair ("Soltar na folha N").
     /// <paramref name="moldura"/> null apaga.
     /// </summary>
+    /// <summary>Moldura vazia sob o que está sendo arrastado (destaque "Soltar na moldura"); null = nenhuma.</summary>
+    private (int Folha, Retangulo Moldura, double Giro, FormaMoldura Forma)? _alvoMoldura;
+    /// <summary>Peça da folha ativa levada para cima de uma moldura vazia (índice da vazia); -1 = nenhuma.</summary>
+    private int _vaziaSobMouse = -1;
+    /// <summary>Soltou uma peça (origem) em cima de uma moldura vazia (vazia), na folha ativa: a foto entra nela.</summary>
+    public event Action<int, int>? SoltouNaMoldura;
+
+    /// <summary>Destaca a moldura vazia onde a foto vai entrar se for solta agora (null apaga).</summary>
+    public void MostrarMolduraAlvo(int folha, Retangulo? moldura, double giro = 0, FormaMoldura forma = FormaMoldura.Retangulo)
+    {
+        var novo = moldura is Retangulo r ? (folha, r, giro, forma) : ((int, Retangulo, double, FormaMoldura)?)null;
+        if (Nullable.Equals(novo, _alvoMoldura)) return;
+        _alvoMoldura = novo;
+        Invalidate();
+    }
+
+    private FormaMoldura FormaDaPeca(int i) =>
+        Molduras.FormaDaPeca(i < Pecas.Count ? Renderizador.MolduraDe(Pecas[i]) : null, Preset?.Formato ?? Formato.Retangulo);
+
+    private void DesenharMolduraAlvo(Graphics g, Paleta tema)
+    {
+        if (_alvoMoldura is not var (folha, r, giro, forma)) return;
+        var (e, ox, oy) = TransformacaoDaFolha(N > 1 ? folha : 0);
+        using var path = Renderizador.CaminhoForma(forma, r);
+        using (var m = new Matrix())
+        {
+            m.Translate(ox, oy);
+            m.Scale(e, e);
+            if (giro != 0) m.RotateAt((float)giro, new PointF((float)(r.X + r.Largura / 2), (float)(r.Y + r.Altura / 2)));
+            path.Transform(m);
+        }
+        using (var fundo = new SolidBrush(Color.FromArgb(70, tema.Destaque))) g.FillPath(fundo, path);
+        using (var borda = new Pen(tema.Destaque, 3) { LineJoin = LineJoin.Round }) g.DrawPath(borda, path);
+        var caixa = path.GetBounds();
+        const string texto = "Soltar na moldura";
+        var tam = TextRenderer.MeasureText(texto, Font);
+        var etiqueta = new Rectangle((int)(caixa.X + caixa.Width / 2 - tam.Width / 2f - 6), (int)caixa.Y - tam.Height - 12, tam.Width + 12, tam.Height + 6);
+        using (var f = new SolidBrush(tema.Destaque))
+        using (var p = Tema.Arredondado(etiqueta, 6)) g.FillPath(f, p);
+        TextRenderer.DrawText(g, texto, Font, etiqueta, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+    }
+
     public void MostrarFotoChegando(int folha, Retangulo? moldura)
     {
         if (_acao != Acao.Nenhuma) return;
@@ -785,6 +827,17 @@ sealed class PreviewPagina : Control
             case Acao.Mover:
             {
                 if (_destinoFolha >= 0) { _destinoFolha = -1; _fantasmas = []; Invalidate(); }
+                // Uma foto levada para cima de uma moldura vazia: destaca a moldura (soltando, a foto entra nela).
+                _vaziaSobMouse = -1;
+                if (_grupo.Count == 1 && _grupo[0] < Pecas.Count && !Pecas[_grupo[0]].Vazia)
+                    for (int j = Ocupadas - 1; j >= 0; j--)
+                    {
+                        if (j == _grupo[0] || !EdicaoPagina.PontoDentroGirado(CelulasAtuais[j], Giro(j), mm.X, mm.Y)) continue;
+                        if (Pecas[j].Vazia) _vaziaSobMouse = j;
+                        break;
+                    }
+                MostrarMolduraAlvo(PaginaAtiva, _vaziaSobMouse >= 0 ? CelulasAtuais[_vaziaSobMouse] : null,
+                    _vaziaSobMouse >= 0 ? Giro(_vaziaSobMouse) : 0, _vaziaSobMouse >= 0 ? FormaDaPeca(_vaziaSobMouse) : FormaMoldura.Retangulo);
                 double dx = mm.X - _inicioMm.X, dy = mm.Y - _inicioMm.Y;
                 var area = LayoutFolha.AreaUtil;
                 // Guias "imã" (como no Canva). Segurando Alt, move livre.
@@ -936,6 +989,22 @@ sealed class PreviewPagina : Control
     {
         base.OnMouseUp(e);
         _rolagemAuto.Stop();
+        if (_acao == Acao.Mover && _vaziaSobMouse >= 0 && _grupo.Count == 1)
+        {
+            // Soltou a foto em cima de uma moldura vazia: a peça volta ao lugar e a foto entra na moldura.
+            int origem = _grupo[0], vazia = _vaziaSobMouse;
+            AplicarGrupo(_grupoInicial);
+            _vaziaSobMouse = -1;
+            _alvoMoldura = null;
+            _acao = Acao.Nenhuma;
+            _guias = [];
+            _espacos = [];
+            Invalidate();
+            SoltouNaMoldura?.Invoke(origem, vazia);
+            return;
+        }
+        _vaziaSobMouse = -1;
+        if (_alvoMoldura != null) { _alvoMoldura = null; Invalidate(); }
         if (_acao == Acao.Mover && _destinoFolha >= 0)
         {
             int destino = _destinoFolha;
@@ -1519,6 +1588,15 @@ sealed class PreviewPagina : Control
             case "inverter": InverterProporcaoRecorte(); break;
             case "aplicar": AplicarRecorte(); break;
             case "cancelar": CancelarRecorte(); break;
+            case "trocar":
+            {
+                // Ajustar na moldura ⇄ recortar a foto (a mesma ferramenta, dois jeitos).
+                int i = _recIndice;
+                bool paraMoldura = !_recNaMoldura;
+                CancelarRecorte();
+                if (paraMoldura) IniciarAjusteNaMoldura(i); else IniciarRecorte(i);
+                break;
+            }
         }
     }
 
@@ -1530,6 +1608,9 @@ sealed class PreviewPagina : Control
             ? _recProporcao.Nome : _recProporcao.NomeNa(_recDeitada);
         var defs = new List<(string Id, string Icone, string? Texto, string Dica)>
         {
+            _recNaMoldura
+                ? ("trocar", "⬚", "Recortar", "Recortar as bordas da foto, com proporções prontas (3 × 4, 10 × 15...)")
+                : ("trocar", "🖼", "Ajustar", "Voltar a ajustar a foto dentro da moldura (arrastar e aumentar)"),
             ("proporcao", "▭", nome + "  ▾", "Proporção do recorte: forma livre, a da foto ou um tamanho pronto (3 × 4, 10 × 15...)"),
             ("inverter", "⇄", null, _recDeitada ? "Deixar em pé" : "Deixar deitado"),
             ("aplicar", "✔", "Aplicar", "Aplicar o recorte (Enter)"),
@@ -1722,6 +1803,7 @@ sealed class PreviewPagina : Control
         if (!Recortando && _modo == ModoEdicao.Layout && _destinoFolha < 0) DesenharForaDoPapel(g, tema, papel);
         if (Recortando) DesenharRecorte(g, tema);
         else DesenharEdicao(g, tema);
+        DesenharMolduraAlvo(g, tema);
 
         if (LayoutFolha.PorFolha == 0 && AvisoNaoCabe)
         {

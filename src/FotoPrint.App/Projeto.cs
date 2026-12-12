@@ -45,6 +45,8 @@ sealed class FotoProjeto
     public EstiloMoldura? MolduraEstilo { get; set; }
     /// <summary>Moldura vazia (sem foto ainda).</summary>
     public bool Vazia { get; set; }
+    /// <summary>Linha em volta só desta foto (null = segue a chave geral).</summary>
+    public bool? Contorno { get; set; }
 }
 
 /// <summary>Peça movida/redimensionada/girada à mão.</summary>
@@ -158,6 +160,7 @@ static class Projeto
                     Arredondar = item.Arredondar,
                     MolduraEstilo = item.MolduraEstilo,
                     Vazia = item.Vazia,
+                    Contorno = item.ContornoProprio,
                 });
             }
             var entrada = zip.CreateEntry(ArquivoDados, CompressionLevel.Optimal);

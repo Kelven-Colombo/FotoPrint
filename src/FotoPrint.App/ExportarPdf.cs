@@ -67,8 +67,8 @@ static class ExportarPdf
         IReadOnlyList<ItemImagem> pecas, IReadOnlyList<double>? giros, bool linhasAteBorda, Imagens imagens)
     {
         int n = Math.Min(pecas.Count, celulas.Count);
-        var contornosRetos = new List<(Retangulo Contorno, double Raio, FormaMoldura Forma)>(n);
-        var contornosTortos = new List<(Retangulo Contorno, double Giro, double Cx, double Cy, double Raio, FormaMoldura Forma)>();
+        var contornosRetos = new List<(Retangulo Contorno, double Raio, FormaMoldura Forma, bool Linha)>(n);
+        var contornosTortos = new List<(Retangulo Contorno, double Giro, double Cx, double Cy, double Raio, FormaMoldura Forma, bool Linha)>();
         for (int i = 0; i < n; i++)
         {
             var item = pecas[i];
@@ -104,19 +104,20 @@ static class ExportarPdf
             gfx.Restore(estado);
 
             if (Renderizador.EhReto(giro))
-                contornosRetos.Add((EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)), raio, forma));
+                contornosRetos.Add((EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)), raio, forma, item.ContornoCom(preset.LinhaCorte)));
             else
-                contornosTortos.Add((contornoPeca, giro, cx, cy, raio, forma));
+                contornosTortos.Add((contornoPeca, giro, cx, cy, raio, forma, item.ContornoCom(preset.LinhaCorte)));
         }
 
-        if (!preset.LinhaCorte && !linhasAteBorda) return;
+        bool algumContorno = contornosRetos.Any(t => t.Linha) || contornosTortos.Any(t => t.Linha);
+        if (!algumContorno && !linhasAteBorda) return;
         static XColor Cor(Color c) => XColor.FromArgb(c.A, c.R, c.G, c.B);
         var caneta = new XPen(Cor(EstiloCorte.ContornoCor), EstiloCorte.ContornoMm);
         var canetaBorda = new XPen(Cor(EstiloCorte.BordaCor), EstiloCorte.BordaMm);
-        if (preset.LinhaCorte)
+        if (algumContorno)
         {
-            foreach (var (c, raio, forma) in contornosRetos) gfx.DrawPath(caneta, Caminho(forma, c, raio));
-            foreach (var (c, giro, cx, cy, raio, forma) in contornosTortos)
+            foreach (var (c, raio, forma, _) in contornosRetos.Where(t => t.Linha)) gfx.DrawPath(caneta, Caminho(forma, c, raio));
+            foreach (var (c, giro, cx, cy, raio, forma, _) in contornosTortos.Where(t => t.Linha))
             {
                 var estado = gfx.Save();
                 gfx.RotateAtTransform(giro, new XPoint(cx, cy));

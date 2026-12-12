@@ -172,6 +172,10 @@ sealed class ItemImagem : IDisposable
     /// <summary>"Cortar para preencher" só desta foto (null = segue a chave geral da tela).</summary>
     public Encaixe? EncaixeProprio { get; set; }
 
+    /// <summary>Linha de corte em volta só desta foto (null = segue a chave geral "Em volta das fotos").</summary>
+    public bool? ContornoProprio { get; set; }
+    public bool ContornoCom(bool geral) => ContornoProprio ?? geral;
+
     /// <summary>
     /// Cantos arredondados, como no Canva: 0 = retos, 1 = totalmente redondos (raio = metade do lado menor; peça
     /// quadrada vira círculo, retangular vira "pílula"). Vale para todas as cópias desta foto.
@@ -359,6 +363,7 @@ sealed class ItemImagem : IDisposable
         ProntaLarguraMm = ProntaLarguraMm,
         ProntaAlturaMm = ProntaAlturaMm,
         EncaixeProprio = EncaixeProprio,
+        ContornoProprio = ContornoProprio,
         Arredondar = Arredondar,
         MolduraEstilo = MolduraEstilo,
         Vazia = Vazia,
@@ -477,11 +482,11 @@ sealed class ItemImagem : IDisposable
 sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int Rotacao, double LarguraMm, double AlturaMm, bool Travada,
     Retangulo? Recorte, int FolhaFixa = -1, Retangulo MolduraFixa = default, double GiroFixo = 0, bool EspelharH = false, bool EspelharV = false,
     double ProntaL = 0, double ProntaA = 0, Encaixe? Encaixe = null, int Grupo = 0, double Arredondar = 0, bool Bloqueada = false,
-    EstiloMoldura? MolduraEstilo = null)
+    EstiloMoldura? MolduraEstilo = null, bool? Contorno = null)
 {
     public static FotoNaLista De(ItemImagem i) =>
         new(i, i.Copias, i.DeslocX, i.DeslocY, i.Rotacao, i.LarguraMm, i.AlturaMm, i.ProporcaoTravada, i.Recorte,
-            i.FolhaFixa, i.MolduraFixa, i.GiroFixo, i.EspelharH, i.EspelharV, i.ProntaLarguraMm, i.ProntaAlturaMm, i.EncaixeProprio, i.Grupo, i.Arredondar, i.Bloqueada, i.MolduraEstilo);
+            i.FolhaFixa, i.MolduraFixa, i.GiroFixo, i.EspelharH, i.EspelharV, i.ProntaLarguraMm, i.ProntaAlturaMm, i.EncaixeProprio, i.Grupo, i.Arredondar, i.Bloqueada, i.MolduraEstilo, i.ContornoProprio);
 
     public void AplicarNoItem()
     {
@@ -499,6 +504,7 @@ sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int
         Item.Bloqueada = Bloqueada;
         Item.Arredondar = Arredondar;
         Item.MolduraEstilo = MolduraEstilo;
+        Item.ContornoProprio = Contorno;
         Item.Recorte = null; // espelho antes do recorte: senão o recorte guardado seria espelhado de novo
         Item.EspelharH = EspelharH;
         Item.EspelharV = EspelharV;

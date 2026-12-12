@@ -12,7 +12,7 @@ sealed class AtalhosForm : Form
             ("Setas · Shift + setas", "Mover 0,5 mm · 5 mm"),
             ("Alt ao arrastar", "Mover sem as guias (sem imã)"),
             ("Shift + canto · alças dos lados", "Esticar (deformar)"),
-            ("Duplo clique", "Ajustar a foto na moldura"),
+            ("Duplo clique", "Recortar / ajustar a foto na moldura"),
             ("Alça do lado · com Shift", "Corta a foto · deforma"),
             ("Ctrl+D", "Duplicar (repete a distância da última cópia)"),
             ("Delete", "Excluir"),

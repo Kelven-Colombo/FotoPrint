@@ -259,7 +259,7 @@ sealed partial class MainForm
             // "Voltar a folha ao original" fica dentro do menu Alinhar (a barra não cabe em telas 1366).
             _btnAcaoEdicao.Visible = false;
         }
-        else if (_swMoverFoto.Checked)
+        else if (_preview.Modo == ModoEdicao.MoverFoto)
         {
             _btnAcaoEdicao.Text = "⌖ Centralizar fotos";
             _btnAcaoEdicao.Width = Tema.E(132);
@@ -278,7 +278,7 @@ sealed partial class MainForm
             foreach (var chave in _girosPeca.Keys.Where(k => k.Pagina == _paginaAtual).ToList())
                 _girosPeca.Remove(chave);
         }
-        else if (_swMoverFoto.Checked)
+        else if (_preview.Modo == ModoEdicao.MoverFoto)
             foreach (var item in _itens) item.DeslocX = item.DeslocY = 0;
 
         AtualizarCelulasPreview();

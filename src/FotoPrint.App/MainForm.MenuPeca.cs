@@ -45,7 +45,7 @@ sealed partial class MainForm
         m.Item("📋", "Colar", () => Colar(), "Ctrl+V", PodeColar());
         m.Item("⧉", "Duplicar" + mais, () => DuplicarSelecao(indices), "Ctrl+D");
         m.Item("🗑", "Excluir" + mais, () => RemoverSelecao(indices), "Delete");
-        m.Item("⬚", "Baixar" + (pecas == 1 ? " esta foto" : mais) + "…", ExportarSelecaoDialogo, "Ctrl+Alt+E",
+        m.Item("⭳", "Baixar" + (pecas == 1 ? " esta foto" : mais) + "…", ExportarSelecaoDialogo, "Ctrl+Alt+E",
             dica: "Salva só o que está selecionado, em PNG, JPEG ou PDF, no tamanho das peças");
         m.Item("🖌", "Copiar estilo", () => CopiarEstilo(indices), "Ctrl+Alt+C",
             dica: "Guarda a moldura, os cantos e o jeito da foto no quadro para colar em outras fotos");
@@ -104,16 +104,13 @@ sealed partial class MainForm
             else GirarPecas(alvo, todasAsCopias: false);
         });
         if (temOutrasCopias) m.Item("⟳", "Girar a foto no quadro (todas as cópias)", () => GirarPecas(alvo, todasAsCopias: true));
-        m.Item("⌖", "Mover a foto no quadro", () => _swMoverFoto.Checked = !_swMoverFoto.Checked, marcado: _swMoverFoto.Checked,
-            dica: "Arraste a foto para escolher a parte que aparece dentro do quadro");
         var espelhar = m.Sub("⇋", "Espelhar");
         m.Item("⇋", "Na horizontal", () => EspelharPecas(indices, horizontal: true), em: espelhar);
         m.Item("⇅", "Na vertical", () => EspelharPecas(indices, horizontal: false), em: espelhar);
         if (pecas == 1)
         {
-            m.Item("⬚", "Recortar a foto", () => _preview.IniciarRecorte(indices[0]), "Duplo clique");
-            m.Item("🖼", "Ajustar a foto na moldura", () => _preview.IniciarAjusteNaMoldura(indices[0]),
-                dica: "Como no Canva: a peça fica parada; arraste a foto e puxe os cantos para aumentar (Shift estica)");
+            m.Item("⬚", "Recortar / ajustar a foto", () => _preview.IniciarAjusteNaMoldura(indices[0]), "Duplo clique",
+                dica: "Arraste a foto e puxe os cantos para aumentar (Shift estica). \"Recortar\" na barra corta as bordas com proporções prontas.");
             if (alvo[0].Item.Recorte != null) m.Item("↺", "Tirar o recorte", () => TirarRecorte(alvo[0].Item));
         }
         // Como a foto ocupa a peça: cortar para preencher (só destas fotos) ou esticar (deformar).
@@ -127,6 +124,13 @@ sealed partial class MainForm
         if (esticadas || _preview.PermitirEsticar)
             m.Item("⤢", "Esticar (deformar)", () => { if (!esticadas) EsticarPecas(indices); }, marcado: esticadas, em: quadro,
                 dica: "Puxe as alças dos lados (ou Shift + canto) para esticar à vontade.");
+        // Linha de corte em volta só destas fotos (a chave dos Ajustes vale para todas).
+        {
+            var fotosLinha = alvo.Select(a => a.Item).Distinct().ToList();
+            bool comLinha = fotosLinha.All(i => i.ContornoCom(_swContorno.Checked));
+            m.Item("⌗", "Linha de corte em volta", () => DefinirContorno(fotosLinha, !comLinha), marcado: comLinha,
+                dica: "Liga ou desliga a linha só nesta(s) foto(s)");
+        }
         // Cantos arredondados, como no Canva: um deslizador com o valor (até ficar totalmente redondo).
         if (_presetEfetivo?.Formato != Formato.Circulo)
         {
@@ -195,8 +199,7 @@ sealed partial class MainForm
             });
         };
         FecharMenuAberto();
-        var onde = Cursor.Position;
-        popup.Show(new Point(onde.X + Tema.E(8), onde.Y + Tema.E(8)));
+        MostrarPopupNoMouse(popup);
         controle.CampoDeslizador.Focus();
     }
 

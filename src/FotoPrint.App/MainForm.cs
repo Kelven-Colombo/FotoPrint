@@ -143,7 +143,9 @@ sealed partial class MainForm : Form
         _segVisao = new Segmentado { Opcoes = ["Pôster inteiro", "Folha a folha"], Width = 236, Height = 40, Visible = false, Margin = Padding.Empty };
         _segVisao.Escolheu += (_, _) => { _visaoGeral = _segVisao.Selecionado == 0; IrParaPagina(_paginaAtual); };
         _barraSelecao = MontarBarraSelecao(dicas);
-        barraEdicao.Controls.AddRange([_swMoverFoto, _swEditar, _barraSelecao, _btnAcaoEdicao, _segVisao]);
+        // "Mover foto" e "Editar página" saíram da tela (12/12/2026): a edição está sempre ligada e mexer na foto dentro
+        // do quadro é o "Ajustar a foto na moldura" (duplo clique). As chaves seguem no código, sempre no mesmo estado.
+        barraEdicao.Controls.AddRange([_barraSelecao, _btnAcaoEdicao, _segVisao]);
         barraEdicao.Resize += (_, _) => AtualizarBarraSelecao();
         // « » : recolher/mostrar a lista de imagens e a lateral de tamanhos (prévia maior).
         _btnLista = new Botao { Width = 36, Height = 40, Dock = DockStyle.Left, Estilo = EstiloBotao.Fantasma, Font = Tema.Fonte(16, FontStyle.Bold) };
@@ -170,8 +172,7 @@ sealed partial class MainForm : Form
             int marcaInteira = marca.PreferredSize.Width + (rotuloEmpresa.Visible ? 0 : rotuloEmpresa.PreferredSize.Width + rotuloEmpresa.Margin.Horizontal);
             int acoesInteiras = acoes.Controls.Cast<Control>().Where(x => x.Visible && x != btnPresets && x != btnConfig).Sum(x => x.Width + x.Margin.Horizontal)
                                 + Med(168 + 146 + 4) + acoes.Padding.Horizontal;
-            int meio = _swMoverFoto.Width + _swMoverFoto.Margin.Horizontal + _swEditar.Width + _swEditar.Margin.Horizontal
-                       + Med(6 * 38 + 3 * 54 + 2 * 15 + 36 + 36 + 6 + 8 + 16);
+            int meio = Med(6 * 38 + 3 * 54 + 2 * 15 + 36 + 36 + 6 + 8 + 16);
             bool c = cabecalho.Width < marcaInteira + acoesInteiras + meio;
             if (c == compacto || !_escalada) return;
             compacto = c;
@@ -408,6 +409,11 @@ sealed partial class MainForm : Form
                     if (indice < _preview.Pecas.Count
                         && _listaImagens.Controls.OfType<LinhaImagem>().FirstOrDefault(l => l.Item == _preview.Pecas[indice]) is { } linha)
                         linha.MostrarMedida(r.Largura, r.Altura);
+        };
+        _preview.SoltouNaMoldura += (origem, vazia) =>
+        {
+            if (origem < _preview.Pecas.Count && vazia < _preview.Pecas.Count)
+                PreencherMoldura(_preview.Pecas[vazia], _preview.Pecas[origem], tirarOrigem: true);
         };
         _preview.Esticou += (esticadas, cortou) => _esticadas = (_paginaAtual, esticadas, cortou);
         // Barra flutuante em cima da seleção, como a do Canva: o mais usado à mão; o resto no ⋯ (o menu da peça).

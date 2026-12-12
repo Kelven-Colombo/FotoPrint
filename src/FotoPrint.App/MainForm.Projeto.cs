@@ -33,7 +33,8 @@ sealed partial class MainForm
         Item("📄  Exportar PDF (qualidade máxima)…", "Ctrl+E", ExportarPdfDialogo);
         Item("🖼  Exportar PNG (fundo transparente)…", "Ctrl+Shift+E", () => ExportarImagemDialogo(jpeg: false));
         Item("🖼  Exportar JPEG (alta qualidade)…", "Ctrl+Shift+J", () => ExportarImagemDialogo(jpeg: true));
-        Item("⬚  Baixar só o que está selecionado…", "Ctrl+Alt+E", ExportarSelecaoDialogo);
+        Item("✂  Exportar para o Silhouette (SVG)…", null, () => ExportarImagemDialogo(jpeg: false, svg: true));
+        Item("⭳  Baixar só o que está selecionado…", "Ctrl+Alt+E", ExportarSelecaoDialogo);
         menu.Opening += (_, _) =>
         {
             var p = Tema.Atual;
@@ -203,7 +204,7 @@ sealed partial class MainForm
             itens.Add(new FotoNaLista(item, Math.Max(1, f.Copias), f.DeslocX, f.DeslocY, EncaixeImagem.Normalizar(f.Rotacao),
                 f.LarguraMm, f.AlturaMm, f.Travada, recorte, folha, moldura, folha >= 0 ? f.Giro : 0, f.EspelharH, f.EspelharV,
                 f.ProntaLarguraMm, f.ProntaAlturaMm, f.Encaixe, folha >= 0 ? f.Grupo : 0, Math.Clamp(f.Arredondar, 0, 1), folha >= 0 && f.Bloqueada,
-                f.MolduraEstilo is { Vazia: false } mol ? mol : null));
+                f.MolduraEstilo is { Vazia: false } mol ? mol : null, f.Contorno));
         }
         return (dados, itens);
     }
@@ -364,7 +365,7 @@ sealed partial class MainForm
     /// Cada folha vira uma imagem a 600 DPI no tamanho exato do papel: PNG com fundo transparente, ou JPEG em alta
     /// qualidade (qualidade 100, papel branco).
     /// </summary>
-    private async void ExportarImagemDialogo(bool jpeg)
+    private async void ExportarImagemDialogo(bool jpeg, bool svg = false)
     {
         if (_itens.Count == 0)
         {
@@ -372,7 +373,12 @@ sealed partial class MainForm
             return;
         }
         if (_modoPoster ? _folhasPoster.Count == 0 : _layout.PorFolha == 0) return;
-        string formato = jpeg ? "JPEG" : "PNG", ext = jpeg ? ".jpg" : ".png";
+        if (svg && _modoPoster)
+        {
+            Avisar("O SVG para o Silhouette é só para as folhas de fotos (não para o pôster).");
+            return;
+        }
+        string formato = svg ? "SVG" : jpeg ? "JPEG" : "PNG", ext = svg ? ".svg" : jpeg ? ".jpg" : ".png";
         if (!EscolherFolhas("Exportar " + formato, out var escolhidas)) return;
         // Números das folhas (a partir de 0) como aparecem na tela: o arquivo leva o número dela ("folha 03").
         var numeros = escolhidas ?? Enumerable.Range(0, TotalFolhasParaEscolher).ToList();
@@ -381,7 +387,7 @@ sealed partial class MainForm
         using var dlg = new SaveFileDialog
         {
             Title = folhas > 1 ? $"Exportar {formato} ({folhas} folhas: um arquivo por folha)" : "Exportar " + formato,
-            Filter = jpeg ? "Imagem JPEG (*.jpg)|*.jpg;*.jpeg" : "Imagem PNG (*.png)|*.png",
+            Filter = svg ? "SVG para o Silhouette Studio (*.svg)|*.svg" : jpeg ? "Imagem JPEG (*.jpg)|*.jpg;*.jpeg" : "Imagem PNG (*.png)|*.png",
             FileName = nomeBase + ext,
             AddExtension = true,
             DefaultExt = ext,
@@ -408,7 +414,9 @@ sealed partial class MainForm
         List<string> criados;
         try
         {
-            criados = await Task.Run(() => poster
+            criados = await Task.Run(() => svg
+                ? ExportarPng.Svg(arquivo, papel, preset, paginas, celulas, giros, numerosArquivo, totalNumeros)
+                : poster
                 ? ExportarPng.Poster(arquivo, folhasPoster, emendas, jpeg, numerosArquivo, totalNumeros)
                 : ExportarPng.Fotos(arquivo, papel, preset, paginas, celulas, giros, linhasBorda, jpeg, numerosArquivo, totalNumeros));
         }
@@ -425,7 +433,8 @@ sealed partial class MainForm
         }
 
         string onde = criados.Count == 1 ? criados[0] : $"{criados.Count} arquivos em {Path.GetDirectoryName(arquivo)}\n({Path.GetFileName(criados[0])}, ...)";
-        string descricao = jpeg ? $"JPEG em alta qualidade ({ExportarPng.Dpi} DPI)" : $"PNG com fundo transparente ({ExportarPng.Dpi} DPI)";
+        string descricao = svg ? $"SVG para o Silhouette ({papel.LarguraMm / 10:0.#} × {papel.AlturaMm / 10:0.#} cm, linhas de corte em vetor)"
+            : jpeg ? $"JPEG em alta qualidade ({ExportarPng.Dpi} DPI)" : $"PNG com fundo transparente ({ExportarPng.Dpi} DPI)";
         if (MessageBox.Show(this, $"{descricao} salvo:\n{onde}\n\nAbrir a pasta?",
                 "FotoPrint", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
         {

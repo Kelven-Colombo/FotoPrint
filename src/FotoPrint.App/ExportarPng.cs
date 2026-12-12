@@ -1,4 +1,4 @@
-﻿using System.Drawing.Drawing2D;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using FotoPrint.Core;
 
@@ -34,6 +34,86 @@ static class ExportarPng
             Salvar(bmp, nomes[p], jpeg);
         }
         return nomes;
+    }
+
+    /// <summary>
+    /// SVG para o Silhouette Studio (12/12/2026): o tamanho da folha vai no arquivo em mm (o PNG não leva o tamanho da
+    /// página, e o Studio usava o dele). Dentro: a folha inteira como PNG transparente a 600 DPI (a mesma do "Exportar
+    /// PNG", sem as linhas) e, por cima, as linhas de corte de cada peça em VETOR (camada "Linhas de corte"), na forma da
+    /// peça (cantos arredondados, coração...), para o Studio cortar sem precisar traçar. Importar no Studio pede a
+    /// Designer Edition.
+    /// </summary>
+    public static List<string> Svg(string arquivo, Papel papel, Preset preset, IReadOnlyList<List<ItemImagem>> paginas,
+        IReadOnlyList<IReadOnlyList<Retangulo>> celulas, IReadOnlyList<IReadOnlyList<double>?> giros,
+        IReadOnlyList<int>? numeros = null, int totalNumeros = 0)
+    {
+        var nomes = Nomes(arquivo, paginas.Count, numeros, totalNumeros);
+        var ci = System.Globalization.CultureInfo.InvariantCulture;
+        string N(double v) => v.ToString("0.###", ci);
+        for (int p = 0; p < paginas.Count; p++)
+        {
+            string base64;
+            using (var bmp = NovaFolha(papel.LarguraMm, papel.AlturaMm, false, out var g))
+            {
+                using (var fotos = new Impressao.FotosDaFolha(paginas[p].Take(celulas[p].Count), transparente: true, dpiMaximo: Dpi))
+                using (g)
+                    Renderizador.DesenharPagina(g, papel, celulas[p], preset, paginas[p], fotos.Obter,
+                        larguraLinhaCorteMm: 0, linhasAteBorda: false, mostrarCelulasVazias: false, giros: giros[p]);
+                using var ms = new MemoryStream();
+                bmp.Save(ms, ImageFormat.Png);
+                base64 = Convert.ToBase64String(ms.GetBuffer(), 0, (int)ms.Length);
+            }
+            using var w = new StreamWriter(nomes[p], false, new System.Text.UTF8Encoding(false));
+            w.Write($"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" " +
+                $"width=\"{N(papel.LarguraMm)}mm\" height=\"{N(papel.AlturaMm)}mm\" viewBox=\"0 0 {N(papel.LarguraMm)} {N(papel.AlturaMm)}\">\n");
+            w.Write($"<g id=\"Fotos\"><image x=\"0\" y=\"0\" width=\"{N(papel.LarguraMm)}\" height=\"{N(papel.AlturaMm)}\" preserveAspectRatio=\"none\" " +
+                "xlink:href=\"data:image/png;base64,");
+            w.Write(base64);
+            w.Write("\"/></g>\n<g id=\"Linhas de corte\" fill=\"none\" stroke=\"#E4002B\" stroke-width=\"0.1\">\n");
+            foreach (var d in CaminhosDeCorte(preset, paginas[p], celulas[p], giros[p], N))
+                w.Write($"<path d=\"{d}\"/>\n");
+            w.Write("</g>\n</svg>\n");
+        }
+        return nomes;
+    }
+
+    /// <summary>Contorno de cada peça (forma, cantos, giro) como caminho SVG em mm. Moldura vazia não tem corte.</summary>
+    internal static List<string> CaminhosDeCorte(Preset preset, IReadOnlyList<ItemImagem> pecas, IReadOnlyList<Retangulo> celulas,
+        IReadOnlyList<double>? giros, Func<double, string> n)
+    {
+        var lista = new List<string>();
+        for (int i = 0; i < Math.Min(pecas.Count, celulas.Count); i++)
+        {
+            var item = pecas[i];
+            if (item.Vazia) continue;
+            var moldura = celulas[i];
+            double giro = Renderizador.GiroDaPeca(giros, i);
+            var estilo = Renderizador.MolduraDe(item);
+            var forma = Molduras.FormaDaPeca(estilo, preset.Formato);
+            var encaixe = item.EncaixeCom(preset.Encaixe);
+            // Mesma regra da linha de corte da tela: foto inteira em peça retangular = contorno da foto.
+            var contorno = moldura;
+            if (encaixe == Encaixe.Ajustar && forma == FormaMoldura.Retangulo && estilo == null)
+                contorno = EncaixeImagem.CalcularComRotacao(item.LarguraPx, item.AlturaPx, moldura, encaixe,
+                    preset.GirarImagemAuto, item.Rotacao, item.DeslocX, item.DeslocY).Pos.Destino;
+            double raio = forma == FormaMoldura.Retangulo ? Renderizador.RaioDosCantos(item, contorno, Formato.Retangulo) : 0;
+            using var path = Renderizador.CaminhoForma(forma, contorno, raio);
+            using var m = new Matrix();
+            if (giro != 0) m.RotateAt((float)giro, new PointF((float)(moldura.X + moldura.Largura / 2), (float)(moldura.Y + moldura.Altura / 2)));
+            path.Flatten(m, 0.02f);
+            if (path.PointCount == 0) continue;
+            var pts = path.PathPoints;
+            var tipos = path.PathTypes;
+            var sb = new System.Text.StringBuilder();
+            for (int k = 0; k < pts.Length; k++)
+            {
+                bool inicio = (tipos[k] & 0x07) == 0;
+                sb.Append(inicio ? (sb.Length > 0 ? " M" : "M") : " L").Append(n(pts[k].X)).Append(' ').Append(n(pts[k].Y));
+                if ((tipos[k] & 0x80) != 0) sb.Append(" Z");
+            }
+            lista.Add(sb.ToString());
+        }
+        return lista;
     }
 
     /// <summary>PNG sem perda, ou JPEG na qualidade 100 (o máximo do codificador do Windows).</summary>
