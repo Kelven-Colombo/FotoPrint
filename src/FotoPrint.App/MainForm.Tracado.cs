@@ -13,6 +13,43 @@ public partial class MainForm
     private const double TracadoPadraoMm = 2;
 
     /// <summary>Janelinha do traçado (✂ da barra, menu da peça). Muda ao vivo; ao fechar vira um passo do Ctrl+Z.</summary>
+    private const string DicaLinhaVermelha =
+        "O contorno do corte em vermelho, só na tela, para conferir.\nNão sai na impressão nem no PDF: vai como linha de corte para o Silhouette.\n" +
+        "As linhas de corte impressas são as do menu \"Linhas de corte\" (separadas).";
+
+    // ---- Aba Recorte começa com margem de 1,5 cm e espaço de 0,1 cm (pedido de 14/12/2026); ao sair, volta o que era ----
+    private (bool Margem, decimal MargemCm, bool Espaco, decimal EspacoCm)? _opcoesAntesDoRecorte;
+
+    private void EntrarNoRecorte()
+    {
+        if (_opcoesAntesDoRecorte != null) return;
+        _opcoesAntesDoRecorte = (_swMargem.Checked, _numMargem.Value, _swEspaco.Checked, _numEspaco.Value);
+        _carregando = true;
+        try
+        {
+            _swMargem.Checked = true;
+            _numMargem.Value = Math.Clamp(1.5m, _numMargem.Minimum, _numMargem.Maximum);
+            _swEspaco.Checked = true;
+            _numEspaco.Value = Math.Clamp(0.1m, _numEspaco.Minimum, _numEspaco.Maximum);
+        }
+        finally { _carregando = false; }
+    }
+
+    private void SairDoRecorte()
+    {
+        if (_opcoesAntesDoRecorte is not { } a) return;
+        _opcoesAntesDoRecorte = null;
+        _carregando = true;
+        try
+        {
+            _swMargem.Checked = a.Margem;
+            _numMargem.Value = a.MargemCm;
+            _swEspaco.Checked = a.Espaco;
+            _numEspaco.Value = a.EspacoCm;
+        }
+        finally { _carregando = false; }
+    }
+
     private void MostrarPopupTracado(IReadOnlyList<ItemImagem> fotos, Control? ancora)
     {
         fotos = fotos.Where(f => !f.Vazia).Distinct().ToList();
@@ -60,10 +97,8 @@ public partial class MainForm
         linhaBranco.Height = Tema.E(40);
         col.Controls.Add(linhaBranco);
 
-        bool comLinha = fotos.All(f => f.ContornoCom(_swContorno.Checked));
-        var chaveLinha = new Interruptor { Checked = comLinha, Width = Tema.E(44) };
-        var linhaLinha = LinhaOpcao("Mostrar a linha de corte", chaveLinha, null, dicas,
-            "A linha no contorno (na tela, na impressão e no PDF). No SVG do Silhouette o corte vai sempre.");
+        var chaveLinha = new Interruptor { Checked = Renderizador.MostrarTracadoNaTela, Width = Tema.E(44) };
+        var linhaLinha = LinhaOpcao("Linha vermelha na tela", chaveLinha, null, dicas, DicaLinhaVermelha);
         linhaLinha.Width = largura;
         linhaLinha.Height = Tema.E(40);
         col.Controls.Add(linhaLinha);
@@ -89,8 +124,6 @@ public partial class MainForm
         chave.CheckedChanged += (_, _) =>
         {
             foreach (var f in fotos) f.TracadoMm = chave.Checked ? distancia.Valor : null;
-            // Ligar o traçado já mostra a linha (é para isso que serve).
-            if (chave.Checked && !chaveLinha.Checked) chaveLinha.Checked = true;
             Atualizar();
         };
         distancia.Mudou += v =>
@@ -106,7 +139,7 @@ public partial class MainForm
         };
         chaveLinha.CheckedChanged += (_, _) =>
         {
-            foreach (var f in fotos) f.ContornoProprio = chaveLinha.Checked == _swContorno.Checked ? null : chaveLinha.Checked;
+            Renderizador.MostrarTracadoNaTela = chaveLinha.Checked;
             _preview.Invalidate();
         };
         distancia.CampoNumero.KeyDown += (_, e) => { if (e.KeyCode is Keys.Enter or Keys.Escape) popup.Close(); };
@@ -196,7 +229,7 @@ public partial class MainForm
             Texto("Distância da figura"),
             _distTracar,
             Linha("Borda branca (adesivo)", _swTracarBranco, "Pinta de branco o espaço entre a figura e o contorno, como a borda de um adesivo."),
-            Linha("Mostrar a linha de corte", _swTracarLinha, "A linha no contorno, na tela, na impressão e no PDF. Para o Silhouette o corte vai sempre."),
+            Linha("Linha vermelha na tela", _swTracarLinha, DicaLinhaVermelha),
             _avisoTracar, btnStudio, btnSvg,
         ]);
 
@@ -207,7 +240,6 @@ public partial class MainForm
             foreach (var f in alvo)
             {
                 f.TracadoMm = _swTracar.Checked ? _distTracar.Valor : null;
-                if (_swTracar.Checked && !f.ContornoCom(_swContorno.Checked)) f.ContornoProprio = _swContorno.Checked ? null : true;
             }
             ConcluirRecorte();
         };
@@ -227,8 +259,8 @@ public partial class MainForm
         _swTracarLinha.CheckedChanged += (_, _) =>
         {
             if (_atualizandoRecorte) return;
-            foreach (var f in AlvoTracado()) f.ContornoProprio = _swTracarLinha.Checked == _swContorno.Checked ? null : _swTracarLinha.Checked;
-            ConcluirRecorte();
+            Renderizador.MostrarTracadoNaTela = _swTracarLinha.Checked;
+            _preview.Invalidate();
         };
         Tema.Aplicar(_blocoRecorte);
         AtualizarBlocoRecorte();
@@ -267,8 +299,8 @@ public partial class MainForm
             if (alvo.FirstOrDefault(f => f.TracadoMm != null)?.TracadoMm is double d) _distTracar!.Valor = d;
             _distTracar!.Enabled = _swTracarBranco!.Enabled = ligado;
             _swTracarBranco.Checked = alvo.Count > 0 && alvo.All(f => f.TracadoBranco);
-            _swTracarLinha!.Checked = alvo.Count > 0 && alvo.All(f => f.ContornoCom(_swContorno.Checked));
-            _swTracar.Enabled = _swTracarLinha.Enabled = alvo.Count > 0;
+            _swTracarLinha!.Checked = Renderizador.MostrarTracadoNaTela;
+            _swTracar.Enabled = alvo.Count > 0;
         }
         finally { _atualizandoRecorte = false; }
         // Aviso de "sem fundo transparente" (lê os arquivos): fora da tela.

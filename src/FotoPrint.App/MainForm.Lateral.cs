@@ -431,7 +431,8 @@ sealed partial class MainForm
         _modoRecorte = modo == 3;
         _segModo.Selecionado = modo;
         _blocoRecorte.Visible = _modoRecorte;
-        if (_modoRecorte) { PreencherBlocoRecorte(); AtualizarBlocoRecorte(); }
+        if (_modoRecorte) { EntrarNoRecorte(); PreencherBlocoRecorte(); AtualizarBlocoRecorte(); }
+        else SairDoRecorte();
         _conteudoFotos.Visible = !_modoPoster;
         _conteudoPoster.Visible = _modoPoster;
         _blocoFrenteVerso.Visible = _frenteVerso;

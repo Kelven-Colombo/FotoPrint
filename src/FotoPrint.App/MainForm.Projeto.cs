@@ -444,10 +444,12 @@ sealed partial class MainForm
             if (MessageBox.Show(this,
                     $"{n} folha(s) para o Silhouette Studio salvas em:\n{pasta}\n\n" +
                     "Cada folha tem 2 arquivos com o mesmo nome:\n• .dxf = as linhas de corte (e o contorno da folha)\n• .png = as fotos, sem fundo\n\n" +
-                    "No Silhouette Studio:\n1. Arquivo → Abrir: o .dxf (as linhas já vêm na medida).\n" +
-                    "2. Arquivo → Mesclar: o .png da mesma folha.\n" +
-                    "3. Selecione os dois e alinhe pelo canto (o retângulo da folha e o PNG têm o mesmo tamanho).\n" +
-                    "4. Tire o corte do retângulo da folha (ou apague-o) e corte só as linhas das fotos.\n\nAbrir a pasta?",
+                    "No Silhouette Studio:\n" +
+                    "0. Só na 1ª vez: Preferências → Importar → abrir DXF \"Como está\" (e não \"Ajustar à página\", que encolhe tudo).\n" +
+                    "1. Arquivo → Abrir: o .dxf (as linhas na medida, no lugar certo da folha).\n" +
+                    "2. Arquivo → Mesclar: o .png da mesma folha. Ele entra com 21 × 29,7 cm em X 0 / Y 0, já em cima das linhas.\n" +
+                    "3. Apague o retângulo da folha (ou deixe-o sem corte) e envie.\n\n" +
+                    "Se as linhas vierem menores: selecione tudo do .dxf, agrupe, trave a proporção e ponha L = 21 cm, X = 0 e Y = 0.\n\nAbrir a pasta?",
                     "FotoPrint", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
             {
                 try { System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{criados[0]}\""); }

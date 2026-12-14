@@ -16,6 +16,9 @@ static class ExportarPng
     /// <summary>Qualidade máxima: 600 DPI (A4 = 4961 × 7016 px). As fotos entram com até essa resolução, sem perda.</summary>
     public const int Dpi = 600;
 
+    /// <summary>O Silhouette Studio lê todo PNG como 300 DPI (ignora o DPI gravado no arquivo).</summary>
+    public const int DpiSilhouette = 300;
+
     /// <summary>Folhas de fotos. Devolve os arquivos criados (um por folha).</summary>
     /// <param name="numeros">Número de cada folha na tela (a partir de 0), para o nome do arquivo; null = 0, 1, 2...</param>
     public static List<string> Fotos(string arquivo, Papel papel, Preset preset, IReadOnlyList<List<ItemImagem>> paginas,
@@ -148,13 +151,18 @@ static class ExportarPng
         var ci = System.Globalization.CultureInfo.InvariantCulture;
         for (int p = 0; p < paginas.Count; p++)
         {
-            // A folha em PNG transparente a 600 DPI, sem as linhas (o corte vem do DXF).
-            using (var bmp = NovaFolha(papel.LarguraMm, papel.AlturaMm, false, out var g))
+            // A folha em PNG transparente, sem as linhas (o corte vem do DXF). Testado no Studio (14/12/2026): ele lê
+            // todo PNG como 300 DPI (o de 600 entrava com o dobro do tamanho) e corta as bordas transparentes (o PNG
+            // perdia o tamanho da folha). Por isso 300 DPI e um ponto branco em cada canto: entra com 21 × 29,7 cm em
+            // X 0 / Y 0, no mesmo lugar do DXF. Branco no papel branco não aparece na impressão.
+            using (var bmp = NovaFolha(papel.LarguraMm, papel.AlturaMm, false, out var g, DpiSilhouette))
             {
-                using (var fotos = new Impressao.FotosDaFolha(paginas[p].Take(celulas[p].Count), transparente: true, dpiMaximo: Dpi))
+                using (var fotos = new Impressao.FotosDaFolha(paginas[p].Take(celulas[p].Count), transparente: true, dpiMaximo: DpiSilhouette))
                 using (g)
                     Renderizador.DesenharPagina(g, papel, celulas[p], preset, paginas[p], fotos.Obter,
                         larguraLinhaCorteMm: 0, linhasAteBorda: false, mostrarCelulasVazias: false, giros: giros[p]);
+                foreach (var (x, y) in new[] { (0, 0), (bmp.Width - 1, 0), (0, bmp.Height - 1), (bmp.Width - 1, bmp.Height - 1) })
+                    if (bmp.GetPixel(x, y).A == 0) bmp.SetPixel(x, y, Color.White);
                 bmp.Save(pngs[p], ImageFormat.Png);
             }
             double alt = papel.AlturaMm;
@@ -232,12 +240,12 @@ static class ExportarPng
     }
 
     /// <summary>Folha do tamanho do papel a 600 DPI (transparente; branca no JPEG), com o Graphics já em mm.</summary>
-    private static Bitmap NovaFolha(double larguraMm, double alturaMm, bool branca, out Graphics g)
+    private static Bitmap NovaFolha(double larguraMm, double alturaMm, bool branca, out Graphics g, int dpi = Dpi)
     {
-        int w = (int)Math.Round(Medidas.MmParaPolegadas(larguraMm) * Dpi);
-        int h = (int)Math.Round(Medidas.MmParaPolegadas(alturaMm) * Dpi);
+        int w = (int)Math.Round(Medidas.MmParaPolegadas(larguraMm) * dpi);
+        int h = (int)Math.Round(Medidas.MmParaPolegadas(alturaMm) * dpi);
         var bmp = new Bitmap(w, h, branca ? PixelFormat.Format24bppRgb : PixelFormat.Format32bppArgb);
-        bmp.SetResolution(Dpi, Dpi);
+        bmp.SetResolution(dpi, dpi);
         g = Graphics.FromImage(bmp);
         g.Clear(branca ? Color.White : Color.Transparent);
         g.PageUnit = GraphicsUnit.Millimeter;

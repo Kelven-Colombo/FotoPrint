@@ -876,6 +876,22 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - **Seletor de cores que "não abria":** aberto de dentro de uma janelinha, ela pegava o foco de volta e o seletor fechava
   ao perder o foco. Agora fecha só com clique fora dele (filtro de mensagens), Enter ou Esc.
 
+### Versão 1.6.8: Silhouette Studio na medida (14/12/2026, teste do usuário no Studio)
+- **O que o Studio fazia** (medido nos prints do usuário): o DXF entrava encolhido a ~80% e centralizado (o retângulo
+  da folha virou 16,83 × 23,80 cm = 21 × 29,7 × 0,8014): é a opção de abrir DXF "Ajustar à página" do Studio. O DXF em
+  si está certo (mm, no lugar certo da folha). O PNG entrava com o DOBRO do tamanho e sem as bordas: o Studio lê todo
+  PNG como 300 DPI (ignora o DPI gravado) e corta as bordas transparentes.
+- **Correção:** o PNG do Silhouette sai a **300 DPI** (`ExportarPng.DpiSilhouette`) com um ponto branco em cada canto
+  (assim o Studio não corta a borda e ele entra com 21 × 29,7 cm em X 0 / Y 0, em cima das linhas). A mensagem ao exportar
+  diz para escolher, na 1ª vez, Preferências → Importar → abrir DXF "Como está"; e, se as linhas vierem menores, agrupar,
+  L = 21 cm (proporção travada), X 0, Y 0. Ainda falta o usuário confirmar no Studio.
+- **Linha do traçado separada das linhas de corte:** vermelha e **só na tela** (`Renderizador.MostrarTracadoNaTela`,
+  chave "Linha vermelha na tela" na aba Recorte e na janelinha do traçado); não sai na impressão, PDF, PNG/JPEG. Vai só
+  como corte no DXF/SVG. A linha "Em volta das fotos" (estilo do ⌗) volta a valer normalmente também nas peças traçadas, e
+  ligar o traçado não liga mais essa linha.
+- **Aba Recorte começa com margem de segurança 1,5 cm e espaço entre fotos 0,1 cm** (`EntrarNoRecorte`); ao sair da aba,
+  voltam os valores de antes (`SairDoRecorte`), sem mexer no que fica lembrado.
+
 ### Versão 1.6.7 (14/12/2026)
 - **Janelinhas (traçado, molduras, linhas de corte, cantos) sumiam ao clicar dentro:** clicar num campo do popup tira o
   foco da janela principal e o `Deactivate` dela fechava o popup. Agora `MostrarPopupProtegido` só fecha no `Deactivate`
