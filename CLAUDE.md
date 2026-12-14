@@ -876,6 +876,26 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - **Seletor de cores que "não abria":** aberto de dentro de uma janelinha, ela pegava o foco de volta e o seletor fechava
   ao perder o foco. Agora fecha só com clique fora dele (filtro de mensagens), Enter ou Esc.
 
+### Versão 1.6.9: só o PNG para o Studio, nomes mais claros e contorno por peça (14/12/2026, pedidos do usuário)
+- **Só o PNG basta** (decisão do usuário): o botão principal da aba Recorte e "Exportar para o Silhouette Studio (PNG na
+  medida)" geram só o PNG (`ExportarPng.Silhouette(..., comDxf: false)`); DXF + PNG e SVG ficam como opções. No 2º teste
+  o Studio ainda cortou a borda de cima/esquerda (a arte entrava encostada em X 0 / Y 0): agora o PNG tem um **filete
+  branco de 2 px em volta da folha toda** (invisível no papel branco), então entra com 21 × 29,7 cm e a arte no mesmo
+  lugar (centralizada) do FotoPrint. Ainda falta o usuário confirmar.
+- **Contorno impresso segue a forma:** em peça traçada, a linha impressa ("Contorno das fotos", estilo do ⌗) acompanha a
+  figura, como a vermelha; a vermelha continua só na tela.
+- **"Só a selecionada" vale só para as PEÇAS selecionadas:** antes mudava todas as cópias da mesma foto.
+  `FotosSoDasPecas(indices)` separa as cópias (folhas manuais via `FixarTodasAsFolhas`, como no travar) quando a
+  seleção pega só algumas; `DefinirContornoDasPecas` (⌗ e menu da peça "Contorno impresso") e a aba Recorte
+  (`AlvoParaMudar`) usam isso. Com ×N ou frente e verso continua valendo para a foto toda.
+- **Margem padrão da aba Recorte: 1,6 cm** (espaço 0,1 cm).
+- **Nomes e Ajustes reorganizados** ("meio misturadão"): seção "Ajustes da folha" com 3 cartões: **Folha** (margem de
+  segurança, espaço entre as fotos, juntar tudo na mesma folha só no livre), **Foto na peça** ("Preencher a peça (corta
+  as sobras)") e **Linhas impressas (cortar à mão)** ("Contorno das fotos", "Guias até a borda (refiladora)", espessura e
+  cor). O ⌗ ganhou o título "Linhas impressas (para cortar à mão)". A aba Recorte: "Corte da Silhouette", "Cortar pela
+  forma da figura", "Distância do corte até a figura", "Ver o corte na tela (vermelho)". A confirmação da impressão usa
+  os mesmos nomes. Corte da Silhouette (máquina, não imprime) ≠ linhas impressas (à mão).
+
 ### Versão 1.6.8: Silhouette Studio na medida (14/12/2026, teste do usuário no Studio)
 - **O que o Studio fazia** (medido nos prints do usuário): o DXF entrava encolhido a ~80% e centralizado (o retângulo
   da folha virou 16,83 × 23,80 cm = 21 × 29,7 × 0,8014): é a opção de abrir DXF "Ajustar à página" do Studio. O DXF em

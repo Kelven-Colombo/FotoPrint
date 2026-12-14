@@ -33,7 +33,8 @@ sealed partial class MainForm
         Item("📄  Exportar PDF (qualidade máxima)…", "Ctrl+E", ExportarPdfDialogo);
         Item("🖼  Exportar PNG (fundo transparente)…", "Ctrl+Shift+E", () => ExportarImagemDialogo(jpeg: false));
         Item("🖼  Exportar JPEG (alta qualidade)…", "Ctrl+Shift+J", () => ExportarImagemDialogo(jpeg: true));
-        Item("✂  Exportar para o Silhouette Studio (DXF + PNG)…", null, () => ExportarImagemDialogo(jpeg: false, dxf: true));
+        Item("✂  Exportar para o Silhouette Studio (PNG na medida)…", null, () => ExportarImagemDialogo(jpeg: false, studio: true));
+        Item("✂  Exportar para o Silhouette Studio com linhas de corte (DXF + PNG)…", null, () => ExportarImagemDialogo(jpeg: false, dxf: true));
         Item("✂  Exportar SVG (Silhouette Designer, Inkscape)…", null, () => ExportarImagemDialogo(jpeg: false, svg: true));
         Item("⭳  Baixar só o que está selecionado…", "Ctrl+Alt+E", ExportarSelecaoDialogo);
         menu.Opening += (_, _) =>
@@ -367,7 +368,7 @@ sealed partial class MainForm
     /// Cada folha vira uma imagem a 600 DPI no tamanho exato do papel: PNG com fundo transparente, ou JPEG em alta
     /// qualidade (qualidade 100, papel branco).
     /// </summary>
-    private async void ExportarImagemDialogo(bool jpeg, bool svg = false, bool dxf = false)
+    private async void ExportarImagemDialogo(bool jpeg, bool svg = false, bool dxf = false, bool studio = false)
     {
         if (_itens.Count == 0)
         {
@@ -375,12 +376,12 @@ sealed partial class MainForm
             return;
         }
         if (_modoPoster ? _folhasPoster.Count == 0 : _layout.PorFolha == 0) return;
-        if ((svg || dxf) && _modoPoster)
+        if ((svg || dxf || studio) && _modoPoster)
         {
             Avisar("A exportação para o Silhouette é só para as folhas de fotos (não para o pôster).");
             return;
         }
-        string formato = dxf ? "DXF" : svg ? "SVG" : jpeg ? "JPEG" : "PNG", ext = dxf ? ".dxf" : svg ? ".svg" : jpeg ? ".jpg" : ".png";
+        string formato = studio ? "PNG para o Silhouette Studio" : dxf ? "DXF" : svg ? "SVG" : jpeg ? "JPEG" : "PNG", ext = studio ? ".png" : dxf ? ".dxf" : svg ? ".svg" : jpeg ? ".jpg" : ".png";
         if (!EscolherFolhas("Exportar " + formato, out var escolhidas)) return;
         // Números das folhas (a partir de 0) como aparecem na tela: o arquivo leva o número dela ("folha 03").
         var numeros = escolhidas ?? Enumerable.Range(0, TotalFolhasParaEscolher).ToList();
@@ -389,7 +390,7 @@ sealed partial class MainForm
         using var dlg = new SaveFileDialog
         {
             Title = folhas > 1 ? $"Exportar {formato} ({folhas} folhas: um arquivo por folha)" : "Exportar " + formato,
-            Filter = dxf ? "Silhouette Studio: linhas de corte (*.dxf) + folha (*.png)|*.dxf" : svg ? "SVG para o Silhouette Studio (*.svg)|*.svg" : jpeg ? "Imagem JPEG (*.jpg)|*.jpg;*.jpeg" : "Imagem PNG (*.png)|*.png",
+            Filter = studio ? "Silhouette Studio: folha em PNG na medida (*.png)|*.png" : dxf ? "Silhouette Studio: linhas de corte (*.dxf) + folha (*.png)|*.dxf" : svg ? "SVG para o Silhouette Studio (*.svg)|*.svg" : jpeg ? "Imagem JPEG (*.jpg)|*.jpg;*.jpeg" : "Imagem PNG (*.png)|*.png",
             FileName = nomeBase + ext,
             AddExtension = true,
             DefaultExt = ext,
@@ -416,8 +417,8 @@ sealed partial class MainForm
         List<string> criados;
         try
         {
-            criados = await Task.Run(() => dxf
-                ? ExportarPng.Silhouette(arquivo, papel, preset, paginas, celulas, giros, numerosArquivo, totalNumeros)
+            criados = await Task.Run(() => studio || dxf
+                ? ExportarPng.Silhouette(arquivo, papel, preset, paginas, celulas, giros, numerosArquivo, totalNumeros, comDxf: dxf)
                 : svg
                 ? ExportarPng.Svg(arquivo, papel, preset, paginas, celulas, giros, numerosArquivo, totalNumeros)
                 : poster
@@ -437,6 +438,21 @@ sealed partial class MainForm
         }
 
         string onde = criados.Count == 1 ? criados[0] : $"{criados.Count} arquivos em {Path.GetDirectoryName(arquivo)}\n({Path.GetFileName(criados[0])}, ...)";
+        if (studio)
+        {
+            if (MessageBox.Show(this,
+                    $"{criados.Count} folha(s) em PNG para o Silhouette Studio:\n{onde}\n\n" +
+                    $"Cada PNG tem o tamanho exato da folha ({papel.LarguraMm / 10:0.#} × {papel.AlturaMm / 10:0.#} cm, 300 DPI, fundo transparente).\n\n" +
+                    "No Silhouette Studio:\n1. Arquivo → Abrir (ou Mesclar) o .png.\n" +
+                    $"2. Ele entra com {papel.LarguraMm / 10:0.#} × {papel.AlturaMm / 10:0.#} cm em X 0 / Y 0, com as fotos no mesmo lugar do FotoPrint.\n" +
+                    "3. Trace (Traçar → borda externa) e envie.\n\nAbrir a pasta?",
+                    "FotoPrint", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+            {
+                try { System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{criados[0]}\""); }
+                catch { /* sem Explorer: ignora */ }
+            }
+            return;
+        }
         if (dxf)
         {
             int n = criados.Count / 2;

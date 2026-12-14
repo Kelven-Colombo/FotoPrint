@@ -213,14 +213,14 @@ sealed partial class MainForm
             ("Papel", papel.Descricao),
             ("Folhas", _paginas.Count.ToString()),
             ("Peças", $"{pecas}  ({_itens.Count} foto(s){(mult > 1 ? $", multiplicado ×{mult}" : "")})"),
-            ("Foto no quadro", _swCortar.Checked ? "Cortar para preencher" : "Imagem inteira (sem cortes)"),
+            ("Foto na peça", _swCortar.Checked ? "Preencher a peça (corta as sobras)" : "Imagem inteira (sem cortes)"),
             ("Espaço entre fotos", _swEspaco.Checked ? $"{_numEspaco.Value:0.0} cm" : "Sem espaço"),
             ("Margem de segurança", _swMargem.Checked ? $"{_numMargem.Value:0.0} cm" : "Desligada"),
-            ("Linhas de corte", (_presetEfetivo.LinhaCorte, _swLinhasBorda.Checked) switch
+            ("Linhas impressas", (_presetEfetivo.LinhaCorte, _swLinhasBorda.Checked) switch
             {
-                (true, true) => "Em volta das fotos e até a borda da folha",
-                (true, false) => "Em volta de cada foto",
-                (false, true) => "Só até a borda da folha (sem contorno nas fotos)",
+                (true, true) => "Contorno das fotos e guias até a borda",
+                (true, false) => "Contorno das fotos",
+                (false, true) => "Só as guias até a borda",
                 _ => "Sem linhas",
             }),
         };

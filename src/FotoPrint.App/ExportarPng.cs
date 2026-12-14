@@ -144,7 +144,7 @@ static class ExportarPng
     /// </summary>
     public static List<string> Silhouette(string arquivo, Papel papel, Preset preset, IReadOnlyList<List<ItemImagem>> paginas,
         IReadOnlyList<IReadOnlyList<Retangulo>> celulas, IReadOnlyList<IReadOnlyList<double>?> giros,
-        IReadOnlyList<int>? numeros = null, int totalNumeros = 0)
+        IReadOnlyList<int>? numeros = null, int totalNumeros = 0, bool comDxf = true)
     {
         var dxfs = Nomes(Path.ChangeExtension(arquivo, ".dxf"), paginas.Count, numeros, totalNumeros);
         var pngs = dxfs.Select(d => Path.ChangeExtension(d, ".png")).ToList();
@@ -153,7 +153,7 @@ static class ExportarPng
         {
             // A folha em PNG transparente, sem as linhas (o corte vem do DXF). Testado no Studio (14/12/2026): ele lê
             // todo PNG como 300 DPI (o de 600 entrava com o dobro do tamanho) e corta as bordas transparentes (o PNG
-            // perdia o tamanho da folha). Por isso 300 DPI e um ponto branco em cada canto: entra com 21 × 29,7 cm em
+            // perdia o tamanho da folha). Por isso 300 DPI e um filete branco na borda: entra com 21 × 29,7 cm em
             // X 0 / Y 0, no mesmo lugar do DXF. Branco no papel branco não aparece na impressão.
             using (var bmp = NovaFolha(papel.LarguraMm, papel.AlturaMm, false, out var g, DpiSilhouette))
             {
@@ -161,10 +161,21 @@ static class ExportarPng
                 using (g)
                     Renderizador.DesenharPagina(g, papel, celulas[p], preset, paginas[p], fotos.Obter,
                         larguraLinhaCorteMm: 0, linhasAteBorda: false, mostrarCelulasVazias: false, giros: giros[p]);
-                foreach (var (x, y) in new[] { (0, 0), (bmp.Width - 1, 0), (0, bmp.Height - 1), (bmp.Width - 1, bmp.Height - 1) })
-                    if (bmp.GetPixel(x, y).A == 0) bmp.SetPixel(x, y, Color.White);
+                // 2º teste no Studio (14/12/2026): só com os pontos dos cantos ele ainda cortou a borda de cima e da
+                // esquerda (a arte entrava encostada no canto). Agora é um filete branco de 2 px em volta da folha toda:
+                // não há borda transparente para cortar e a arte entra no mesmo lugar do FotoPrint.
+                using (var gf = Graphics.FromImage(bmp))
+                using (var branco = new SolidBrush(Color.White))
+                {
+                    gf.CompositingMode = CompositingMode.SourceOver;
+                    gf.FillRectangle(branco, 0, 0, bmp.Width, 2);
+                    gf.FillRectangle(branco, 0, bmp.Height - 2, bmp.Width, 2);
+                    gf.FillRectangle(branco, 0, 0, 2, bmp.Height);
+                    gf.FillRectangle(branco, bmp.Width - 2, 0, 2, bmp.Height);
+                }
                 bmp.Save(pngs[p], ImageFormat.Png);
             }
+            if (!comDxf) continue;
             double alt = papel.AlturaMm;
             var sb = new System.Text.StringBuilder();
             void G(int codigo, string valor) => sb.Append(codigo).Append("\r\n").Append(valor).Append("\r\n");
@@ -194,7 +205,7 @@ static class ExportarPng
             G(0, "EOF");
             File.WriteAllText(dxfs[p], sb.ToString(), System.Text.Encoding.ASCII);
         }
-        return [.. dxfs, .. pngs];
+        return comDxf ? [.. dxfs, .. pngs] : pngs;
     }
 
     /// <summary>PNG sem perda, ou JPEG na qualidade 100 (o máximo do codificador do Windows).</summary>

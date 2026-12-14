@@ -28,7 +28,7 @@ public partial class MainForm
         try
         {
             _swMargem.Checked = true;
-            _numMargem.Value = Math.Clamp(1.5m, _numMargem.Minimum, _numMargem.Maximum);
+            _numMargem.Value = Math.Clamp(1.6m, _numMargem.Minimum, _numMargem.Maximum);
             _swEspaco.Checked = true;
             _numEspaco.Value = Math.Clamp(0.1m, _numEspaco.Minimum, _numEspaco.Maximum);
         }
@@ -215,28 +215,31 @@ public partial class MainForm
             Margin = new Padding(0, Tema.E(4), 0, Tema.E(4)),
         };
         var btnStudio = new Botao { Text = "✂  Exportar para o Silhouette Studio", Estilo = EstiloBotao.Primario, Width = largura, Height = Tema.E(42), Margin = new Padding(0, Tema.E(10), 0, Tema.E(4)) };
-        dicas.SetToolTip(btnStudio, "Um .dxf (linhas de corte, na medida) e um .png (as fotos sem fundo) por folha.\nNo Studio: abrir o .dxf e mesclar o .png.");
-        btnStudio.Click += (_, _) => ExportarImagemDialogo(jpeg: false, dxf: true);
+        dicas.SetToolTip(btnStudio, "Um PNG por folha, no tamanho exato da folha (300 DPI, sem fundo).\nNo Studio ele entra em X 0 / Y 0 com as fotos no mesmo lugar do FotoPrint.");
+        btnStudio.Click += (_, _) => ExportarImagemDialogo(jpeg: false, studio: true);
+        var btnDxf = new Botao { Text = "⭳  PNG + linhas de corte prontas (DXF)", Estilo = EstiloBotao.Fantasma, Width = largura, Height = Tema.E(36) };
+        dicas.SetToolTip(btnDxf, "O mesmo PNG e um .dxf com o corte feito aqui (sem traçar no Studio).\nNo Studio: abrir DXF \"Como está\" e mesclar o PNG.");
+        btnDxf.Click += (_, _) => ExportarImagemDialogo(jpeg: false, dxf: true);
         var btnSvg = new Botao { Text = "⭳  SVG (Silhouette Designer, Inkscape)", Estilo = EstiloBotao.Fantasma, Width = largura, Height = Tema.E(36) };
         dicas.SetToolTip(btnSvg, "Um arquivo só por folha, com as fotos e as linhas de corte. O Silhouette Studio só abre SVG na Designer Edition.");
         btnSvg.Click += (_, _) => ExportarImagemDialogo(jpeg: false, svg: true);
 
         _blocoRecorte.Controls.AddRange([
-            Texto("Recorte (Silhouette)", forte: true),
-            Texto("Como o \"Traçar\" do Silhouette: a linha de corte acompanha a borda das figuras de PNG sem fundo."),
+            Texto("Corte da Silhouette", forte: true),
+            Texto("O corte da máquina, como o \"Traçar\" do Studio: acompanha a borda das figuras de PNG sem fundo. Não sai na impressão."),
             _alvoTracar,
-            Linha("Contorno pela forma", _swTracar, "Ligado: o contorno segue a figura (a parte transparente do PNG fica de fora).\nDesligado: o contorno é a peça."),
-            Texto("Distância da figura"),
+            Linha("Cortar pela forma da figura", _swTracar, "Ligado: o corte segue a figura (a parte transparente do PNG fica de fora).\nDesligado: o corte é a peça."),
+            Texto("Distância do corte até a figura"),
             _distTracar,
-            Linha("Borda branca (adesivo)", _swTracarBranco, "Pinta de branco o espaço entre a figura e o contorno, como a borda de um adesivo."),
-            Linha("Linha vermelha na tela", _swTracarLinha, DicaLinhaVermelha),
-            _avisoTracar, btnStudio, btnSvg,
+            Linha("Borda branca (adesivo)", _swTracarBranco, "Pinta de branco o espaço entre a figura e o corte, como a borda de um adesivo."),
+            Linha("Ver o corte na tela (vermelho)", _swTracarLinha, DicaLinhaVermelha),
+            _avisoTracar, btnStudio, btnDxf, btnSvg,
         ]);
 
         _swTracar.CheckedChanged += (_, _) =>
         {
             if (_atualizandoRecorte) return;
-            var alvo = AlvoTracado();
+            var alvo = AlvoParaMudar();
             foreach (var f in alvo)
             {
                 f.TracadoMm = _swTracar.Checked ? _distTracar.Valor : null;
@@ -246,14 +249,14 @@ public partial class MainForm
         _distTracar.Mudou += v =>
         {
             if (_atualizandoRecorte || !_swTracar.Checked) return;
-            foreach (var f in AlvoTracado()) f.TracadoMm = v;
+            foreach (var f in AlvoParaMudar()) f.TracadoMm = v;
             _preview.Invalidate();
         };
         _distTracar.Concluiu += (_, _) => { if (!_atualizandoRecorte && _swTracar.Checked) ConcluirRecorte(); };
         _swTracarBranco.CheckedChanged += (_, _) =>
         {
             if (_atualizandoRecorte) return;
-            foreach (var f in AlvoTracado()) f.TracadoBranco = _swTracarBranco.Checked;
+            foreach (var f in AlvoParaMudar()) f.TracadoBranco = _swTracarBranco.Checked;
             ConcluirRecorte();
         };
         _swTracarLinha.CheckedChanged += (_, _) =>
@@ -271,6 +274,16 @@ public partial class MainForm
     {
         var sel = EditandoPagina ? PecasPorFoto(_preview.Selecionadas).Select(a => a.Item).Where(i => !i.Vazia).Distinct().ToList() : [];
         return sel.Count > 0 ? sel : _itens.Where(i => !i.Vazia).ToList();
+    }
+
+    /// <summary>Para MUDAR: com peças selecionadas, só elas (separa das outras cópias da mesma foto, se preciso).</summary>
+    private List<ItemImagem> AlvoParaMudar()
+    {
+        if (!EditandoPagina || _preview.Selecionadas.Count == 0) return AlvoTracado();
+        int antes = _itens.Count;
+        var sel = FotosSoDasPecas(_preview.Selecionadas.ToList());
+        if (_itens.Count != antes) { Recalcular(); SelecionarItensNaFolha(sel); }
+        return sel.Where(i => !i.Vazia).ToList();
     }
 
     /// <summary>Uma mudança da aba Recorte: um passo do Ctrl+Z, a seleção continua.</summary>
@@ -292,7 +305,7 @@ public partial class MainForm
             var alvo = AlvoTracado();
             bool selecao = EditandoPagina && _preview.Selecionadas.Count > 0;
             _alvoTracar!.Text = alvo.Count == 0 ? "Adicione fotos (PNG sem fundo) para traçar."
-                : selecao ? (alvo.Count == 1 ? "Vale para a foto selecionada" : $"Vale para as {alvo.Count} fotos selecionadas")
+                : selecao ? (_preview.Selecionadas.Count == 1 ? "Vale só para a peça selecionada" : $"Vale só para as {_preview.Selecionadas.Count} peças selecionadas")
                 : alvo.Count == 1 ? "Vale para a foto da lista" : $"Vale para todas as {alvo.Count} fotos (selecione para mudar só algumas)";
             bool ligado = alvo.Count > 0 && alvo.All(f => f.TracadoMm != null);
             _swTracar.Checked = ligado;

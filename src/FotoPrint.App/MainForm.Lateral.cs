@@ -85,7 +85,7 @@ sealed partial class MainForm
     {
         // --- Opções da impressão ---
         // "Ajustes" (antes "Opções da impressão", 11/12/2026): cada assunto num cartão próprio, mais fácil de achar.
-        _secaoOpcoes = new CabecalhoSecao { Text = "Ajustes", Tag = "superficie", Margin = new Padding(0, 0, 0, 8) };
+        _secaoOpcoes = new CabecalhoSecao { Text = "Ajustes da folha", Tag = "superficie", Margin = new Padding(0, 0, 0, 8) };
         _opcoesFotos = new FlowLayoutPanel
         {
             AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown,
@@ -104,13 +104,14 @@ sealed partial class MainForm
         _numMargem = Numero(0.1m, 5m, 0.3m, 0.1m, 1, 62);
         _dicaCortar = Dica();
         _infoMargem = Dica();
-        var linhaCortar = LinhaOpcao("Cortar para preencher", _swCortar, null, dicas,
+        var linhaCortar = LinhaOpcao("Preencher a peça (corta as sobras)", _swCortar, null, dicas,
             "Ligado: a foto ocupa a peça toda e o que passar é cortado.\nDesligado: a foto sai inteira, sem cortes.");
-        var linhaContorno = LinhaOpcao("Em volta das fotos", _swContorno, null, dicas,
-            "Linha cinza fina no contorno de cada foto (guia para cortar).\nDesligada: as fotos saem sem borda nenhuma.");
-        var linhaBorda = LinhaOpcao("Até a borda (refiladora)", _swLinhasBorda, null, dicas,
+        var linhaContorno = LinhaOpcao("Contorno das fotos", _swContorno, null, dicas,
+            "Linha impressa em volta de cada foto, para cortar à mão.\nCom peças selecionadas, mude só nelas pelo ⌗ da barra de cima.\n" +
+            "O corte da Silhouette (vermelho, não imprime) fica na aba Recorte.");
+        var linhaBorda = LinhaOpcao("Guias até a borda (refiladora)", _swLinhasBorda, null, dicas,
             "Prolonga as linhas de corte até a borda da folha, alinhadas com as peças,\npara cortar na refiladora. As linhas nunca passam por cima das fotos.");
-        var linhaEspaco = LinhaOpcao("Entre as fotos", _swEspaco, _numEspaco, dicas, "Espaço em branco entre uma foto e outra.");
+        var linhaEspaco = LinhaOpcao("Espaço entre as fotos", _swEspaco, _numEspaco, dicas, "Espaço em branco entre uma foto e outra.");
         var linhaMargem = LinhaOpcao("Margem de segurança", _swMargem, _numMargem, dicas,
             "Distância mínima das peças até a borda da folha.\nCada tamanho tem a sua (ex.: 3×4 usa 0,6 cm para o alicate de corte).");
         var linhaJuntar = LinhaOpcao("Juntar tudo na mesma folha", _swJuntar, null, dicas,
@@ -130,12 +131,12 @@ sealed partial class MainForm
         };
         var cartoes = new List<FlowLayoutPanel>
         {
-            CartaoAjuste("🖼", "Foto no quadro", linhaCortar, _dicaCortar),
-            CartaoAjuste("⌗", "Linhas de corte", linhaContorno, linhaBorda, btnEstiloCorte),
-            CartaoAjuste("⬚", "Espaços", linhaEspaco, linhaMargem, _infoMargem, _avisoMargem),
-            CartaoAjuste("📄", "Folhas", linhaJuntar),
+            // Reorganizado em 14/12/2026 ("meio misturadão"): a folha, a foto, e as linhas impressas.
+            CartaoAjuste("📄", "Folha", linhaMargem, _infoMargem, _avisoMargem, linhaEspaco, linhaJuntar),
+            CartaoAjuste("🖼", "Foto na peça", linhaCortar, _dicaCortar),
+            CartaoAjuste("⌗", "Linhas impressas (cortar à mão)", linhaContorno, linhaBorda, btnEstiloCorte),
         };
-        _grupoFolhas = _linhaJuntar = cartoes[^1];
+        _grupoFolhas = _linhaJuntar = linhaJuntar;
         _opcoesFotos.Controls.AddRange([.. cartoes]);
         // Cartões na largura toda; dentro, as linhas também (o nome à esquerda, a chave encostada à direita).
         void Larguras()
@@ -469,11 +470,11 @@ sealed partial class MainForm
     /// <summary>Resumo das opções que aparece com a seção "Opções da impressão" fechada.</summary>
     private void AtualizarResumoOpcoes()
     {
-        var partes = new List<string> { _swCortar.Checked ? "Cortar" : "Foto inteira" };
-        if (_swContorno.Checked) partes.Add("contorno");
+        var partes = new List<string> { _swMargem.Checked ? $"margem {_numMargem.Value:0.0} cm" : "⚠ SEM margem" };
         if (_swEspaco.Checked) partes.Add($"espaço {_numEspaco.Value:0.0}");
-        if (_swLinhasBorda.Checked) partes.Add("linhas até a borda");
-        partes.Add(_swMargem.Checked ? $"margem {_numMargem.Value:0.0} cm" : "⚠ SEM margem");
+        partes.Add(_swCortar.Checked ? "preenche" : "foto inteira");
+        if (_swContorno.Checked) partes.Add("contorno");
+        if (_swLinhasBorda.Checked) partes.Add("guias até a borda");
         _secaoOpcoes.ResumoAlerta = !_swMargem.Checked;
         _secaoOpcoes.Resumo = string.Join(" · ", partes);
     }

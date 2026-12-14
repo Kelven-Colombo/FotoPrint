@@ -51,7 +51,7 @@ static class Renderizador
         int n = Math.Min(pecas.Count, celulas.Count);
         var contornosRetos = new List<(Retangulo Contorno, double Raio, FormaMoldura Forma, bool Linha)>(n); // peças retas (0/90/180/270): linhas normais
         var contornosTortos = new List<(Retangulo Contorno, double Giro, double Cx, double Cy, double Raio, FormaMoldura Forma, bool Linha)>(); // outros ângulos
-        var tracados = new List<(List<PointF[]> Contornos, Retangulo Moldura, double Giro, bool Linha)>(); // "Traçar" (forma da figura)
+        var tracados = new List<(List<PointF[]> Contornos, Retangulo Moldura, double Giro, bool Linha, bool Vermelha)>(); // "Traçar" (forma da figura)
         var ocupado = new List<Retangulo>(n);                        // espaço que cada peça ocupa na folha
         for (int i = 0; i < n; i++)
         {
@@ -109,20 +109,21 @@ static class Renderizador
 
             ocupado.Add(EdicaoPagina.EnvolventeGirado(moldura, giro));
             if (EhReto(giro))
-                contornosRetos.Add((EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)), raio, forma, item.ContornoCom(preset.LinhaCorte)));
+                contornosRetos.Add((EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)), raio, forma, tracado == null && item.ContornoCom(preset.LinhaCorte)));
             else
-                contornosTortos.Add((contornoPeca, giro, cx, cy, raio, forma, item.ContornoCom(preset.LinhaCorte)));
-            if (tracado != null) tracados.Add((tracado, moldura, giro, mostrarCelulasVazias && MostrarTracadoNaTela));
+                contornosTortos.Add((contornoPeca, giro, cx, cy, raio, forma, tracado == null && item.ContornoCom(preset.LinhaCorte)));
+            // Peça traçada: a linha impressa (se ligada) segue a forma da figura; a vermelha (corte do Silhouette) é só da tela.
+            if (tracado != null) tracados.Add((tracado, moldura, giro, item.ContornoCom(preset.LinhaCorte), mostrarCelulasVazias && MostrarTracadoNaTela));
         }
 
         // Linha do traçado (corte do Silhouette): vermelha e SÓ na tela, separada das linhas de corte impressas (pedido de 14/12/2026).
-        if (tracados.Any(t => t.Linha))
+        if (tracados.Any(t => t.Vermelha))
         {
             using var vermelha = new Pen(Color.FromArgb(230, 30, 40), Math.Max(larguraLinhaCorteMm * 1.5f, 0.12f));
-            foreach (var t in tracados.Where(t => t.Linha))
+            foreach (var t in tracados.Where(t => t.Vermelha))
                 using (var p = TracadoPecas.Caminho(t.Contornos, t.Moldura, t.Giro)) g.DrawPath(vermelha, p);
         }
-        bool algumContorno = contornosRetos.Any(t => t.Linha) || contornosTortos.Any(t => t.Linha);
+        bool algumContorno = contornosRetos.Any(t => t.Linha) || contornosTortos.Any(t => t.Linha) || tracados.Any(t => t.Linha);
         if (larguraLinhaCorteMm > 0 && (algumContorno || linhasAteBorda))
         {
             // Cor e espessura escolhidas (EstiloCorte); na tela, nunca mais fina que 1 pixel.
@@ -133,6 +134,8 @@ static class Renderizador
             {
                 foreach (var (c, raio, forma, _) in contornosRetos.Where(t => t.Linha))
                     DesenharContorno(g, caneta, c, forma, raio);
+                foreach (var t in tracados.Where(t => t.Linha))
+                    using (var p = TracadoPecas.Caminho(t.Contornos, t.Moldura, t.Giro)) g.DrawPath(caneta, p);
                 foreach (var (c, giro, cx, cy, raio, forma, _) in contornosTortos.Where(t => t.Linha))
                 {
                     var estado = g.Save();

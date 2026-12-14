@@ -1,4 +1,4 @@
-﻿using FotoPrint.Core;
+using FotoPrint.Core;
 
 namespace FotoPrint.App;
 
@@ -89,6 +89,7 @@ sealed partial class MainForm
         PedirAtualizarPosicao();
         PedirMiniaturas();
         RegistrarEstado(); // toda mudança que passa por aqui entra no Ctrl+Z
+        if (_modoRecorte && !_atualizandoRecorte) BeginInvoke(AtualizarBlocoRecorte); // a seleção pode ter mudado de foto (cópias separadas)
     }
 
     /// <summary>Folha que aparece no meio da tela (fotos: a tira rola; pôster: a atual).</summary>

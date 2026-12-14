@@ -285,7 +285,7 @@ sealed partial class MainForm
         Botao("organizar", "🗂", "Organizar: alinhar, medidas e camadas", _ => AbrirPainelPosicao());
         Traco("corte");
         // Linhas de corte (vale para a folha toda, com ou sem seleção)
-        Botao("corte", "⌗  ▾", "Linhas de corte: em volta das fotos e até a borda (refiladora), espessura e cor", b => MostrarPopupCorte(b), 52);
+        Botao("corte", "⌗  ▾", "Linhas impressas (para cortar à mão): contorno das fotos e guias até a borda (refiladora), espessura e cor.\nO corte da Silhouette fica na aba Recorte", b => MostrarPopupCorte(b), 52);
         return barra;
     }
 
@@ -372,7 +372,8 @@ sealed partial class MainForm
             {
                 titulo += selecionadas.Count == 1 ? " (só a selecionada)" : $" (só as {selecionadas.Count} selecionadas)";
                 dica = "Liga ou desliga a linha só nas fotos selecionadas.\nSem nada selecionado, a chave vale para todas as fotos.";
-                chave.CheckedChanged += (_, _) => DefinirContorno(selecionadas, chave.Checked);
+                var indicesSel = _preview.Selecionadas.ToList();
+                chave.CheckedChanged += (_, _) => DefinirContornoDasPecas(indicesSel, chave.Checked);
             }
             else if (original == _swContorno)
                 chave.CheckedChanged += (_, _) => DefinirContorno(null, chave.Checked);
@@ -398,9 +399,14 @@ sealed partial class MainForm
             cores.DialogoAberto += aberto => { popup.AutoClose = !aberto; if (_popupFiltro != null) _popupFiltro.Pausado = aberto; };
             col.Controls.Add(cores);
         }
-        Secao("Em volta das fotos", "Linha no contorno de cada foto (guia para cortar).", _swContorno,
+        col.Controls.Add(new Label
+        {
+            Text = "Linhas impressas (para cortar à mão)", AutoSize = true, Font = Tema.Fonte(11f, FontStyle.Bold),
+            Margin = new Padding(0, 0, 0, Tema.E(8)),
+        });
+        Secao("Contorno das fotos", "Linha impressa em volta de cada foto, para cortar à mão (tesoura, estilete).\nEm peça traçada, segue a forma da figura.", _swContorno,
             () => EstiloCorte.ContornoCor, c => EstiloCorte.ContornoCor = c, () => EstiloCorte.ContornoMm, v => EstiloCorte.ContornoMm = v, true);
-        Secao("Até a borda (refiladora)", "Prolonga as linhas até a borda da folha, para a refiladora. Nunca passam por cima das fotos.", _swLinhasBorda,
+        Secao("Guias até a borda (refiladora)", "Prolonga as linhas até a borda da folha, para a refiladora. Nunca passam por cima das fotos.", _swLinhasBorda,
             () => EstiloCorte.BordaCor, c => EstiloCorte.BordaCor = c, () => EstiloCorte.BordaMm, v => EstiloCorte.BordaMm = v, false);
         var padrao = new Botao { Text = "↺  Voltar ao padrão (cinza claro, 0,1 mm)", Estilo = EstiloBotao.Fantasma, Width = Tema.E(330), Height = Tema.E(36), Margin = new Padding(0, Tema.E(8), 0, 0) };
         padrao.Click += (_, _) =>
@@ -423,7 +429,35 @@ sealed partial class MainForm
     }
 
     /// <summary>
-    /// Linha em volta das fotos: nas fotos dadas (só nelas, como no Canva) ou, com null, em todas (a chave geral, e
+    /// As fotos SÓ das peças indicadas (pedido de 14/12/2026: "só a selecionada" mudava todas as cópias da foto).
+    /// Se as peças são só algumas das cópias de uma foto, cada peça vira uma entrada própria (folhas manuais, como no
+    /// travar e nas camadas) e devolve as entradas delas. Com ×N ou no frente e verso não dá: vale para a foto toda.
+    /// </summary>
+    private List<ItemImagem> FotosSoDasPecas(IReadOnlyList<int> indices)
+    {
+        var pecas = _preview.Pecas;
+        var validos = indices.Where(i => i >= 0 && i < pecas.Count).ToList();
+        int mult = (int)_multiplicador.Value;
+        bool parcial = validos.GroupBy(i => pecas[i]).Any(g => g.Count() < g.Key.Copias * mult);
+        if (!parcial || _modoPoster || !PodeMexerEntreFolhas(avisar: false))
+            return validos.Select(i => pecas[i]).Distinct().ToList();
+        int p = FolhaAtivaValida;
+        var mapa = FixarTodasAsFolhas();
+        RecriarLinhas();
+        return validos.Select(i => mapa.GetValueOrDefault((p, i))).OfType<ItemImagem>().Distinct().ToList();
+    }
+
+    /// <summary>Liga/desliga a linha impressa só nas peças indicadas (separa as cópias se preciso) e mantém a seleção.</summary>
+    private void DefinirContornoDasPecas(IReadOnlyList<int> indices, bool ligar)
+    {
+        var fotos = FotosSoDasPecas(indices);
+        foreach (var item in fotos) item.ContornoProprio = ligar == _swContorno.Checked ? null : ligar;
+        Recalcular();
+        SelecionarItensNaFolha(fotos);
+    }
+
+    /// <summary>
+    /// Contorno impresso: nas fotos dadas (só nelas, como no Canva) ou, com null, em todas (a chave geral, e
     /// cada foto volta a seguir a chave). Um passo do Ctrl+Z.
     /// </summary>
     private void DefinirContorno(IReadOnlyList<ItemImagem>? fotos, bool ligar)

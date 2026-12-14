@@ -128,8 +128,8 @@ sealed partial class MainForm
         {
             var fotosLinha = alvo.Select(a => a.Item).Distinct().ToList();
             bool comLinha = fotosLinha.All(i => i.ContornoCom(_swContorno.Checked));
-            m.Item("⌗", "Linha de corte em volta", () => DefinirContorno(fotosLinha, !comLinha), marcado: comLinha,
-                dica: "Liga ou desliga a linha só nesta(s) foto(s)");
+            m.Item("⌗", "Contorno impresso", () => DefinirContornoDasPecas(indices, !comLinha), marcado: comLinha,
+                dica: "Liga ou desliga a linha impressa (para cortar à mão) só nesta(s) peça(s)");
         }
         // Cantos arredondados, como no Canva: um deslizador com o valor (até ficar totalmente redondo).
         if (_presetEfetivo?.Formato != Formato.Circulo)
