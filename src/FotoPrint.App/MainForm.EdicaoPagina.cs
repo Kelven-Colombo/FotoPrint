@@ -463,7 +463,18 @@ sealed partial class MainForm
     {
         var filtro = new FiltroPopup(popup);
         Application.AddMessageFilter(filtro);
-        void Fora(object? s, EventArgs e) { if (!filtro.Pausado && popup.Visible) popup.Close(); }
+        // Clicar num campo do popup (número, deslizador) também "desativa" a janela principal, porque o foco vai para a
+        // janela do popup: isso fechava o popup no primeiro clique (bug de 14/12/2026). Só fecha se o foco foi para
+        // OUTRO programa; dentro do FotoPrint quem fecha é o filtro (clique fora) ou o Esc.
+        void Fora(object? s, EventArgs e)
+        {
+            if (filtro.Pausado || !popup.Visible) return;
+            BeginInvoke(() =>
+            {
+                if (filtro.Pausado || popup.IsDisposed || !popup.Visible) return;
+                if (!JanelaDesteProgramaNaFrente()) popup.Close();
+            });
+        }
         Deactivate += Fora;
         popup.Closed += (_, _) =>
         {
@@ -472,6 +483,18 @@ sealed partial class MainForm
         };
         _popupFiltro = filtro;
         mostrar();
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processo);
+
+    /// <summary>A janela da frente é do FotoPrint (a principal, um popup, o seletor de cores...)?</summary>
+    private static bool JanelaDesteProgramaNaFrente()
+    {
+        var frente = GetForegroundWindow();
+        if (frente == IntPtr.Zero) return true; // trocando de janela: na dúvida, não fecha
+        GetWindowThreadProcessId(frente, out uint processo);
+        return processo == (uint)Environment.ProcessId;
     }
 
     /// <summary>O filtro do popup aberto (para os diálogos de cor o pausarem).</summary>

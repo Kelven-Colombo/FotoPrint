@@ -876,6 +876,12 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - **Seletor de cores que "não abria":** aberto de dentro de uma janelinha, ela pegava o foco de volta e o seletor fechava
   ao perder o foco. Agora fecha só com clique fora dele (filtro de mensagens), Enter ou Esc.
 
+### Versão 1.6.7 (14/12/2026)
+- **Janelinhas (traçado, molduras, linhas de corte, cantos) sumiam ao clicar dentro:** clicar num campo do popup tira o
+  foco da janela principal e o `Deactivate` dela fechava o popup. Agora `MostrarPopupProtegido` só fecha no `Deactivate`
+  se a janela da frente for de OUTRO programa (`JanelaDesteProgramaNaFrente`); dentro do FotoPrint quem fecha é o
+  `FiltroPopup` (clique fora) ou o Esc.
+
 ### Arrastar e soltar (adiantado da Fase 6)
 - Arrastar arquivos ou pastas do Explorer para qualquer parte da janela. Pastas: as imagens de dentro (sem subpastas), por nome.
 - Arrastar uma linha da lista (pela alça, foto ou nome) muda a ordem (animado, ver "Arrastar como no Canva"); a ordem
