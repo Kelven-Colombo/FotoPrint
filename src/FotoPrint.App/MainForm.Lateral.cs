@@ -106,9 +106,9 @@ sealed partial class MainForm
         _infoMargem = Dica();
         var linhaCortar = LinhaOpcao("Preencher a peça (corta as sobras)", _swCortar, null, dicas,
             "Ligado: a foto ocupa a peça toda e o que passar é cortado.\nDesligado: a foto sai inteira, sem cortes.");
-        var linhaContorno = LinhaOpcao("Contorno das fotos", _swContorno, null, dicas,
-            "Linha impressa em volta de cada foto, para cortar à mão.\nCom peças selecionadas, mude só nelas pelo ⌗ da barra de cima.\n" +
-            "O corte da Silhouette (vermelho, não imprime) fica na aba Recorte.");
+        var linhaContorno = LinhaOpcao("Contorno da peça", _swContorno, null, dicas,
+            "Linha impressa em volta do quadro de cada foto (retângulo, redondo, moldura), para cortar à mão.\nCom peças selecionadas, mude só nelas pelo ⌗ da barra de cima.\n" +
+            "O traçado da figura (Silhouette: vermelho, não imprime) é outra ferramenta, na aba Recorte.");
         var linhaBorda = LinhaOpcao("Guias até a borda (refiladora)", _swLinhasBorda, null, dicas,
             "Prolonga as linhas de corte até a borda da folha, alinhadas com as peças,\npara cortar na refiladora. As linhas nunca passam por cima das fotos.");
         var linhaEspaco = LinhaOpcao("Espaço entre as fotos", _swEspaco, _numEspaco, dicas, "Espaço em branco entre uma foto e outra.");

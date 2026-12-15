@@ -39,7 +39,8 @@ static class Renderizador
         IReadOnlyList<double>? giros = null,
         IReadOnlyDictionary<int, int>? esticando = null,
         bool esticandoCorta = false,
-        bool tracar = true)
+        bool tracar = true,
+        Func<int, Retangulo, (Bitmap Imagem, Retangulo Destino)?>? fotoFixa = null)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
@@ -51,7 +52,7 @@ static class Renderizador
         int n = Math.Min(pecas.Count, celulas.Count);
         var contornosRetos = new List<(Retangulo Contorno, double Raio, FormaMoldura Forma, bool Linha)>(n); // peças retas (0/90/180/270): linhas normais
         var contornosTortos = new List<(Retangulo Contorno, double Giro, double Cx, double Cy, double Raio, FormaMoldura Forma, bool Linha)>(); // outros ângulos
-        var tracados = new List<(List<PointF[]> Contornos, Retangulo Moldura, double Giro, bool Linha, bool Vermelha)>(); // "Traçar" (forma da figura)
+        var tracados = new List<(List<PointF[]> Contornos, Retangulo Moldura, double Giro)>(); // "Traçar" (forma da figura)
         var ocupado = new List<Retangulo>(n);                        // espaço que cada peça ocupa na folha
         for (int i = 0; i < n; i++)
         {
@@ -81,6 +82,13 @@ static class Renderizador
                 (float)(pos.Origem.X * escala), (float)(pos.Origem.Y * escala),
                 (float)(pos.Origem.Largura * escala), (float)(pos.Origem.Altura * escala));
             var d = pos.Destino;
+            // Corte seco (alça do lado, na tela): a foto INTEIRA fica parada no lugar; só a borda da peça anda.
+            if (fotoFixa?.Invoke(i, moldura) is var (imgFixa, destinoFixo))
+            {
+                img = imgFixa;
+                d = destinoFixo;
+                origem = new RectangleF(0, 0, img.Width, img.Height);
+            }
             var pontos = new[]
             {
                 new PointF((float)d.X, (float)d.Y),
@@ -106,24 +114,36 @@ static class Renderizador
             // Moldura vazia: a "foto" cinza só aparece na tela (não sai na impressão nem nas exportações).
             if (!item.Vazia || mostrarCelulasVazias) g.DrawImage(img, pontos, origem, GraphicsUnit.Pixel, attrs);
             g.Restore(estado);
+            // Borda branca (adesivo) na tela: branco sobre o papel branco não aparece, então ganha uma sombra cinza do lado de
+            // fora, como um adesivo em cima da folha. Na impressão e nas exportações, só o branco.
+            if (tracado != null && item.TracadoBranco && mostrarCelulasVazias)
+                using (var forma2 = TracadoPecas.Caminho(tracado, moldura, giro))
+                using (var dentro = new Region(forma2))
+                {
+                    var sombra = g.Save();
+                    g.ExcludeClip(dentro);
+                    using (var larga = new Pen(Color.FromArgb(40, 0, 0, 0), 2.4f) { LineJoin = LineJoin.Round }) g.DrawPath(larga, forma2);
+                    using (var perto = new Pen(Color.FromArgb(85, 0, 0, 0), 1.0f) { LineJoin = LineJoin.Round }) g.DrawPath(perto, forma2);
+                    g.Restore(sombra);
+                }
 
             ocupado.Add(EdicaoPagina.EnvolventeGirado(moldura, giro));
             if (EhReto(giro))
-                contornosRetos.Add((EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)), raio, forma, tracado == null && item.ContornoCom(preset.LinhaCorte)));
+                contornosRetos.Add((EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)), raio, forma, item.ContornoCom(preset.LinhaCorte)));
             else
-                contornosTortos.Add((contornoPeca, giro, cx, cy, raio, forma, tracado == null && item.ContornoCom(preset.LinhaCorte)));
-            // Peça traçada: a linha impressa (se ligada) segue a forma da figura; a vermelha (corte do Silhouette) é só da tela.
-            if (tracado != null) tracados.Add((tracado, moldura, giro, item.ContornoCom(preset.LinhaCorte), mostrarCelulasVazias && MostrarTracadoNaTela));
+                contornosTortos.Add((contornoPeca, giro, cx, cy, raio, forma, item.ContornoCom(preset.LinhaCorte)));
+            // Traçado da figura (Silhouette): ferramenta separada do contorno da peça. Só a linha vermelha, e só na tela.
+            if (tracado != null && mostrarCelulasVazias && MostrarTracadoNaTela) tracados.Add((tracado, moldura, giro));
         }
 
         // Linha do traçado (corte do Silhouette): vermelha e SÓ na tela, separada das linhas de corte impressas (pedido de 14/12/2026).
-        if (tracados.Any(t => t.Vermelha))
+        if (tracados.Count > 0)
         {
             using var vermelha = new Pen(Color.FromArgb(230, 30, 40), Math.Max(larguraLinhaCorteMm * 1.5f, 0.12f));
-            foreach (var t in tracados.Where(t => t.Vermelha))
+            foreach (var t in tracados)
                 using (var p = TracadoPecas.Caminho(t.Contornos, t.Moldura, t.Giro)) g.DrawPath(vermelha, p);
         }
-        bool algumContorno = contornosRetos.Any(t => t.Linha) || contornosTortos.Any(t => t.Linha) || tracados.Any(t => t.Linha);
+        bool algumContorno = contornosRetos.Any(t => t.Linha) || contornosTortos.Any(t => t.Linha);
         if (larguraLinhaCorteMm > 0 && (algumContorno || linhasAteBorda))
         {
             // Cor e espessura escolhidas (EstiloCorte); na tela, nunca mais fina que 1 pixel.
@@ -134,8 +154,6 @@ static class Renderizador
             {
                 foreach (var (c, raio, forma, _) in contornosRetos.Where(t => t.Linha))
                     DesenharContorno(g, caneta, c, forma, raio);
-                foreach (var t in tracados.Where(t => t.Linha))
-                    using (var p = TracadoPecas.Caminho(t.Contornos, t.Moldura, t.Giro)) g.DrawPath(caneta, p);
                 foreach (var (c, giro, cx, cy, raio, forma, _) in contornosTortos.Where(t => t.Linha))
                 {
                     var estado = g.Save();

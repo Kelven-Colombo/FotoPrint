@@ -263,7 +263,7 @@ sealed partial class MainForm
             var fotos = PecasPorFoto(_preview.Selecionadas).Select(a => a.Item).ToList();
             if (fotos.Count > 0) MostrarPopupCantos(fotos);
         });
-        Botao("tracar", "✂", "Traçar a forma da figura (como no Silhouette): a linha de corte acompanha o PNG sem fundo", b =>
+        Botao("tracar", "✂", "Traçado da figura (Silhouette): o corte da máquina acompanha o PNG sem fundo.\nNão imprime e não mexe no contorno da peça (⌗)", b =>
         {
             var fotos = PecasPorFoto(_preview.Selecionadas).Select(a => a.Item).ToList();
             if (fotos.Count > 0) MostrarPopupTracado(fotos, b);
@@ -404,7 +404,7 @@ sealed partial class MainForm
             Text = "Linhas impressas (para cortar à mão)", AutoSize = true, Font = Tema.Fonte(11f, FontStyle.Bold),
             Margin = new Padding(0, 0, 0, Tema.E(8)),
         });
-        Secao("Contorno das fotos", "Linha impressa em volta de cada foto, para cortar à mão (tesoura, estilete).\nEm peça traçada, segue a forma da figura.", _swContorno,
+        Secao("Contorno da peça", "Linha impressa em volta do quadro de cada foto (retângulo, redondo, moldura), para cortar à mão.\nÉ separada do traçado da figura (Silhouette), que fica na aba Recorte e não imprime.", _swContorno,
             () => EstiloCorte.ContornoCor, c => EstiloCorte.ContornoCor = c, () => EstiloCorte.ContornoMm, v => EstiloCorte.ContornoMm = v, true);
         Secao("Guias até a borda (refiladora)", "Prolonga as linhas até a borda da folha, para a refiladora. Nunca passam por cima das fotos.", _swLinhasBorda,
             () => EstiloCorte.BordaCor, c => EstiloCorte.BordaCor = c, () => EstiloCorte.BordaMm, v => EstiloCorte.BordaMm = v, false);

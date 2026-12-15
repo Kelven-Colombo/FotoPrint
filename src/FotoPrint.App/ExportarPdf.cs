@@ -77,7 +77,6 @@ static class ExportarPdf
     {
         int n = Math.Min(pecas.Count, celulas.Count);
         var contornosRetos = new List<(Retangulo Contorno, double Raio, FormaMoldura Forma, bool Linha)>(n);
-        var tracados = new List<(List<PointF[]> Contornos, Retangulo Moldura, double Giro, bool Linha)>();
         var contornosTortos = new List<(Retangulo Contorno, double Giro, double Cx, double Cy, double Raio, FormaMoldura Forma, bool Linha)>();
         for (int i = 0; i < n; i++)
         {
@@ -116,14 +115,13 @@ static class ExportarPdf
             gfx.Restore(estado);
 
             if (Renderizador.EhReto(giro))
-                contornosRetos.Add((EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)), raio, forma, tracado == null && item.ContornoCom(preset.LinhaCorte)));
+                contornosRetos.Add((EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)), raio, forma, item.ContornoCom(preset.LinhaCorte)));
             else
-                contornosTortos.Add((contornoPeca, giro, cx, cy, raio, forma, tracado == null && item.ContornoCom(preset.LinhaCorte)));
-            // Peça traçada: a linha impressa segue a forma da figura (a vermelha da tela não vem para o PDF).
-            if (tracado != null) tracados.Add((tracado, moldura, giro, item.ContornoCom(preset.LinhaCorte)));
+                contornosTortos.Add((contornoPeca, giro, cx, cy, raio, forma, item.ContornoCom(preset.LinhaCorte)));
+            // O traçado da figura (Silhouette) é outra ferramenta: não mexe no contorno da peça e não sai no PDF.
         }
 
-        bool algumContorno = contornosRetos.Any(t => t.Linha) || contornosTortos.Any(t => t.Linha) || tracados.Any(t => t.Linha);
+        bool algumContorno = contornosRetos.Any(t => t.Linha) || contornosTortos.Any(t => t.Linha);
         if (!algumContorno && !linhasAteBorda) return;
         static XColor Cor(Color c) => XColor.FromArgb(c.A, c.R, c.G, c.B);
         var caneta = new XPen(Cor(EstiloCorte.ContornoCor), EstiloCorte.ContornoMm);
@@ -131,14 +129,6 @@ static class ExportarPdf
         if (algumContorno)
         {
             foreach (var (c, raio, forma, _) in contornosRetos.Where(t => t.Linha)) gfx.DrawPath(caneta, Caminho(forma, c, raio));
-            foreach (var t in tracados.Where(t => t.Linha))
-            {
-                var estado = gfx.Save();
-                if (t.Giro != 0)
-                    gfx.RotateAtTransform(t.Giro, new XPoint(t.Moldura.X + t.Moldura.Largura / 2, t.Moldura.Y + t.Moldura.Altura / 2));
-                gfx.DrawPath(caneta, CaminhoTracado(t.Contornos, t.Moldura));
-                gfx.Restore(estado);
-            }
             foreach (var (c, giro, cx, cy, raio, forma, _) in contornosTortos.Where(t => t.Linha))
             {
                 var estado = gfx.Save();

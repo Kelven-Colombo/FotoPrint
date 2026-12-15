@@ -317,7 +317,7 @@ sealed class ItemImagem : IDisposable
         _ => RotateFlipType.RotateNoneFlipNone,
     };
 
-    public static readonly string[] Extensoes = [".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff"];
+    public static readonly string[] Extensoes = [".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp"];
 
     public static bool Suportado(string caminho) =>
         Extensoes.Contains(Path.GetExtension(caminho).ToLowerInvariant());
@@ -325,6 +325,13 @@ sealed class ItemImagem : IDisposable
     /// <summary>Carrega a imagem (pode rodar fora da thread da tela).</summary>
     public static ItemImagem Carregar(string caminho)
     {
+        // WebP: vira PNG antes (o System.Drawing não lê WebP); a lista mostra o nome original.
+        string? nomeOriginal = null;
+        if (ImagemWebp.EhWebp(caminho))
+        {
+            nomeOriginal = Path.GetFileName(caminho);
+            caminho = ImagemWebp.ParaPng(caminho);
+        }
         // Reduz direto do arquivo (sem montar uma cópia em tamanho real só para a tela) e gira já pequena.
         var bytes = File.ReadAllBytes(caminho);
         using var ms = new MemoryStream(bytes);
@@ -338,6 +345,7 @@ sealed class ItemImagem : IDisposable
         return new ItemImagem
         {
             Caminho = caminho,
+            NomeOriginal = nomeOriginal,
             LarguraTotalPx = trocaLados ? original.Height : original.Width,
             AlturaTotalPx = trocaLados ? original.Width : original.Height,
             Preview = preview,

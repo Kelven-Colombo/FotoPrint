@@ -128,7 +128,7 @@ sealed partial class MainForm
         {
             var fotosLinha = alvo.Select(a => a.Item).Distinct().ToList();
             bool comLinha = fotosLinha.All(i => i.ContornoCom(_swContorno.Checked));
-            m.Item("⌗", "Contorno impresso", () => DefinirContornoDasPecas(indices, !comLinha), marcado: comLinha,
+            m.Item("⌗", "Contorno da peça (impresso)", () => DefinirContornoDasPecas(indices, !comLinha), marcado: comLinha,
                 dica: "Liga ou desliga a linha impressa (para cortar à mão) só nesta(s) peça(s)");
         }
         // Cantos arredondados, como no Canva: um deslizador com o valor (até ficar totalmente redondo).
@@ -142,7 +142,7 @@ sealed partial class MainForm
         {
             var fotos = alvo.Select(a => a.Item).ToList();
             string? nomeMoldura = fotos.Count > 0 ? fotos[0].MolduraEstilo is { } mol ? (mol.Nome.Length > 0 ? mol.Nome : "Personalizada") : null : null;
-            m.Item("✂", "Traçar a forma (Silhouette)…", () => MostrarPopupTracado(fotos, null),
+            m.Item("✂", "Traçado da figura (Silhouette)…", () => MostrarPopupTracado(fotos, null),
                 fotos.Any(f => f.TracadoMm != null) ? "ligado" : null);
             m.Item("◙", "Moldura…", () => MostrarPopupMolduras(fotos), nomeMoldura,
                 dica: "Polaroid, bordas, coração, estrela... e as suas (como no Canva)");

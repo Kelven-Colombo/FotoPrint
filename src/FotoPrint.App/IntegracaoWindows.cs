@@ -1,4 +1,4 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace FotoPrint.App;
@@ -117,7 +117,7 @@ static class IntegracaoWindows
     private const string TipoImagem = "FotoPrint2.Imagem", TipoPdf = "FotoPrint2.Pdf";
 
     /// <summary>Extensões que o FotoPrint pode abrir como programa padrão.</summary>
-    public static readonly string[] ExtensoesPadrao = [".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".pdf"];
+    public static readonly string[] ExtensoesPadrao = [".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff", ".pdf"];
 
     private static string TipoDa(string ext) => ext == ".pdf" ? TipoPdf : TipoImagem;
 

@@ -876,6 +876,27 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - **Seletor de cores que "não abria":** aberto de dentro de uma janelinha, ela pegava o foco de volta e o seletor fechava
   ao perder o foco. Agora fecha só com clique fora dele (filtro de mensagens), Enter ou Esc.
 
+### Versão 1.7.0: corte seco, ferramentas de contorno separadas e WebP (15/12/2026, pedidos do usuário)
+- **Corte seco nas alças do meio dos lados (como no Canva):** puxar a alça do lado (sem Shift) com UMA peça selecionada
+  não mexe mais na foto (antes a foto era recentralizada e mudava de escala para preencher). A foto fica parada no lugar
+  e na escala; só a borda da peça anda, até no máximo a borda da foto inteira (pode voltar a mostrar o que estava
+  escondido). Ao soltar, vira `ItemImagem.Recorte` daquela peça (`PreviewPagina.PrepararCorteSeco/LimitarCorteSeco/
+  CalcularCorteSeco`, resultado em `CorteSeco` → `MainForm._corteSeco` → `MarcarEsticadas`). Enquanto arrasta, a prévia
+  desenha a foto inteira parada (`Renderizador.DesenharPagina(..., fotoFixa)`). Foto esticada continua esticada na mesma
+  escala. Várias peças juntas continuam como antes; Shift continua deformando.
+- **Contorno da peça ≠ traçado da figura (separados de vez):** desfeito o que a 1.6.9 fez (a linha impressa seguia o
+  traçado). **"Contorno da peça"** (⌗, cartão "Linhas impressas", menu "Contorno da peça (impresso)") é sempre o formato
+  do quadro (retângulo, redondo, preset, moldura, cantos). **"Traçado da figura (Silhouette)"** (aba Recorte, ✂, "Traçar a
+  figura") é só a linha vermelha da tela, a borda branca e o corte dos arquivos DXF/SVG; não imprime e não muda o contorno
+  da peça. Renderizador e PDF não usam mais o traçado nas linhas impressas.
+- **Borda branca (adesivo) visível na tela:** o branco sobre o papel branco não aparecia (e dentro do quadro a prévia da
+  foto tem fundo branco). Agora, só na tela, ganha uma sombra cinza do lado de fora do traçado, desenhada depois da foto.
+  Na impressão e nas exportações continua só o branco. Precisa de distância maior que 0 (dica da chave explica).
+- **WebP:** `ImagemWebp.ParaPng` converte com o leitor do Windows (WinRT `BitmapDecoder`, com transparência e EXIF) para
+  PNG em `%TEMP%\FotoPrint\webp\{guid}` (apagado depois de 1 dia junto com os PDFs), dentro de `ItemImagem.Carregar`;
+  a lista mostra o nome original (`NomeOriginal`). `.webp` entrou em `ItemImagem.Extensoes`, no filtro do "Adicionar
+  imagens" e em `IntegracaoWindows.ExtensoesPadrao`. Sem o codec do Windows, avisa para instalar "Extensões de Imagem da Web".
+
 ### Versão 1.6.9: só o PNG para o Studio, nomes mais claros e contorno por peça (14/12/2026, pedidos do usuário)
 - **Só o PNG basta** (decisão do usuário): o botão principal da aba Recorte e "Exportar para o Silhouette Studio (PNG na
   medida)" geram só o PNG (`ExportarPng.Silhouette(..., comDxf: false)`); DXF + PNG e SVG ficam como opções. No 2º teste

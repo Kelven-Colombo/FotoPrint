@@ -1,4 +1,4 @@
-﻿using FotoPrint.Core;
+using FotoPrint.Core;
 
 namespace FotoPrint.App;
 
@@ -12,7 +12,7 @@ sealed partial class MainForm
         {
             Title = "Adicionar imagens ou PDF",
             Multiselect = true,
-            Filter = "Imagens e PDF|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.pdf|Imagens|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff|PDF|*.pdf|Todos os arquivos|*.*",
+            Filter = "Imagens e PDF|*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.gif;*.tif;*.tiff;*.pdf|Imagens|*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.gif;*.tif;*.tiff|PDF|*.pdf|Todos os arquivos|*.*",
         };
         if (dlg.ShowDialog(this) == DialogResult.OK)
             await AdicionarArquivos(dlg.FileNames);

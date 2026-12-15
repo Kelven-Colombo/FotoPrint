@@ -218,8 +218,8 @@ sealed partial class MainForm
             ("Margem de segurança", _swMargem.Checked ? $"{_numMargem.Value:0.0} cm" : "Desligada"),
             ("Linhas impressas", (_presetEfetivo.LinhaCorte, _swLinhasBorda.Checked) switch
             {
-                (true, true) => "Contorno das fotos e guias até a borda",
-                (true, false) => "Contorno das fotos",
+                (true, true) => "Contorno da peça e guias até a borda",
+                (true, false) => "Contorno da peça",
                 (false, true) => "Só as guias até a borda",
                 _ => "Sem linhas",
             }),

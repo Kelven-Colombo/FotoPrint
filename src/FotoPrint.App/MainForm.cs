@@ -419,7 +419,11 @@ sealed partial class MainForm : Form
             if (origem < _preview.Pecas.Count && vazia < _preview.Pecas.Count)
                 PreencherMoldura(_preview.Pecas[vazia], _preview.Pecas[origem], tirarOrigem: true);
         };
-        _preview.Esticou += (esticadas, cortou) => _esticadas = (_paginaAtual, esticadas, cortou);
+        _preview.Esticou += (esticadas, cortou) =>
+        {
+            _esticadas = (_paginaAtual, esticadas, cortou);
+            _corteSeco = cortou ? _preview.CorteSeco : null;
+        };
         // Barra flutuante em cima da seleção, como a do Canva: o mais usado à mão; o resto no ⋯ (o menu da peça).
         _preview.BotoesDaBarra = () =>
         {

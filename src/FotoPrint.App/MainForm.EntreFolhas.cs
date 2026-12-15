@@ -268,6 +268,9 @@ sealed partial class MainForm
     /// <summary>Peças esticadas pela alça do lado (folha, peça → giro da foto), esperando o fim da edição.</summary>
     private (int Pagina, IReadOnlyDictionary<int, int> Pecas, bool Cortou)? _esticadas;
 
+    /// <summary>Corte seco da última esticada (peça, recorte, giro escolhido), vindo da prévia.</summary>
+    private (int Indice, Retangulo Recorte, int Rotacao)? _corteSeco;
+
     /// <summary>
     /// Terminou de esticar: como no Word, a foto fica deformada (esticada até a peça). As folhas ficam manuais (cada
     /// peça uma entrada) para só aquelas peças mudarem; a foto não gira sozinha depois disso.
@@ -285,6 +288,15 @@ sealed partial class MainForm
             if (cortar)
             {
                 var geral = _swCortar.Checked ? Encaixe.Preencher : Encaixe.Ajustar;
+                // Corte seco (Canva): a foto ficou parada; a peça mostra só o pedaço que estava dentro dela.
+                if (_corteSeco is { } seco && seco.Indice == i)
+                {
+                    item.Recorte = seco.Recorte;
+                    item.Rotacao = seco.Rotacao;
+                    item.DeslocX = item.DeslocY = 0;
+                    if (ModoLivreElementos) item.ProporcaoTravada = false;
+                    if (item.EncaixeCom(geral) == Encaixe.Esticar) continue; // esticada continua esticada, na mesma escala
+                }
                 item.EncaixeProprio = geral == Encaixe.Preencher ? null : Encaixe.Preencher;
                 if (ModoLivreElementos) item.ProporcaoTravada = false;
                 continue;

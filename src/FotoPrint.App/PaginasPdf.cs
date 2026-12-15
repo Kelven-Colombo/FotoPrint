@@ -68,10 +68,13 @@ static class PaginasPdf
     {
         try
         {
-            var raiz = new DirectoryInfo(Path.Combine(Path.GetTempPath(), "FotoPrint", "pdf"));
-            if (!raiz.Exists) return;
-            foreach (var d in raiz.EnumerateDirectories().Where(d => d.LastWriteTime < DateTime.Now.AddDays(-1)))
-                try { d.Delete(recursive: true); } catch { /* em uso: fica para a próxima */ }
+            foreach (var sub in new[] { "pdf", "webp" })
+            {
+                var raiz = new DirectoryInfo(Path.Combine(Path.GetTempPath(), "FotoPrint", sub));
+                if (!raiz.Exists) continue;
+                foreach (var d in raiz.EnumerateDirectories().Where(d => d.LastWriteTime < DateTime.Now.AddDays(-1)))
+                    try { d.Delete(recursive: true); } catch { /* em uso: fica para a próxima */ }
+            }
         }
         catch { /* não impede o programa de abrir */ }
     }

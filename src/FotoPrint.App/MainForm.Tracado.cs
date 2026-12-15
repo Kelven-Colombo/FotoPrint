@@ -14,8 +14,13 @@ public partial class MainForm
 
     /// <summary>Janelinha do traçado (✂ da barra, menu da peça). Muda ao vivo; ao fechar vira um passo do Ctrl+Z.</summary>
     private const string DicaLinhaVermelha =
-        "O contorno do corte em vermelho, só na tela, para conferir.\nNão sai na impressão nem no PDF: vai como linha de corte para o Silhouette.\n" +
-        "As linhas de corte impressas são as do menu \"Linhas de corte\" (separadas).";
+        "O traçado em vermelho, só na tela, para conferir.\nNão sai na impressão nem no PDF: vai como linha de corte para o Silhouette.\n" +
+        "O contorno impresso da peça é outra ferramenta (⌗ Linhas impressas).";
+
+    private const string DicaBranco =
+        "Pinta de branco o espaço entre a figura e o traçado, como a borda de um adesivo recortado.\n" +
+        "Precisa de distância maior que 0. No papel branco o branco não aparece: na tela ele ganha uma sombra cinza para dar para ver;\n" +
+        "faz diferença no PNG sem fundo (Silhouette) e em papel colorido, transparente ou adesivo vinil.";
 
     // ---- Aba Recorte começa com margem de 1,5 cm e espaço de 0,1 cm (pedido de 14/12/2026); ao sair, volta o que era ----
     private (bool Margem, decimal MargemCm, bool Espaco, decimal EspacoCm)? _opcoesAntesDoRecorte;
@@ -67,32 +72,32 @@ public partial class MainForm
 
         col.Controls.Add(new Label
         {
-            Text = "Traçar a forma da figura", AutoSize = true, Font = Tema.Fonte(11f, FontStyle.Bold), Margin = new Padding(0, 0, 0, Tema.E(2)),
+            Text = "Traçado da figura (Silhouette)", AutoSize = true, Font = Tema.Fonte(11f, FontStyle.Bold), Margin = new Padding(0, 0, 0, Tema.E(2)),
         });
         col.Controls.Add(new Label
         {
-            Text = "Como o \"Traçar\" do Silhouette: a linha de corte acompanha a borda do PNG sem fundo.",
+            Text = "O corte da máquina acompanha a borda do PNG sem fundo. Não imprime e não mexe no contorno da peça.",
             AutoSize = false, Width = largura, Height = Tema.E(36), Tag = "secundario", Font = Tema.Fonte(9), Margin = new Padding(0, 0, 0, Tema.E(6)),
         });
 
         bool ligado = fotos.All(f => f.TracadoMm != null);
         var chave = new Interruptor { Checked = ligado, Width = Tema.E(44) };
-        var linhaChave = LinhaOpcao(fotos.Count == 1 ? "Contorno pela forma" : $"Contorno pela forma ({fotos.Count} fotos)", chave, null, dicas,
-            "Ligado: o contorno segue a figura (a parte transparente do PNG fica de fora).\nDesligado: o contorno é a peça (retângulo, círculo...).");
+        var linhaChave = LinhaOpcao(fotos.Count == 1 ? "Traçar a figura" : $"Traçar a figura ({fotos.Count} fotos)", chave, null, dicas,
+            "Ligado: o corte da Silhouette segue a figura (a parte transparente do PNG fica de fora).\nDesligado: o corte é o formato da peça.");
         linhaChave.Width = largura;
         linhaChave.Height = Tema.E(42);
         linhaChave.Font = Tema.Fonte(10.5f, FontStyle.Bold);
         col.Controls.Add(linhaChave);
 
-        col.Controls.Add(new Label { Text = "Distância da figura", AutoSize = true, Tag = "secundario", Font = Tema.Fonte(9), Margin = new Padding(0, Tema.E(4), 0, Tema.E(4)) });
+        col.Controls.Add(new Label { Text = "Distância do traçado até a figura", AutoSize = true, Tag = "secundario", Font = Tema.Fonte(9), Margin = new Padding(0, Tema.E(4), 0, Tema.E(4)) });
         var distancia = new DeslizadorComNumero(0, 10, 0.1, 1, "mm") { Width = largura, Margin = new Padding(0, 0, 0, Tema.E(6)) };
         distancia.Valor = fotos[0].TracadoMm ?? TracadoPadraoMm;
-        dicas.SetToolTip(distancia.CampoNumero, "Quanto o contorno fica afastado da figura (0 = rente). 2 a 3 mm é o comum em adesivos.");
+        dicas.SetToolTip(distancia.CampoNumero, "Quanto o traçado fica afastado da figura (0 = rente). 2 a 3 mm é o comum em adesivos.");
         col.Controls.Add(distancia);
 
         var chaveBranco = new Interruptor { Checked = fotos.All(f => f.TracadoBranco), Width = Tema.E(44) };
         var linhaBranco = LinhaOpcao("Borda branca (adesivo)", chaveBranco, null, dicas,
-            "Pinta de branco o espaço entre a figura e o contorno, como a borda de um adesivo recortado.");
+            DicaBranco);
         linhaBranco.Width = largura;
         linhaBranco.Height = Tema.E(40);
         col.Controls.Add(linhaBranco);
@@ -106,7 +111,7 @@ public partial class MainForm
         var aviso = new Label
         {
             AutoSize = false, Width = largura, Height = Tema.E(36), Tag = "aviso", Font = Tema.Fonte(9), Margin = new Padding(0, Tema.E(6), 0, 0),
-            Text = "⚠ Sem fundo transparente: o contorno fica no formato da peça. Use um PNG sem fundo.",
+            Text = "⚠ Sem fundo transparente: o traçado fica no formato da peça. Use um PNG sem fundo.",
             Visible = false,
         };
         col.Controls.Add(aviso);
@@ -206,12 +211,12 @@ public partial class MainForm
         _swTracarLinha = new Interruptor { Width = Tema.E(44) };
         _distTracar = new DeslizadorComNumero(0, 10, 0.1, 1, "mm") { Width = largura, Margin = new Padding(0, 0, 0, Tema.E(4)) };
         _distTracar.Valor = TracadoPadraoMm;
-        dicas.SetToolTip(_distTracar.CampoNumero, "Quanto o contorno fica afastado da figura (0 = rente). 2 a 3 mm é o comum em adesivos.");
+        dicas.SetToolTip(_distTracar.CampoNumero, "Quanto o traçado fica afastado da figura (0 = rente). 2 a 3 mm é o comum em adesivos.");
         _alvoTracar = new Label { AutoSize = true, Font = Tema.Fonte(9, FontStyle.Bold), Tag = "ok", Margin = new Padding(0, Tema.E(2), 0, Tema.E(4)) };
         _avisoTracar = new Label
         {
             AutoSize = true, MaximumSize = new Size(largura, 0), Tag = "aviso", Font = Tema.Fonte(9), Visible = false,
-            Text = "⚠ Estas fotos não têm fundo transparente: o contorno fica no formato da peça. Use PNG sem fundo.",
+            Text = "⚠ Estas fotos não têm fundo transparente: o traçado fica no formato da peça. Use PNG sem fundo.",
             Margin = new Padding(0, Tema.E(4), 0, Tema.E(4)),
         };
         var btnStudio = new Botao { Text = "✂  Exportar para o Silhouette Studio", Estilo = EstiloBotao.Primario, Width = largura, Height = Tema.E(42), Margin = new Padding(0, Tema.E(10), 0, Tema.E(4)) };
@@ -228,10 +233,10 @@ public partial class MainForm
             Texto("Corte da Silhouette", forte: true),
             Texto("O corte da máquina, como o \"Traçar\" do Studio: acompanha a borda das figuras de PNG sem fundo. Não sai na impressão."),
             _alvoTracar,
-            Linha("Cortar pela forma da figura", _swTracar, "Ligado: o corte segue a figura (a parte transparente do PNG fica de fora).\nDesligado: o corte é a peça."),
-            Texto("Distância do corte até a figura"),
+            Linha("Traçar a figura", _swTracar, "Ligado: o corte segue a figura (a parte transparente do PNG fica de fora).\nDesligado: o corte é a peça."),
+            Texto("Distância do traçado até a figura"),
             _distTracar,
-            Linha("Borda branca (adesivo)", _swTracarBranco, "Pinta de branco o espaço entre a figura e o corte, como a borda de um adesivo."),
+            Linha("Borda branca (adesivo)", _swTracarBranco, DicaBranco),
             Linha("Ver o corte na tela (vermelho)", _swTracarLinha, DicaLinhaVermelha),
             _avisoTracar, btnStudio, btnDxf, btnSvg,
         ]);
