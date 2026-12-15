@@ -17,6 +17,9 @@ dotnet publish src/FotoPrint.App -c Release -r win-x64 --self-contained true `
 if ($LASTEXITCODE -ne 0) { Write-Host "Erro ao gerar o .exe." -ForegroundColor Red; exit 1 }
 
 $exe = Get-Item "dist\FotoPrint.exe"
+# O instalador e o mesmo programa com outro nome: aberto como "FotoPrint-Instalar.exe", mostra a tela de instalacao.
+Copy-Item $exe.FullName "dist\FotoPrint-Instalar.exe" -Force
 Write-Host ""
 Write-Host ("Pronto: {0}  ({1:N0} MB)" -f $exe.FullName, ($exe.Length / 1MB)) -ForegroundColor Green
-Write-Host "Copie esse arquivo para os PCs da loja (ex.: C:\FotoPrint\FotoPrint.exe)."
+Write-Host "Instalador: dist\FotoPrint-Instalar.exe (instala no PC, com atalhos e desinstalador)."
+Write-Host "Ou copie o FotoPrint.exe solto para os PCs da loja (ex.: C:\FotoPrint\FotoPrint.exe)."

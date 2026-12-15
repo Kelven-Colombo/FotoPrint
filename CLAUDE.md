@@ -876,6 +876,22 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - **Seletor de cores que "não abria":** aberto de dentro de uma janelinha, ela pegava o foco de volta e o seletor fechava
   ao perder o foco. Agora fecha só com clique fora dele (filtro de mensagens), Enter ou Esc.
 
+### Versão 1.8.1: instalador (15/12/2026, pedido do usuário)
+- **Sem ferramenta de fora** (não há Inno Setup/WiX no PC): o instalador É o FotoPrint.exe. O `publicar.ps1` copia
+  `dist\FotoPrint.exe` para `dist\FotoPrint-Instalar.exe`; aberto com "instalar"/"setup" no nome (ou `--instalar`),
+  `Program.Main` chama `Instalador.Tratar` e mostra o `InstaladorForm` (Instalador.cs) em vez do programa.
+- Instala só para o usuário (sem administrador) em `%LOCALAPPDATA%\Programs\FotoPrint\FotoPrint.exe`: atalho no menu
+  Iniciar (sempre) e na área de trabalho (chave), botão direito nas fotos e PDFs, duplo clique no .fotoprint e "Enviar
+  para" (chaves). A integração é ligada rodando o exe INSTALADO com `--integrar menu,projeto,enviar` (os caminhos ficam
+  os dele). Registra em "Aplicativos instalados" (HKCU `...\Uninstall\FotoPrint2`, com `UninstallString` =
+  `"exe" --desinstalar` e `QuietUninstallString` com `--silencioso`). Rodar de novo = "Atualizar" (mostra a versão
+  instalada); se o FotoPrint instalado estiver aberto, pede para fechar (não fecha sozinho).
+- **Desinstalar** (`--desinstalar`): confirma (opção de apagar também configurações/tamanhos/modelos), tira integração,
+  atalhos e o registro e apaga a pasta com um `cmd` depois que o processo fecha. Projetos salvos não são apagados.
+- Teste sem mexer no PC: `FOTOPRINT_INSTALAR_TESTE=<pasta>` troca a pasta, os atalhos e a chave ("FotoPrint2-Teste") e
+  não mexe na integração.
+- O FotoPrint.exe solto continua funcionando como antes (cópia direta para os PCs).
+
 ### Versão 1.8.0: página inicial, modelos, janela nova pelo atalho e foto na moldura (15/12/2026, pedidos do usuário)
 - **Página inicial (hub)** (`PaginaInicial.cs`, controle desenhado à mão com rolagem própria; ligação em `MainForm.Inicio.cs`):
   aparece ao abrir uma janela vazia (por cima de tudo abaixo do cabeçalho; o meio do cabeçalho some). Saudação, 5 atalhos

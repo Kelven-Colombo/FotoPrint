@@ -5,6 +5,9 @@ static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        // "FotoPrint-Instalar.exe" (ou --instalar), --desinstalar e --integrar: o instalador (Instalador.cs).
+        if (Instalador.Tratar(args)) return;
+
         // Já tem o FotoPrint aberto? Manda os arquivos para ele (ele decide a janela) e fecha.
         using var mutex = InstanciaUnica.TentarSerPrincipal();
         if (mutex == null && InstanciaUnica.EnviarParaPrincipal(args))
