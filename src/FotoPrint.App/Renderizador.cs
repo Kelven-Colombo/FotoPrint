@@ -53,6 +53,7 @@ static class Renderizador
         var contornosRetos = new List<(Retangulo Contorno, double Raio, FormaMoldura Forma, bool Linha)>(n); // peças retas (0/90/180/270): linhas normais
         var contornosTortos = new List<(Retangulo Contorno, double Giro, double Cx, double Cy, double Raio, FormaMoldura Forma, bool Linha)>(); // outros ângulos
         var tracados = new List<(List<PointF[]> Contornos, Retangulo Moldura, double Giro)>(); // "Traçar" (forma da figura)
+        var adesivos = new List<(List<PointF[]> Contornos, Retangulo Moldura, double Giro)>(); // linha impressa da borda branca
         var ocupado = new List<Retangulo>(n);                        // espaço que cada peça ocupa na folha
         for (int i = 0; i < n; i++)
         {
@@ -134,8 +135,16 @@ static class Renderizador
                 contornosTortos.Add((contornoPeca, giro, cx, cy, raio, forma, item.ContornoCom(preset.LinhaCorte)));
             // Traçado da figura (Silhouette): ferramenta separada do contorno da peça. Só a linha vermelha, e só na tela.
             if (tracado != null && mostrarCelulasVazias && MostrarTracadoNaTela) tracados.Add((tracado, moldura, giro));
+            if (tracado != null && item.TracadoBranco && EstiloCorte.AdesivoLinha) adesivos.Add((tracado, moldura, giro));
         }
 
+        // Borda branca do adesivo: linha IMPRESSA em volta dela (tesoura; e o "Traçar" do Studio passa a ver a borda).
+        if (adesivos.Count > 0) // também nos PNG do Silhouette (larguraLinhaCorteMm = 0): é parte da arte
+        {
+            using var linhaAdesivo = new Pen(EstiloCorte.AdesivoCor, (float)Math.Max(larguraLinhaCorteMm, EstiloCorte.AdesivoMm)) { LineJoin = LineJoin.Round };
+            foreach (var t in adesivos)
+                using (var p = TracadoPecas.Caminho(t.Contornos, t.Moldura, t.Giro)) g.DrawPath(linhaAdesivo, p);
+        }
         // Linha do traçado (corte do Silhouette): vermelha e SÓ na tela, separada das linhas de corte impressas (pedido de 14/12/2026).
         if (tracados.Count > 0)
         {

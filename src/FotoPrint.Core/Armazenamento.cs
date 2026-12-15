@@ -36,6 +36,10 @@ public sealed class ConfigApp
     /// <summary>Linhas de corte até a borda (refiladora): cor (ARGB) e espessura em mm. 0 = padrão.</summary>
     public int CorteBordaCor { get; set; }
     public double CorteBordaMm { get; set; }
+    /// <summary>Linha impressa em volta da borda branca do adesivo (traçado da figura): desligada, cor (ARGB) e mm; 0 = padrão.</summary>
+    public bool AdesivoSemLinha { get; set; }
+    public int AdesivoCor { get; set; }
+    public double AdesivoMm { get; set; }
     public bool LateralRecolhida { get; set; }
     /// <summary>Largura (px a 100%) da lista de fotos e da lateral de tamanhos, puxadas com o mouse; 0 = padrão.</summary>
     public int LarguraLista { get; set; }

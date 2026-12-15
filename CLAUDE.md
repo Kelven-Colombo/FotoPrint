@@ -876,6 +876,19 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - **Seletor de cores que "não abria":** aberto de dentro de uma janelinha, ela pegava o foco de volta e o seletor fechava
   ao perder o foco. Agora fecha só com clique fora dele (filtro de mensagens), Enter ou Esc.
 
+### Versão 1.7.1: linha da borda do adesivo e Ctrl no corte seco (15/12/2026, pedidos do usuário)
+- **Problema da "Borda branca (adesivo)":** (1) branco no papel branco não dá para ver na hora de cortar na tesoura;
+  (2) o "Traçar" do Silhouette Studio ignora o branco e traçava só a figura. Agora a borda branca ganha a **"Linha em volta
+  da borda (impressa)"** (aba Recorte e janelinha do traçado, `ControlesLinhaAdesivo`): chave (padrão ligada), espessura
+  (deslizador + número, 0,05–1 mm, padrão 0,2) e cor (padrão cinza escuro `90,90,90`; cor clara o Studio também ignora).
+  Global em `EstiloCorte.AdesivoLinha/AdesivoCor/AdesivoMm` (`ConfigApp.AdesivoSemLinha/AdesivoCor/AdesivoMm`). Sai na
+  prévia, impressão, PDF, PNG/JPEG e no PNG do Silhouette (`Renderizador`: lista `adesivos`, desenhada mesmo com
+  `larguraLinhaCorteMm = 0`; `ExportarPdf` idem). Fica no traçado (onde a máquina corta); na tela a vermelha passa por cima.
+  É do traçado da figura, não do "Contorno da peça" (que continua no formato do quadro).
+- **Ctrl no corte seco:** com Ctrl, puxar a alça do meio de um lado mexe o lado oposto igual, ao contrário (o centro fica),
+  sem passar da foto nos dois lados (`Core.EdicaoPagina.EsticarSimetrico`, com testes; `PreviewPagina.LimiteCorteSeco`).
+  A alça do lado aceita o clique com Ctrl já apertado (antes Ctrl + clique só somava à seleção).
+
 ### Versão 1.7.0: corte seco, ferramentas de contorno separadas e WebP (15/12/2026, pedidos do usuário)
 - **Corte seco nas alças do meio dos lados (como no Canva):** puxar a alça do lado (sem Shift) com UMA peça selecionada
   não mexe mais na foto (antes a foto era recentralizada e mudava de escala para preencher). A foto fica parada no lugar

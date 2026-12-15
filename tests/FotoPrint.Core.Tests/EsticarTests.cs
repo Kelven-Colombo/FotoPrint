@@ -58,4 +58,31 @@ public class EsticarTests
         Assert.Equal(new Retangulo(0, 0, 3000, 4000), pos.Origem);
         Assert.Equal(celula, pos.Destino);
     }
+
+    [Fact]
+    public void Simetrico_os_dois_lados_andam_igual_e_o_centro_fica()
+    {
+        var r = EdicaoPagina.EsticarSimetrico(new Retangulo(10, 10, 100, 50), Bordas.Direita, 90, 0, new Retangulo(-100, -100, 400, 400));
+        Assert.Equal(30, r.X, 6);
+        Assert.Equal(60, r.Largura, 6);
+        Assert.Equal(10, r.Y, 6);
+        Assert.Equal(50, r.Altura, 6);
+    }
+
+    [Fact]
+    public void Simetrico_para_no_limite_do_lado_mais_perto()
+    {
+        // Puxa a esquerda 30 para fora; a direita só pode sair 5 (limite em 115) → os dois saem 5.
+        var r = EdicaoPagina.EsticarSimetrico(new Retangulo(10, 10, 100, 50), Bordas.Esquerda, -20, 0, new Retangulo(-50, 0, 165, 100));
+        Assert.Equal(5, r.X, 6);
+        Assert.Equal(110, r.Largura, 6);
+    }
+
+    [Fact]
+    public void Simetrico_nao_fica_menor_que_o_minimo()
+    {
+        var r = EdicaoPagina.EsticarSimetrico(new Retangulo(0, 0, 100, 40), Bordas.Baixo, 0, -50, new Retangulo(0, 0, 100, 40));
+        Assert.Equal(5, r.Altura, 6);
+        Assert.Equal(17.5, r.Y, 6);
+    }
 }

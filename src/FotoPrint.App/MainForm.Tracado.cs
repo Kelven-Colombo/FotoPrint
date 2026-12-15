@@ -19,8 +19,43 @@ public partial class MainForm
 
     private const string DicaBranco =
         "Pinta de branco o espaço entre a figura e o traçado, como a borda de um adesivo recortado.\n" +
-        "Precisa de distância maior que 0. No papel branco o branco não aparece: na tela ele ganha uma sombra cinza para dar para ver;\n" +
-        "faz diferença no PNG sem fundo (Silhouette) e em papel colorido, transparente ou adesivo vinil.";
+        "Precisa de distância maior que 0. Para ver e cortar a borda, use a \"Linha em volta da borda\" (impressa).";
+
+    private const string DicaLinhaAdesivo =
+        "Linha IMPRESSA em volta da borda branca, para cortar na tesoura (branco no papel branco não aparece).\n" +
+        "Também faz o \"Traçar\" do Silhouette Studio pegar a borda inteira: ele ignora o branco e só traçaria a figura.\n" +
+        "Cinza escuro funciona no Studio; cor muito clara ele também ignora.";
+
+    /// <summary>Linha impressa da borda branca: chave, espessura e cor (valem para todas as fotos com borda branca).</summary>
+    private List<Control> ControlesLinhaAdesivo(int largura, ToolTip dicas, Action<bool>? dialogoAberto = null)
+    {
+        var chave = new Interruptor { Checked = EstiloCorte.AdesivoLinha, Width = Tema.E(44) };
+        var linha = LinhaOpcao("Linha em volta da borda (impressa)", chave, null, dicas, DicaLinhaAdesivo);
+        linha.Width = largura;
+        linha.Height = Tema.E(40);
+        var rotuloEsp = new Label { Text = "Espessura da linha da borda", AutoSize = true, Tag = "secundario", Font = Tema.Fonte(9), Margin = new Padding(0, Tema.E(2), 0, Tema.E(4)) };
+        // Como no Canva: deslizador + número.
+        var espessura = new DeslizadorComNumero(0.05, 1, 0.05, 2, "mm") { Width = largura, Margin = new Padding(0, 0, 0, Tema.E(6)) };
+        espessura.Valor = EstiloCorte.AdesivoMm;
+        dicas.SetToolTip(espessura.CampoNumero, "Espessura da linha em volta da borda branca (0,2 mm é o padrão).");
+        var rotuloCor = new Label { Text = "Cor da linha da borda", AutoSize = true, Tag = "secundario", Font = Tema.Fonte(9), Margin = new Padding(0, 0, 0, Tema.E(2)) };
+        var cores = new EscolhaCor { Cor = EstiloCorte.AdesivoCor, Margin = new Padding(0, 0, 0, Tema.E(4)) };
+        void Mudou(bool gravar)
+        {
+            EstiloCorte.Guardar(_config);
+            if (gravar) SalvarConfig();
+            _preview.Invalidate();
+            PedirMiniaturas();
+        }
+        void Ativos() => espessura.Enabled = cores.Enabled = rotuloEsp.Enabled = rotuloCor.Enabled = chave.Checked;
+        chave.CheckedChanged += (_, _) => { EstiloCorte.AdesivoLinha = chave.Checked; Ativos(); Mudou(true); };
+        espessura.Mudou += v => { EstiloCorte.AdesivoMm = v; Mudou(false); };
+        espessura.Concluiu += (_, _) => Mudou(true);
+        cores.Escolheu += c => { EstiloCorte.AdesivoCor = c; Mudou(true); };
+        if (dialogoAberto != null) cores.DialogoAberto += dialogoAberto;
+        Ativos();
+        return [linha, rotuloEsp, espessura, rotuloCor, cores];
+    }
 
     // ---- Aba Recorte começa com margem de 1,5 cm e espaço de 0,1 cm (pedido de 14/12/2026); ao sair, volta o que era ----
     private (bool Margem, decimal MargemCm, bool Espaco, decimal EspacoCm)? _opcoesAntesDoRecorte;
@@ -101,6 +136,12 @@ public partial class MainForm
         linhaBranco.Width = largura;
         linhaBranco.Height = Tema.E(40);
         col.Controls.Add(linhaBranco);
+        foreach (var c in ControlesLinhaAdesivo(largura, dicas, aberto =>
+                 {
+                     popup.AutoClose = !aberto;
+                     if (_popupFiltro != null) _popupFiltro.Pausado = aberto;
+                 }))
+            col.Controls.Add(c);
 
         var chaveLinha = new Interruptor { Checked = Renderizador.MostrarTracadoNaTela, Width = Tema.E(44) };
         var linhaLinha = LinhaOpcao("Linha vermelha na tela", chaveLinha, null, dicas, DicaLinhaVermelha);
@@ -237,6 +278,7 @@ public partial class MainForm
             Texto("Distância do traçado até a figura"),
             _distTracar,
             Linha("Borda branca (adesivo)", _swTracarBranco, DicaBranco),
+            .. ControlesLinhaAdesivo(largura, dicas),
             Linha("Ver o corte na tela (vermelho)", _swTracarLinha, DicaLinhaVermelha),
             _avisoTracar, btnStudio, btnDxf, btnSvg,
         ]);

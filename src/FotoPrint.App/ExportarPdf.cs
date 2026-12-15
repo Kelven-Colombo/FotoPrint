@@ -78,6 +78,7 @@ static class ExportarPdf
         int n = Math.Min(pecas.Count, celulas.Count);
         var contornosRetos = new List<(Retangulo Contorno, double Raio, FormaMoldura Forma, bool Linha)>(n);
         var contornosTortos = new List<(Retangulo Contorno, double Giro, double Cx, double Cy, double Raio, FormaMoldura Forma, bool Linha)>();
+        var adesivos = new List<(List<PointF[]> Contornos, Retangulo Moldura, double Giro)>();
         for (int i = 0; i < n; i++)
         {
             var item = pecas[i];
@@ -118,7 +119,22 @@ static class ExportarPdf
                 contornosRetos.Add((EdicaoPagina.GirarRetangulo(contornoPeca, cx, cy, (int)Math.Round(giro)), raio, forma, item.ContornoCom(preset.LinhaCorte)));
             else
                 contornosTortos.Add((contornoPeca, giro, cx, cy, raio, forma, item.ContornoCom(preset.LinhaCorte)));
-            // O traçado da figura (Silhouette) é outra ferramenta: não mexe no contorno da peça e não sai no PDF.
+            // O traçado da figura (Silhouette) é outra ferramenta: não mexe no contorno da peça. Só a linha da borda branca sai.
+            if (tracado != null && item.TracadoBranco && EstiloCorte.AdesivoLinha) adesivos.Add((tracado, moldura, giro));
+        }
+
+        if (adesivos.Count > 0)
+        {
+            var c = EstiloCorte.AdesivoCor;
+            var linhaAdesivo = new XPen(XColor.FromArgb(c.A, c.R, c.G, c.B), EstiloCorte.AdesivoMm) { LineJoin = XLineJoin.Round };
+            foreach (var t in adesivos)
+            {
+                var estado = gfx.Save();
+                if (t.Giro != 0)
+                    gfx.RotateAtTransform(t.Giro, new XPoint(t.Moldura.X + t.Moldura.Largura / 2, t.Moldura.Y + t.Moldura.Altura / 2));
+                gfx.DrawPath(linhaAdesivo, CaminhoTracado(t.Contornos, t.Moldura));
+                gfx.Restore(estado);
+            }
         }
 
         bool algumContorno = contornosRetos.Any(t => t.Linha) || contornosTortos.Any(t => t.Linha);

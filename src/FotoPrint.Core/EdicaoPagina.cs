@@ -164,6 +164,33 @@ public static class EdicaoPagina
         return new Retangulo(x0, y0, x1 - x0, y1 - y0);
     }
 
+    /// <summary>
+    /// Como <see cref="Esticar"/>, mas o lado OPOSTO anda junto, ao contrário (Ctrl no corte seco, 15/12/2026): o centro
+    /// fica parado e os dois lados mudam igual. Cada lado fica dentro de <paramref name="limite"/> (o máximo até onde a
+    /// peça pode ir) e a peça não fica menor que <paramref name="minimo"/>.
+    /// </summary>
+    public static Retangulo EsticarSimetrico(Retangulo r, Bordas bordas, double ponteiroX, double ponteiroY, Retangulo limite,
+        double minimo = TamanhoMinimoMm)
+    {
+        double x0 = r.X, x1 = r.Direita, y0 = r.Y, y1 = r.Inferior;
+        // d > 0 = os dois lados entram; d < 0 = os dois saem.
+        static double Limitar(double d, double a0, double a1, double l0, double l1, double minimo) =>
+            Math.Clamp(d, Math.Min(0, Math.Max(l0 - a0, a1 - l1)), Math.Max(0, (a1 - a0 - minimo) / 2));
+        if (bordas.HasFlag(Bordas.Esquerda) || bordas.HasFlag(Bordas.Direita))
+        {
+            double d = bordas.HasFlag(Bordas.Esquerda) ? ponteiroX - x0 : x1 - ponteiroX;
+            d = Limitar(d, x0, x1, limite.X, limite.Direita, minimo);
+            (x0, x1) = (x0 + d, x1 - d);
+        }
+        if (bordas.HasFlag(Bordas.Cima) || bordas.HasFlag(Bordas.Baixo))
+        {
+            double d = bordas.HasFlag(Bordas.Cima) ? ponteiroY - y0 : y1 - ponteiroY;
+            d = Limitar(d, y0, y1, limite.Y, limite.Inferior, minimo);
+            (y0, y1) = (y0 + d, y1 - d);
+        }
+        return new Retangulo(x0, y0, x1 - x0, y1 - y0);
+    }
+
     /// <summary>Estica o grupo como um bloco: cada peça muda de largura e altura na mesma escala do bloco.</summary>
     public static List<Retangulo> EsticarGrupo(IReadOnlyList<Retangulo> grupo, Bordas bordas,
         double ponteiroX, double ponteiroY, Retangulo area)

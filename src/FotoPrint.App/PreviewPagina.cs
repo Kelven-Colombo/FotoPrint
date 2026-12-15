@@ -719,9 +719,10 @@ sealed class PreviewPagina : Control
                 EdicaoIniciada?.Invoke();
                 return;
             }
-            if (!ctrl && PodeEsticar && !SelecaoBloqueada && AlcaLadoEm(e.Location) is var lado && lado != Bordas.Nenhuma)
+            if (PodeEsticar && !SelecaoBloqueada && AlcaLadoEm(e.Location) is var lado && lado != Bordas.Nenhuma)
             {
-                // Como no Canva: a alça do lado corta a foto; com Shift, deforma (estica).
+                // Como no Canva: a alça do lado corta a foto; com Shift, deforma (estica). Ctrl (pode já vir apertado):
+                // o lado oposto anda junto.
                 IniciarEsticar(lado, cortar: !ModifierKeys.HasFlag(Keys.Shift));
                 return;
             }
@@ -871,7 +872,10 @@ sealed class PreviewPagina : Control
             case Acao.Esticar:
             {
                 var (ex, ey) = _secoIndice >= 0 ? LimitarCorteSeco(mm.X, mm.Y) : (mm.X, mm.Y);
-                var esticado = EdicaoPagina.EsticarGrupo(_grupoInicial, _bordas, ex, ey, Livre);
+                // Ctrl no corte seco: o lado oposto anda junto (o centro fica), sem passar da foto dos dois lados.
+                var esticado = _secoIndice >= 0 && ModifierKeys.HasFlag(Keys.Control)
+                    ? [EdicaoPagina.EsticarSimetrico(_secoCaixa0, _bordas, mm.X, mm.Y, LimiteCorteSeco())]
+                    : EdicaoPagina.EsticarGrupo(_grupoInicial, _bordas, ex, ey, Livre);
                 var novos = PermitirSobrepor ? esticado : EdicaoPagina.SemSobrepor(_grupoUltimo, esticado, _fixos);
                 _grupoUltimo = novos;
                 var mudancas = new Dictionary<int, Retangulo>();
@@ -1274,6 +1278,17 @@ sealed class PreviewPagina : Control
         _secoCaixa0 = _grupoInicial[0];
         _secoRot = rot;
         _secoIndice = i;
+    }
+
+    /// <summary>Até onde a caixa da peça pode ir em cada lado no corte seco (a foto; se a peça já passava, onde ela está).</summary>
+    private Retangulo LimiteCorteSeco()
+    {
+        var c = _secoCaixa0;
+        var a = _secoAreaVis0;
+        var f = _secoFotoVis;
+        double x0 = Math.Min(f.X - (a.X - c.X), c.X), x1 = Math.Max(f.Direita + (c.Direita - a.Direita), c.Direita);
+        double y0 = Math.Min(f.Y - (a.Y - c.Y), c.Y), y1 = Math.Max(f.Inferior + (c.Inferior - a.Inferior), c.Inferior);
+        return new Retangulo(x0, y0, x1 - x0, y1 - y0);
     }
 
     /// <summary>A borda puxada não passa da foto (se a peça já passava, não cresce mais para aquele lado).</summary>
