@@ -1,4 +1,4 @@
-using System.Drawing.Drawing2D;
+﻿using System.Drawing.Drawing2D;
 using FotoPrint.Core;
 
 namespace FotoPrint.App;
@@ -150,6 +150,7 @@ partial class MainForm
         }
         var nova = foto.CriarCopia();
         nova.Vazia = false;
+        nova.NaMoldura = true;
         nova.Copias = vazia.Copias;
         nova.MolduraEstilo = vazia.MolduraEstilo;
         nova.Arredondar = vazia.Arredondar;
@@ -171,6 +172,107 @@ partial class MainForm
         Recalcular();
         SelecionarItensNaFolha([nova]);
         Avisar("Foto na moldura. Duplo clique para ajustar o enquadramento.", desfazer: true);
+    }
+
+    /// <summary>A moldura vazia que fica no lugar de uma foto emoldurada (mesmo lugar, tamanho, forma e moldura).</summary>
+    private static ItemImagem? VaziaNoLugarDe(ItemImagem foto)
+    {
+        ItemImagem vazia;
+        try { vazia = ItemImagem.Carregar(ArquivoMolduraVazia()); }
+        catch (Exception ex) { Registro.Erro("Moldura vazia", ex); return null; }
+        vazia.Vazia = true;
+        vazia.NomeOriginal = "Moldura vazia" + (foto.MolduraEstilo != null ? $" ({foto.MolduraEstilo.Nome})" : "");
+        vazia.Copias = 1;
+        vazia.MolduraEstilo = foto.MolduraEstilo;
+        vazia.Arredondar = foto.Arredondar;
+        vazia.LarguraMm = foto.LarguraMm;
+        vazia.AlturaMm = foto.AlturaMm;
+        vazia.ProporcaoTravada = false;
+        vazia.ProntaLarguraMm = foto.ProntaLarguraMm;
+        vazia.ProntaAlturaMm = foto.ProntaAlturaMm;
+        vazia.FolhaFixa = foto.FolhaFixa;
+        vazia.MolduraFixa = foto.MolduraFixa;
+        vazia.GiroFixo = foto.GiroFixo;
+        vazia.Grupo = foto.Grupo;
+        vazia.Bloqueada = foto.Bloqueada;
+        vazia.ContornoProprio = foto.ContornoProprio;
+        vazia.EncaixeProprio = Encaixe.Preencher;
+        return vazia;
+    }
+
+    /// <summary>
+    /// Delete numa foto que está dentro de uma moldura (como no Canva): sai só a foto, a moldura fica vazia no mesmo
+    /// lugar. As outras peças selecionadas (sem moldura) são excluídas como sempre. Um passo do Ctrl+Z.
+    /// </summary>
+    /// <returns>False = nenhuma peça da seleção estava numa moldura (o excluir normal segue).</returns>
+    private bool EsvaziarMolduras(IReadOnlyList<int> indices)
+    {
+        var emolduradas = indices.Where(i => i >= 0 && i < _preview.Pecas.Count && _preview.Pecas[i].NaMoldura).ToList();
+        if (emolduradas.Count == 0 || _modoPoster) return false;
+        _preview.CancelarRecorte();
+        var resto = indices.Except(emolduradas).ToList();
+        int trocadas = 0;
+        foreach (var foto in emolduradas.Select(i => _preview.Pecas[i]).Distinct().ToList())
+        {
+            int k = _itens.IndexOf(foto);
+            if (k < 0 || VaziaNoLugarDe(foto) is not { } vazia) continue;
+            if (foto.Copias > 1)
+            {
+                // Várias cópias na grade: só uma vira moldura vazia (entra logo depois, no lugar seguinte).
+                foto.Copias--;
+                _itens.Insert(k + 1, vazia);
+            }
+            else _itens[k] = vazia; // a foto não é descartada: o Ctrl+Z traz de volta
+            trocadas++;
+        }
+        if (trocadas == 0) return false;
+        RecriarLinhas();
+        Recalcular();
+        // As peças sem moldura da mesma seleção: as posições continuam as mesmas (a vazia tem o tamanho da foto).
+        if (resto.Count > 0) { RemoverSelecao(resto); return true; }
+        _preview.LimparSelecao();
+        Avisar(trocadas == 1 ? "Foto tirada da moldura. Delete de novo exclui a moldura." : $"{trocadas} fotos tiradas das molduras.", desfazer: true);
+        return true;
+    }
+
+    /// <summary>
+    /// "Desanexar a foto da moldura" (como no Canva): a moldura fica vazia no lugar e a foto vira uma peça solta por
+    /// cima, no tamanho em que aparecia (sem a forma e sem a moldura), um pouco deslocada para dar para ver as duas.
+    /// </summary>
+    private void DesanexarDaMoldura(int indice)
+    {
+        if (_modoPoster || indice < 0 || indice >= _preview.Pecas.Count || !_preview.Pecas[indice].NaMoldura) return;
+        if (!PodeMexerEntreFolhas(avisar: true)) return;
+        _preview.CancelarRecorte();
+        int p = FolhaAtivaValida;
+        var mapa = FixarTodasAsFolhas(); // cada peça vira uma entrada fixa (cópia 1), no lugar onde está
+        if (!mapa.TryGetValue((p, indice), out var foto) || VaziaNoLugarDe(foto) is not { } vazia) return;
+        int k = _itens.IndexOf(foto);
+        if (k < 0) return;
+        _itens[k] = vazia;
+
+        // A foto solta: o tamanho em que ela aparecia dentro da moldura (cobrindo o quadro), na proporção dela.
+        var quadro = foto.MolduraFixa;
+        double pl = Math.Max(1, foto.Rotacao % 180 == 0 ? foto.LarguraPx : foto.AlturaPx);
+        double pa = Math.Max(1, foto.Rotacao % 180 == 0 ? foto.AlturaPx : foto.LarguraPx);
+        double escala = Math.Max(quadro.Largura / pl, quadro.Altura / pa);
+        double l = pl * escala, a = pa * escala;
+        double cx = quadro.X + quadro.Largura / 2 + 5, cy = quadro.Y + quadro.Altura / 2 + 5;
+        foto.NaMoldura = false;
+        foto.MolduraEstilo = null;
+        foto.Arredondar = 0;
+        foto.EncaixeProprio = null;
+        foto.DeslocX = foto.DeslocY = 0;
+        foto.Grupo = 0;
+        foto.Bloqueada = false;
+        foto.ProporcaoTravada = true;
+        foto.ProntaLarguraMm = foto.ProntaAlturaMm = 0;
+        GravarMolduraFixa(foto, new Retangulo(cx - l / 2, cy - a / 2, l, a)); // nos prontos vira a medida própria
+        _itens.Insert(k + 1, foto); // por cima da moldura
+        RecriarLinhas();
+        Recalcular();
+        SelecionarItensNaFolha([foto]);
+        Avisar("Foto desanexada: a moldura ficou vazia embaixo dela.", desfazer: true);
     }
 
     /// <summary>Estilo copiado com Ctrl+Alt+C (como o "Copiar estilo" do Canva): moldura, cantos e foto no quadro.</summary>

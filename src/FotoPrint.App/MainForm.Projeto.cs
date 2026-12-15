@@ -22,6 +22,7 @@ sealed partial class MainForm
             mi.Click += (_, _) => acao();
             menu.Items.Add(mi);
         }
+        Item("🏠  Página inicial", null, MostrarInicio);
         Item("🗗  Nova janela (outro trabalho)", "Ctrl+Shift+N", () => Janelas.Atual?.NovaJanela(null, this));
         menu.Items.Add(new ToolStripSeparator());
         Item("🗋  Novo", "Ctrl+N", NovoProjeto);
@@ -29,6 +30,7 @@ sealed partial class MainForm
         menu.Items.Add(new ToolStripSeparator());
         Item("💾  Salvar projeto", "Ctrl+S", () => SalvarProjeto(comoNovo: false));
         Item("💾  Salvar projeto como…", "Ctrl+Shift+S", () => SalvarProjeto(comoNovo: true));
+        Item("✦  Salvar como modelo…", null, SalvarComoModelo);
         menu.Items.Add(new ToolStripSeparator());
         Item("📄  Exportar PDF (qualidade máxima)…", "Ctrl+E", ExportarPdfDialogo);
         Item("🖼  Exportar PNG (fundo transparente)…", "Ctrl+Shift+E", () => ExportarImagemDialogo(jpeg: false));
@@ -52,6 +54,7 @@ sealed partial class MainForm
     {
         Text = _arquivoProjeto != null
             ? $"{Path.GetFileNameWithoutExtension(_arquivoProjeto)}{(ProjetoAlterado ? " •" : "")} — FotoPrint"
+            : _nomeModelo != null ? $"{_nomeModelo} (novo, do modelo) — FotoPrint"
             : _numeroJanela > 1 ? $"FotoPrint — janela {_numeroJanela}"
             : "FotoPrint — MC Serviços";
     }
@@ -72,6 +75,7 @@ sealed partial class MainForm
         if (!ConfirmarDescartarProjeto() || _estadoInicial == null) return;
         Restaurar(_estadoInicial with { Itens = [], Fora = null });
         _arquivoProjeto = null;
+        _nomeModelo = null;
         _estadoSalvo = null;
         ZerarHistorico();
         AtualizarTitulo();
@@ -105,8 +109,11 @@ sealed partial class MainForm
         Cursor = Cursors.WaitCursor;
         try
         {
-            Projeto.Salvar(arquivo, DadosDoProjeto(), _itens);
+            using (var mini = MiniaturaDoTrabalho())
+                Projeto.Salvar(arquivo, DadosDoProjeto(), _itens, mini);
             _arquivoProjeto = arquivo;
+            _nomeModelo = null;
+            AdicionarRecente(arquivo);
             _estadoSalvo = CapturarEstado();
             AtualizarTitulo();
             return true;
@@ -198,6 +205,7 @@ sealed partial class MainForm
             }
             item.NomeOriginal = f.NomeOriginal;
             item.Vazia = f.Vazia;
+            item.NaMoldura = f.NaMoldura && !f.Vazia;
             if (f.DpiMedida > 0) item.DpiDaMedida = f.DpiMedida;
             item.PaginaPdf = f.PaginaPdf;
             Retangulo? recorte = f.Recorte is [var x, var y, var l, var a] ? new Retangulo(x, y, l, a) : null;
@@ -207,19 +215,32 @@ sealed partial class MainForm
                 f.LarguraMm, f.AlturaMm, f.Travada, recorte, folha, moldura, folha >= 0 ? f.Giro : 0, f.EspelharH, f.EspelharV,
                 f.ProntaLarguraMm, f.ProntaAlturaMm, f.Encaixe, folha >= 0 ? f.Grupo : 0, Math.Clamp(f.Arredondar, 0, 1), folha >= 0 && f.Bloqueada,
                 f.MolduraEstilo is { Vazia: false } mol ? mol : null, f.Contorno,
-                f.Tracado is double t ? Math.Clamp(t, 0, 20) : null, f.TracadoBranco));
+                f.Tracado is double t ? Math.Clamp(t, 0, 20) : null, f.TracadoBranco, f.NaMoldura && !f.Vazia));
         }
         return (dados, itens);
     }
 
-    private async Task AbrirProjeto(string arquivo)
+    /// <param name="modelo">Nome do modelo: abre como trabalho NOVO (sem nome de arquivo; salvar pede um).</param>
+    private async Task AbrirProjeto(string arquivo, string? modelo = null)
     {
         if (!ConfirmarDescartarProjeto()) return;
         Cursor = Cursors.WaitCursor;
         try
         {
             var (dados, itens) = await Task.Run(() => CarregarProjeto(arquivo));
-            NaTela(() => AplicarProjeto(arquivo, dados, itens));
+            NaTela(() =>
+            {
+                AplicarProjeto(arquivo, dados, itens);
+                if (modelo != null)
+                {
+                    _arquivoProjeto = null;
+                    _estadoSalvo = null;
+                    _nomeModelo = modelo;
+                    AtualizarTitulo();
+                    Avisar("Modelo aberto. Arraste as fotos da lista (ou do Windows) para dentro das molduras.", ms: 6000);
+                }
+                else AdicionarRecente(arquivo);
+            });
         }
         catch (Exception ex)
         {

@@ -539,6 +539,7 @@ sealed partial class MainForm
     private void RemoverSelecao(IReadOnlyList<int> indices)
     {
         if (ImpedidoPelaTrava(indices)) return;
+        if (EsvaziarMolduras(indices)) return; // foto numa moldura: sai só a foto (como no Canva)
         if (!_soltas || _modoPoster || !PodeMexerEntreFolhas(avisar: false)) { RemoverPecas(PecasPorFoto(indices)); return; }
         _preview.CancelarRecorte();
         int p = FolhaAtivaValida;

@@ -196,6 +196,11 @@ sealed class ItemImagem : IDisposable
     /// lista). Na tela aparece cinza com um desenho de foto; na impressão e nas exportações a foto não sai.
     /// </summary>
     public bool Vazia { get; set; }
+    /// <summary>
+    /// Foto que entrou numa moldura vazia (arrastada para dentro dela). Excluir tira só a foto (a moldura volta a ficar
+    /// vazia) e "Desanexar" solta a foto da moldura, como no Canva.
+    /// </summary>
+    public bool NaMoldura { get; set; }
     /// <summary>Encaixe desta foto: o dela, ou o geral.</summary>
     public Encaixe EncaixeCom(Encaixe geral) => EncaixeProprio ?? geral;
 
@@ -385,6 +390,7 @@ sealed class ItemImagem : IDisposable
         Arredondar = Arredondar,
         MolduraEstilo = MolduraEstilo,
         Vazia = Vazia,
+        NaMoldura = NaMoldura,
         _compartilhada = true,
     };
 
@@ -500,11 +506,11 @@ sealed class ItemImagem : IDisposable
 sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int Rotacao, double LarguraMm, double AlturaMm, bool Travada,
     Retangulo? Recorte, int FolhaFixa = -1, Retangulo MolduraFixa = default, double GiroFixo = 0, bool EspelharH = false, bool EspelharV = false,
     double ProntaL = 0, double ProntaA = 0, Encaixe? Encaixe = null, int Grupo = 0, double Arredondar = 0, bool Bloqueada = false,
-    EstiloMoldura? MolduraEstilo = null, bool? Contorno = null, double? Tracado = null, bool TracadoBranco = false)
+    EstiloMoldura? MolduraEstilo = null, bool? Contorno = null, double? Tracado = null, bool TracadoBranco = false, bool NaMoldura = false)
 {
     public static FotoNaLista De(ItemImagem i) =>
         new(i, i.Copias, i.DeslocX, i.DeslocY, i.Rotacao, i.LarguraMm, i.AlturaMm, i.ProporcaoTravada, i.Recorte,
-            i.FolhaFixa, i.MolduraFixa, i.GiroFixo, i.EspelharH, i.EspelharV, i.ProntaLarguraMm, i.ProntaAlturaMm, i.EncaixeProprio, i.Grupo, i.Arredondar, i.Bloqueada, i.MolduraEstilo, i.ContornoProprio, i.TracadoMm, i.TracadoBranco);
+            i.FolhaFixa, i.MolduraFixa, i.GiroFixo, i.EspelharH, i.EspelharV, i.ProntaLarguraMm, i.ProntaAlturaMm, i.EncaixeProprio, i.Grupo, i.Arredondar, i.Bloqueada, i.MolduraEstilo, i.ContornoProprio, i.TracadoMm, i.TracadoBranco, i.NaMoldura);
 
     public void AplicarNoItem()
     {
@@ -525,6 +531,7 @@ sealed record FotoNaLista(ItemImagem Item, int Copias, double DX, double DY, int
         Item.ContornoProprio = Contorno;
         Item.TracadoMm = Tracado;
         Item.TracadoBranco = TracadoBranco;
+        Item.NaMoldura = NaMoldura;
         Item.Recorte = null; // espelho antes do recorte: senão o recorte guardado seria espelhado de novo
         Item.EspelharH = EspelharH;
         Item.EspelharV = EspelharV;

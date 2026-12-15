@@ -75,9 +75,10 @@ sealed class Janelas : ApplicationContext
         if (_tela == null) return;
         _tela.Post(_ =>
         {
+            // Abriu o FotoPrint de novo (atalho, menu Iniciar) sem arquivos: janela nova, como no Word.
+            if (arquivos.Length == 0) { NovaJanela().TrazerParaFrente(); return; }
             var alvo = _ultimaAtiva ?? _janelas.FirstOrDefault();
             alvo?.TrazerParaFrente();
-            if (arquivos.Length == 0) return;
             _pendentes.AddRange(arquivos);
             _timerChegada.Stop();
             _timerChegada.Start();

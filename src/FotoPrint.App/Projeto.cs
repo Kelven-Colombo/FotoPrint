@@ -50,6 +50,8 @@ sealed class FotoProjeto
     /// <summary>Traçado pela forma da figura (mm de afastamento; null = desligado) e borda branca.</summary>
     public double? Tracado { get; set; }
     public bool TracadoBranco { get; set; }
+    /// <summary>Foto dentro de uma moldura (excluir deixa a moldura vazia).</summary>
+    public bool NaMoldura { get; set; }
 }
 
 /// <summary>Peça movida/redimensionada/girada à mão.</summary>
@@ -114,12 +116,48 @@ static class Projeto
     public const string Extensao = ".fotoprint";
     public const string Filtro = "Projeto do FotoPrint (*.fotoprint)|*.fotoprint";
     private const string ArquivoDados = "projeto.json";
+    private const string ArquivoMiniatura = "miniatura.png";
+
+    /// <summary>Figurinha da 1ª folha guardada no projeto (null = projeto antigo ou sem).</summary>
+    public static Bitmap? LerMiniatura(string arquivo)
+    {
+        try
+        {
+            using var zip = ZipFile.OpenRead(arquivo);
+            var e = zip.GetEntry(ArquivoMiniatura);
+            if (e == null) return null;
+            using var leitura = e.Open();
+            using var ms = new MemoryStream();
+            leitura.CopyTo(ms);
+            ms.Position = 0;
+            using var img = Image.FromStream(ms);
+            return new Bitmap(img);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Só os dados (sem tirar as fotos do pacote): para desenhar a figurinha de um modelo sem miniatura.</summary>
+    public static ProjetoDados? LerDados(string arquivo) => LerDados(() => File.OpenRead(arquivo));
+
+    public static ProjetoDados? LerDados(Func<Stream> abrir)
+    {
+        try
+        {
+            using var fluxo = abrir();
+            using var zip = new ZipArchive(fluxo, ZipArchiveMode.Read);
+            var json = zip.GetEntry(ArquivoDados);
+            if (json == null) return null;
+            using var leitura = json.Open();
+            return JsonSerializer.Deserialize<ProjetoDados>(leitura, Armazenamento.Json);
+        }
+        catch { return null; }
+    }
 
     public static bool EhProjeto(string caminho) =>
         string.Equals(Path.GetExtension(caminho), Extensao, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Grava o projeto. Cada arquivo de foto entra uma vez só (cópias e "giradas só esta" apontam para ele).</summary>
-    public static void Salvar(string arquivo, ProjetoDados dados, IReadOnlyList<ItemImagem> itens)
+    public static void Salvar(string arquivo, ProjetoDados dados, IReadOnlyList<ItemImagem> itens, Bitmap? miniatura = null)
     {
         var temporario = arquivo + ".tmp";
         using (var fluxo = File.Create(temporario))
@@ -166,7 +204,14 @@ static class Projeto
                     Contorno = item.ContornoProprio,
                     Tracado = item.TracadoMm,
                     TracadoBranco = item.TracadoBranco,
+                    NaMoldura = item.NaMoldura,
                 });
+            }
+            if (miniatura != null)
+            {
+                // Figurinha da 1ª folha para a página inicial (recentes e modelos).
+                using var m = zip.CreateEntry(ArquivoMiniatura, CompressionLevel.NoCompression).Open();
+                miniatura.Save(m, System.Drawing.Imaging.ImageFormat.Png);
             }
             var entrada = zip.CreateEntry(ArquivoDados, CompressionLevel.Optimal);
             using var escrita = entrada.Open();

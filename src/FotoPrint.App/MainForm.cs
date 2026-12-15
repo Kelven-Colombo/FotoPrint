@@ -99,7 +99,10 @@ sealed partial class MainForm : Form
         _btnRefazer = new Botao { Text = "↷", Width = 42, Height = 40, Estilo = EstiloBotao.Fantasma, Margin = Padding.Empty, Font = Tema.Fonte(13) };
         dicas.SetToolTip(_btnDesfazer, "Desfazer (Ctrl+Z)");
         dicas.SetToolTip(_btnRefazer, "Refazer (Ctrl+Y)");
-        marca.Controls.AddRange([btnArquivo, _btnDesfazer, _btnRefazer]);
+        _btnInicio = new Botao { Text = "🏠", Width = 42, Height = 40, Estilo = EstiloBotao.Fantasma, Margin = new Padding(0, 0, 4, 0), Font = Tema.Fonte(12) };
+        dicas.SetToolTip(_btnInicio, "Página inicial: modelos, recentes e tamanhos");
+        _btnInicio.Click += (_, _) => AlternarInicio();
+        marca.Controls.AddRange([_btnInicio, btnArquivo, _btnDesfazer, _btnRefazer]);
 
         var acoes = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, WrapContents = false, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 11, 14, 0) };
         _btnTema = new Botao { Estilo = EstiloBotao.Fantasma, Width = 42, Height = 40, Font = Tema.Fonte(12), Margin = Padding.Empty };
@@ -495,6 +498,7 @@ sealed partial class MainForm : Form
         _escalada = true;
         AplicarLaterais();
         Tema.Aplicar(this);
+        MontarInicio(); // depois da escala: a página inicial já nasce na escala
 
         // Arrastar fotos/pastas do Windows para qualquer parte da janela.
         AllowDrop = true;
@@ -536,6 +540,8 @@ sealed partial class MainForm : Form
                 MessageBox.Show(this, string.Join("\n\n", _arm.Avisos), "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             if (arquivosIniciais.Length > 0)
                 ReceberArquivos(arquivosIniciais);
+            else if (!_config.SemPaginaInicial && _itens.Count == 0 && _arquivoProjeto == null)
+                MostrarInicio();
         };
     }
 

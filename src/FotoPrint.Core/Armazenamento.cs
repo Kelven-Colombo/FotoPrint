@@ -37,6 +37,10 @@ public sealed class ConfigApp
     public int CorteBordaCor { get; set; }
     public double CorteBordaMm { get; set; }
     /// <summary>Linha impressa em volta da borda branca do adesivo (traçado da figura): desligada, cor (ARGB) e mm; 0 = padrão.</summary>
+    /// <summary>Projetos abertos/salvos por último (página inicial), o mais novo primeiro.</summary>
+    public List<string> Recentes { get; set; } = [];
+    /// <summary>Não mostrar a página inicial ao abrir uma janela vazia.</summary>
+    public bool SemPaginaInicial { get; set; }
     public bool AdesivoSemLinha { get; set; }
     public int AdesivoCor { get; set; }
     public double AdesivoMm { get; set; }

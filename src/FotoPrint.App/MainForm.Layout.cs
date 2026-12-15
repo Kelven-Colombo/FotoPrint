@@ -9,6 +9,7 @@ sealed partial class MainForm
     private void Recalcular()
     {
         if (_presetAtual == null) return;
+        if (InicioAberto && _itens.Count > 0) EsconderInicio(); // chegou trabalho: sai da página inicial
         TrocarModoDasFixas();
         bool margem = _swMargem.Checked;
         if (ModoLivreElementos || _modoTamanho == ModoElementos)

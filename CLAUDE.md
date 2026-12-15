@@ -876,6 +876,28 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - **Seletor de cores que "não abria":** aberto de dentro de uma janelinha, ela pegava o foco de volta e o seletor fechava
   ao perder o foco. Agora fecha só com clique fora dele (filtro de mensagens), Enter ou Esc.
 
+### Versão 1.8.0: página inicial, modelos, janela nova pelo atalho e foto na moldura (15/12/2026, pedidos do usuário)
+- **Página inicial (hub)** (`PaginaInicial.cs`, controle desenhado à mão com rolagem própria; ligação em `MainForm.Inicio.cs`):
+  aparece ao abrir uma janela vazia (por cima de tudo abaixo do cabeçalho; o meio do cabeçalho some). Saudação, 5 atalhos
+  (Adicionar fotos em destaque, Folha em branco, Abrir projeto, Pôster, Recorte), **Modelos** (figurinha da folha, "Usar
+  modelo" sob o mouse, botão direito = excluir/mostrar na pasta, cartão "Criar um modelo"), **Abertos recentemente**
+  (`ConfigApp.Recentes`, até 12, com figurinha), **Tamanhos prontos** por categoria (miniatura com as peças; clique escolhe
+  o tamanho) e a chave "Mostrar esta página ao abrir" (`ConfigApp.SemPaginaInicial`). Soltar arquivos nela = adicionar.
+  Botão 🏠 no cabeçalho e "Página inicial" no Arquivo; Esc volta para a folha; some sozinha quando chega foto (`Recalcular`).
+- **Modelos** (`Modelos.cs`): projeto .fotoprint que abre como trabalho NOVO (sem nome; título "X (novo, do modelo)";
+  `AbrirProjeto(arquivo, modelo)`). De fábrica: recursos `Modelo.*` (pasta `src/FotoPrint.App/Modelos`, tirados para
+  %TEMP%\FotoPrint\modelos); o 1º é o **"Foto 3×4"** (6 molduras vazias 3,2 × 4,2 no alto de um A4, modelo da loja).
+  Da pessoa: Arquivo → "Salvar como modelo…" (`PedirNome`) grava em %AppData%\FotoPrint2\Modelos. Com trabalho na janela,
+  o modelo abre em janela nova.
+- **Miniatura no projeto:** todo projeto/modelo salvo leva `miniatura.png` (1ª folha, molduras vazias aparecem;
+  `MiniaturaDoTrabalho`, `Projeto.LerMiniatura`). Sem ela, `Modelos.Figurinha` desenha a folha pelas molduras do JSON.
+- **Atalho com o FotoPrint aberto = janela nova** (como no Word): `Janelas.Receber` sem arquivos abre `NovaJanela()`
+  (com a página inicial) em vez de só trazer a janela aberta para a frente.
+- **Foto dentro de moldura** (`ItemImagem.NaMoldura`, ligado em `PreencherMoldura`; no Ctrl+Z e no projeto):
+  **Delete/Excluir tira só a foto** e a moldura fica vazia no lugar (`EsvaziarMolduras`, chamado no começo de
+  `RemoverSelecao`; Delete de novo exclui a moldura). Menu da peça: **"Desanexar a foto da moldura"** (`DesanexarDaMoldura`):
+  a moldura fica vazia e a foto vira peça solta por cima, no tamanho em que aparecia, 5 mm deslocada, sem forma/moldura.
+
 ### Versão 1.7.1: linha da borda do adesivo e Ctrl no corte seco (15/12/2026, pedidos do usuário)
 - **Problema da "Borda branca (adesivo)":** (1) branco no papel branco não dá para ver na hora de cortar na tesoura;
   (2) o "Traçar" do Silhouette Studio ignora o branco e traçava só a figura. Agora a borda branca ganha a **"Linha em volta

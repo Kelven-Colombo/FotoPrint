@@ -160,6 +160,15 @@ sealed partial class MainForm
         while (foco is ContainerControl cc && cc.ActiveControl != null) foco = cc.ActiveControl;
         bool digitando = foco is TextBoxBase or NumericUpDown or ComboBox;
 
+        // Página inicial: Esc vai para a folha; os atalhos de arquivo (Ctrl+O, Ctrl+N...) continuam valendo,
+        // os de mexer na folha esperam.
+        if (InicioAberto && !digitando)
+        {
+            if (keyData == Keys.Escape) { EsconderInicio(); return true; }
+            if (keyData is Keys.Delete or Keys.Back or Keys.Left or Keys.Right or Keys.Up or Keys.Down
+                || keyData == (Keys.Control | Keys.A) || keyData == (Keys.Control | Keys.D)) return base.ProcessCmdKey(ref msg, keyData);
+        }
+
         // Modo de recorte: Enter aplica, Esc cancela; o resto espera o recorte terminar.
         if (_preview.Recortando && !digitando)
         {

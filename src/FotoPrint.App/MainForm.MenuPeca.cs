@@ -44,7 +44,13 @@ sealed partial class MainForm
         m.Item("⇄", "Recortar" + mais, () => RecortarPecas(indices), "Ctrl+X", dica: "Tira da folha para colar em outra (Ctrl+V)");
         m.Item("📋", "Colar", () => Colar(), "Ctrl+V", PodeColar());
         m.Item("⧉", "Duplicar" + mais, () => DuplicarSelecao(indices), "Ctrl+D");
-        m.Item("🗑", "Excluir" + mais, () => RemoverSelecao(indices), "Delete");
+        bool naMoldura = indices.Any(i => i >= 0 && i < _preview.Pecas.Count && _preview.Pecas[i].NaMoldura);
+        m.Item("🗑", naMoldura ? (pecas == 1 ? "Tirar a foto da moldura" : "Excluir (as molduras ficam vazias)") : "Excluir" + mais,
+            () => RemoverSelecao(indices), "Delete",
+            dica: naMoldura ? "A moldura fica vazia no lugar. Delete de novo exclui a moldura." : null);
+        if (naMoldura && pecas == 1 && !_modoPoster)
+            m.Item("◫", "Desanexar a foto da moldura", () => DesanexarDaMoldura(indices[0]),
+                dica: "A foto vira uma peça solta por cima e a moldura fica vazia embaixo");
         m.Item("⭳", "Baixar" + (pecas == 1 ? " esta foto" : mais) + "…", ExportarSelecaoDialogo, "Ctrl+Alt+E",
             dica: "Salva só o que está selecionado, em PNG, JPEG ou PDF, no tamanho das peças");
         m.Item("🖌", "Copiar estilo", () => CopiarEstilo(indices), "Ctrl+Alt+C",
