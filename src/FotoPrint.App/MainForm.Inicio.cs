@@ -10,6 +10,10 @@ sealed partial class MainForm
     private Botao _btnInicio = null!;
     /// <summary>Trabalho que veio de um modelo e ainda não foi salvo (o título mostra o nome do modelo).</summary>
     private string? _nomeModelo;
+    /// <summary>Como o trabalho estava ao abrir o modelo (modelo intocado não pede para salvar).</summary>
+    private EstadoTela? _estadoDoModelo;
+    /// <summary>Janela aberta pela página inicial de outra janela já com uma ação: não mostra a página inicial ao abrir.</summary>
+    private bool _pularInicio;
 
     private static string VersaoCurta
     {
@@ -32,16 +36,43 @@ sealed partial class MainForm
             }
             catch { return null; }
         };
-        inicio.AdicionarFotos += async () => await EscolherArquivos();
-        inicio.FolhaEmBranco += () => { EsconderInicio(); if (ModoAtual != 0) AlternarModo(0); };
+        // Cada atalho da página inicial COMEÇA algo. Com trabalho nesta janela, pergunta onde (PerguntarOnde):
+        // janela nova (padrão, o trabalho fica intacto) ou nesta janela. Nada muda o trabalho aberto sem a pessoa escolher.
+        inicio.AdicionarFotos += () =>
+        {
+            switch (PerguntarOnde("as fotos", ("Juntar ao trabalho aberto", $"As fotos entram em {NomeDoTrabalho}.")))
+            {
+                case Destino.NovaJanela: ComecarEmJanelaNova(j => _ = j.EscolherArquivos()); break;
+                case Destino.Aqui: _ = EscolherArquivos(); break;
+            }
+        };
+        inicio.FolhaEmBranco += () =>
+        {
+            switch (PerguntarOnde("uma folha em branco", Substituir("uma folha em branco")))
+            {
+                case Destino.NovaJanela: ComecarEmJanelaNova(j => { if (j.ModoAtual != 0) j.AlternarModo(0); }); break;
+                case Destino.Aqui:
+                    if (TemTrabalho) { NovoProjeto(); if (TemTrabalho) return; }
+                    EsconderInicio();
+                    if (ModoAtual != 0) AlternarModo(0);
+                    break;
+            }
+        };
         inicio.AbrirProjeto += AbrirProjetoDialogo;
-        inicio.Poster += () => { EsconderInicio(); AlternarModo(2); };
-        inicio.Recorte += () => { EsconderInicio(); AlternarModo(3); };
+        inicio.Poster += () => ComecarModo(2, "um pôster", "Fazer pôster com as fotos desta janela");
+        inicio.Recorte += () => ComecarModo(3, "o recorte (Silhouette)", "Usar o recorte com as fotos desta janela");
         inicio.NovoModelo += () =>
         {
-            EsconderInicio();
-            if (ModoAtual != 0) AlternarModo(0);
-            Avisar("Monte a folha (fotos, tamanhos ou molduras vazias: botão direito no papel). Depois: Arquivo → Salvar como modelo.", ms: 8000);
+            void Comecar(MainForm j)
+            {
+                if (j.ModoAtual != 0) j.AlternarModo(0);
+                j.Avisar("Monte a folha (fotos, tamanhos ou molduras vazias: botão direito no papel). Depois: Arquivo → Salvar como modelo.", ms: 8000);
+            }
+            switch (PerguntarOnde("um modelo novo", ("Fazer o modelo a partir deste trabalho", "Arquivo → Salvar como modelo guarda a folha como está.")))
+            {
+                case Destino.NovaJanela: ComecarEmJanelaNova(Comecar); break;
+                case Destino.Aqui: EsconderInicio(); Comecar(this); break;
+            }
         };
         inicio.AbrirModelo += UsarModelo;
         inicio.ExcluirModelo += ExcluirModelo;
@@ -54,12 +85,32 @@ sealed partial class MainForm
         };
         inicio.EscolherPreset += p =>
         {
-            EsconderInicio();
-            if (ModoAtual != 0) AlternarModo(0);
-            SelecionarPreset(p);
-            Avisar($"Tamanho {p.Nome} escolhido. Agora é só adicionar as fotos.");
+            void Usar(MainForm j)
+            {
+                if (j.ModoAtual != 0) j.AlternarModo(0);
+                j.SelecionarPreset(p);
+                j.Avisar($"Tamanho {p.Nome} escolhido. Agora é só adicionar as fotos.");
+            }
+            switch (PerguntarOnde($"o tamanho {p.Nome}", ($"Usar {p.Nome} no trabalho aberto", $"Muda o tamanho das fotos de {NomeDoTrabalho}.")))
+            {
+                case Destino.NovaJanela: ComecarEmJanelaNova(Usar); break;
+                case Destino.Aqui: EsconderInicio(); Usar(this); break;
+            }
         };
-        inicio.Soltou += async arquivos => await AdicionarArquivos(arquivos);
+        inicio.Soltou += arquivos =>
+        {
+            // Projeto solto na página inicial = abrir projeto.
+            if (arquivos.Length == 1 && string.Equals(Path.GetExtension(arquivos[0]), Projeto.Extensao, StringComparison.OrdinalIgnoreCase))
+            {
+                AbrirProjetoPerguntando(arquivos[0]);
+                return;
+            }
+            switch (PerguntarOnde("as fotos", ("Juntar ao trabalho aberto", $"As fotos entram em {NomeDoTrabalho}.")))
+            {
+                case Destino.NovaJanela: ComecarEmJanelaNova(j => _ = j.AdicionarArquivos(arquivos)); break;
+                case Destino.Aqui: _ = AdicionarArquivos(arquivos); break;
+            }
+        };
         inicio.MostrarAoAbrirMudou += mostrar => { _config.SemPaginaInicial = !mostrar; SalvarConfig(); };
         Controls.Add(inicio);
         Resize += (_, _) => PosicionarInicio();
@@ -103,6 +154,58 @@ sealed partial class MainForm
 
     private bool InicioAberto => _inicio?.Visible == true;
 
+    // ---------------- Onde começar: nesta janela ou numa nova ----------------
+
+    private enum Destino { Cancelar, Aqui, NovaJanela }
+
+    /// <summary>Esta janela tem um trabalho (fotos, molduras, folhas em branco ou um projeto aberto).</summary>
+    private bool TemTrabalho => !Vazia;
+
+    private (string Titulo, string Texto) Substituir(string oQue) =>
+        ("Substituir o trabalho desta janela", $"Fecha {NomeDoTrabalho} (pergunta se quer salvar) e abre {oQue} aqui.");
+
+    /// <summary>
+    /// Janela vazia: começa aqui sem perguntar. Com trabalho: pergunta (janela nova é o padrão, como no Word).
+    /// </summary>
+    private Destino PerguntarOnde(string oQue, (string Titulo, string Texto) aqui)
+    {
+        if (!TemTrabalho || Janelas.Atual == null) return Destino.Aqui;
+        var nova = new TaskDialogCommandLinkButton("Abrir numa janela nova", $"{Maiuscula(NomeDoTrabalho)} continua aberto nesta janela, do jeito que está.");
+        var aquiBotao = new TaskDialogCommandLinkButton(aqui.Titulo, aqui.Texto);
+        var r = TaskDialog.ShowDialog(this, new TaskDialogPage
+        {
+            Caption = "FotoPrint",
+            Heading = "Esta janela já tem um trabalho aberto",
+            Text = $"Onde abrir {oQue}?",
+            Icon = TaskDialogIcon.Information,
+            Buttons = { nova, aquiBotao, TaskDialogButton.Cancel },
+            DefaultButton = nova,
+            AllowCancel = true,
+        }, TaskDialogStartupLocation.CenterOwner);
+        return r == nova ? Destino.NovaJanela : r == aquiBotao ? Destino.Aqui : Destino.Cancelar;
+    }
+
+    private static string Maiuscula(string s) => s.Length == 0 ? s : char.ToUpper(s[0]) + s[1..];
+
+    /// <summary>Abre uma janela nova (sem a página inicial), faz a ação nela e devolve esta janela ao trabalho.</summary>
+    private void ComecarEmJanelaNova(Action<MainForm> acao)
+    {
+        EsconderInicio();
+        var janela = Janelas.Atual!.NovaJanela(null, this);
+        janela._pularInicio = true;
+        janela.TrazerParaFrente();
+        acao(janela);
+    }
+
+    private void ComecarModo(int modo, string oQue, string usarAqui)
+    {
+        switch (PerguntarOnde(oQue, (usarAqui, $"Vai para essa aba com {NomeDoTrabalho}.")))
+        {
+            case Destino.NovaJanela: ComecarEmJanelaNova(j => j.AlternarModo(modo)); break;
+            case Destino.Aqui: EsconderInicio(); AlternarModo(modo); break;
+        }
+    }
+
     private void AlternarInicio()
     {
         if (InicioAberto) EsconderInicio(); else MostrarInicio();
@@ -132,8 +235,7 @@ sealed partial class MainForm
             AtualizarInicio();
             return;
         }
-        if (!Vazia && Janelas.Atual != null) { Janelas.Atual.NovaJanela([arquivo], this); return; }
-        _ = AbrirProjeto(arquivo);
+        AbrirProjetoPerguntando(arquivo);
     }
 
     // ---------------- Modelos ----------------
@@ -142,13 +244,12 @@ sealed partial class MainForm
     private void UsarModelo(Modelo modelo)
     {
         if (!File.Exists(modelo.Arquivo)) { Avisar("O arquivo do modelo não foi encontrado."); AtualizarInicio(); return; }
-        if (!Vazia && Janelas.Atual != null)
+        var nome = $"o modelo \"{modelo.Nome}\"";
+        switch (PerguntarOnde(nome, Substituir(nome)))
         {
-            var janela = Janelas.Atual.NovaJanela(null, this);
-            janela.AbrirComoModelo(modelo);
-            return;
+            case Destino.NovaJanela: ComecarEmJanelaNova(j => j.AbrirComoModelo(modelo)); break;
+            case Destino.Aqui: EsconderInicio(); AbrirComoModelo(modelo); break;
         }
-        AbrirComoModelo(modelo);
     }
 
     internal void AbrirComoModelo(Modelo modelo) => _ = AbrirProjeto(modelo.Arquivo, modelo.Nome);

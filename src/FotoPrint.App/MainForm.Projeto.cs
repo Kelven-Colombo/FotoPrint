@@ -69,14 +69,41 @@ sealed partial class MainForm
         return r == DialogResult.No || SalvarProjeto(comoNovo: false);
     }
 
+    /// <summary>
+    /// Antes de TROCAR o trabalho desta janela por outro (novo, abrir, modelo): projeto salvo com mudanças pergunta se
+    /// salva; trabalho que nunca foi salvo (fotos soltas, modelo já mexido) pergunta se quer salvar como projeto.
+    /// False = a pessoa cancelou.
+    /// </summary>
+    private bool ConfirmarDescartarTrabalho()
+    {
+        if (_arquivoProjeto != null) return ConfirmarDescartarProjeto();
+        if (!TrabalhoSemSalvar) return true;
+        var r = MessageBox.Show(this, $"Salvar {NomeDoTrabalho} antes de fechar?\n\nSe não salvar, o que está nesta janela se perde.",
+            "FotoPrint", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+        if (r == DialogResult.Cancel) return false;
+        return r == DialogResult.No || SalvarProjeto(comoNovo: true);
+    }
+
+    /// <summary>Tem algo na janela que não está em nenhum arquivo (um modelo aberto e ainda intocado não conta).</summary>
+    private bool TrabalhoSemSalvar =>
+        _arquivoProjeto == null && (_itens.Count > 0 || _folhasEmBranco.Count > 0)
+        && (_estadoDoModelo == null || !Iguais(_estadoDoModelo, CapturarEstado()));
+
+    /// <summary>Como o trabalho aparece nas perguntas: "o projeto X", "o trabalho do modelo X" ou "as fotos desta janela".</summary>
+    private string NomeDoTrabalho =>
+        _arquivoProjeto != null ? $"o projeto \"{Path.GetFileNameWithoutExtension(_arquivoProjeto)}\""
+        : _nomeModelo != null ? $"o trabalho do modelo \"{_nomeModelo}\""
+        : "as fotos desta janela";
+
     /// <summary>Começa do zero (folha inteira, lista vazia) e esquece o projeto aberto.</summary>
     private void NovoProjeto()
     {
-        if (!ConfirmarDescartarProjeto() || _estadoInicial == null) return;
+        if (!ConfirmarDescartarTrabalho() || _estadoInicial == null) return;
         Restaurar(_estadoInicial with { Itens = [], Fora = null });
         _arquivoProjeto = null;
         _nomeModelo = null;
         _estadoSalvo = null;
+        _estadoDoModelo = null;
         ZerarHistorico();
         AtualizarTitulo();
     }
@@ -172,9 +199,18 @@ sealed partial class MainForm
     {
         using var dlg = new OpenFileDialog { Title = "Abrir projeto", Filter = Projeto.Filtro };
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
-        // Com trabalho nesta janela, o projeto abre numa janela nova (nada se perde, nada se mistura).
-        if (!Vazia && Janelas.Atual != null) Janelas.Atual.NovaJanela([dlg.FileName], this);
-        else _ = AbrirProjeto(dlg.FileName);
+        AbrirProjetoPerguntando(dlg.FileName);
+    }
+
+    /// <summary>Com trabalho nesta janela, pergunta: janela nova (padrão) ou substituir (perguntando se salva).</summary>
+    private void AbrirProjetoPerguntando(string arquivo)
+    {
+        var nome = $"o projeto \"{Path.GetFileNameWithoutExtension(arquivo)}\"";
+        switch (PerguntarOnde(nome, Substituir(nome)))
+        {
+            case Destino.NovaJanela: ComecarEmJanelaNova(j => _ = j.AbrirProjeto(arquivo)); break;
+            case Destino.Aqui: EsconderInicio(); _ = AbrirProjeto(arquivo); break;
+        }
     }
 
     /// <summary>Roda na janela (a tela só pode ser mexida por ela), venha de onde vier a chamada.</summary>
@@ -223,7 +259,7 @@ sealed partial class MainForm
     /// <param name="modelo">Nome do modelo: abre como trabalho NOVO (sem nome de arquivo; salvar pede um).</param>
     private async Task AbrirProjeto(string arquivo, string? modelo = null)
     {
-        if (!ConfirmarDescartarProjeto()) return;
+        if (!ConfirmarDescartarTrabalho()) return;
         Cursor = Cursors.WaitCursor;
         try
         {
@@ -236,10 +272,11 @@ sealed partial class MainForm
                     _arquivoProjeto = null;
                     _estadoSalvo = null;
                     _nomeModelo = modelo;
+                    _estadoDoModelo = CapturarEstado();
                     AtualizarTitulo();
                     Avisar("Modelo aberto. Arraste as fotos da lista (ou do Windows) para dentro das molduras.", ms: 6000);
                 }
-                else AdicionarRecente(arquivo);
+                else { _estadoDoModelo = null; AdicionarRecente(arquivo); }
             });
         }
         catch (Exception ex)
@@ -559,9 +596,23 @@ sealed partial class MainForm
         Avisar($"Salvo ({Medidas.FormatarCm(env.Largura)} × {Medidas.FormatarCm(env.Altura)} cm): {Path.GetFileName(arquivo)}");
     }
 
+    private bool _fecharSemPerguntar;
+
+    internal bool PodeFecharParaAtualizar()
+    {
+        if (TemTrabalho) TrazerParaFrente();
+        return ConfirmarDescartarTrabalho();
+    }
+
+    internal void FecharSemPerguntar()
+    {
+        _fecharSemPerguntar = true;
+        Close();
+    }
+
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (!ConfirmarDescartarProjeto()) e.Cancel = true;
+        if (!_fecharSemPerguntar && !ConfirmarDescartarProjeto()) e.Cancel = true;
         base.OnFormClosing(e);
     }
 

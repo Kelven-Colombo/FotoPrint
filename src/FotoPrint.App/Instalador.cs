@@ -54,6 +54,14 @@ static class Instalador
         string nome = Path.GetFileNameWithoutExtension(Environment.ProcessPath ?? "").ToLowerInvariant();
         bool instalar = primeiro == "--instalar" || (args.Length == 0 && (nome.Contains("instalar") || nome.Contains("setup")));
         if (primeiro == "--integrar") { Integrar(args.Length > 1 ? args[1] : ""); return true; }
+        if (primeiro == "--atualizar" && args.Length >= 3)
+        {
+            // Atualização com um clique (Atualizacao.cs): este é o instalador NOVO, baixado pelo FotoPrint antigo.
+            ApplicationConfiguration.Initialize();
+            Tema.Definir(Tema.WindowsEstaEscuro());
+            Atualizacao.Aplicar(args[1], int.TryParse(args[2], out var pid) ? pid : 0, abrir: !args.Contains("--nao-abrir"));
+            return true;
+        }
         if (!instalar && primeiro != "--desinstalar") return false;
 
         ApplicationConfiguration.Initialize();
@@ -140,6 +148,16 @@ static class Instalador
             using var p = Process.Start(new ProcessStartInfo(ExeInstalado, $"--integrar {string.Join(',', integrar.DefaultIfEmpty("nada"))}") { UseShellExecute = false });
             p?.WaitForExit(30000);
         }
+    }
+
+    /// <summary>Depois de atualizar: se o exe trocado é o instalado, a versão em "Aplicativos instalados" acompanha.</summary>
+    public static void AtualizarRegistro(string exeTrocado)
+    {
+        if (!string.Equals(Path.GetFullPath(exeTrocado), Path.GetFullPath(ExeInstalado), StringComparison.OrdinalIgnoreCase)) return;
+        using var k = Registry.CurrentUser.OpenSubKey(ChaveDesinstalar, writable: true);
+        if (k == null) return;
+        k.SetValue("DisplayVersion", Versao);
+        k.SetValue("EstimatedSize", (int)(new FileInfo(ExeInstalado).Length / 1024), RegistryValueKind.DWord);
     }
 
     private static void CriarAtalho(string arquivo)

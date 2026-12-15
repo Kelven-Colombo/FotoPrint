@@ -198,7 +198,7 @@ sealed partial class MainForm
     }
 
     /// <summary>Janela sem trabalho nenhum (sem fotos e sem projeto aberto): fotos de fora entram nela sem perguntar.</summary>
-    public bool Vazia => _itens.Count == 0 && _arquivoProjeto == null;
+    public bool Vazia => _itens.Count == 0 && _arquivoProjeto == null && _folhasEmBranco.Count == 0 && _foraDasFolhas.Count == 0;
 
     /// <summary>Arquivos mandados pelo Windows para ESTA janela (o gerenciador de janelas já decidiu).</summary>
     public async Task ReceberDeFora(List<string> arquivos)

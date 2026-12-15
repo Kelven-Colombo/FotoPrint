@@ -41,6 +41,8 @@ public sealed class ConfigApp
     public List<string> Recentes { get; set; } = [];
     /// <summary>Não mostrar a página inicial ao abrir uma janela vazia.</summary>
     public bool SemPaginaInicial { get; set; }
+    /// <summary>Não procurar versão nova no GitHub ao abrir (Configurações).</summary>
+    public bool SemProcurarAtualizacao { get; set; }
     public bool AdesivoSemLinha { get; set; }
     public int AdesivoCor { get; set; }
     public double AdesivoMm { get; set; }

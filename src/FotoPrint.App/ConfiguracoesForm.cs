@@ -79,6 +79,40 @@ sealed class ConfiguracoesForm : Form
             Margin = new Padding(0, 0, 0, 10),
         });
         raiz.Controls.Add(cardJanela);
+
+        // Atualizações (Atualizacao.cs): versão nova publicada no GitHub.
+        raiz.Controls.Add(new Label { Text = "Atualizações", AutoSize = true, Font = Tema.Fonte(13, FontStyle.Bold), Margin = new Padding(0, 10, 0, 4) });
+        var v = Atualizacao.VersaoAtual;
+        var cardAtualizar = new Panel { Width = 640, Height = 128, Tag = "superficie", Margin = new Padding(0, 0, 0, 12) };
+        var swProcurar = new Interruptor { Text = "Procurar versão nova ao abrir", Checked = !config.SemProcurarAtualizacao, Location = new Point(16, 64) };
+        swProcurar.CheckedChanged += (_, _) => { config.SemProcurarAtualizacao = !swProcurar.Checked; salvar(); };
+        var statusAtualizar = new Label { AutoSize = true, MaximumSize = new Size(330, 0), Tag = "secundario", Location = new Point(16, 38),
+            Text = $"Você está na versão {v.Major}.{v.Minor}.{v.Build}. Quando houver uma nova, aparece \"Atualizar\" no alto da janela." };
+        var btnProcurar = new Botao { Text = "Procurar agora", Width = 142, Height = 42, Location = new Point(480, 30) };
+        btnProcurar.Click += async (_, _) =>
+        {
+            btnProcurar.Enabled = false;
+            statusAtualizar.Text = "Procurando…";
+            var nova = await Atualizacao.ProcurarDeNovo();
+            if (IsDisposed) return;
+            btnProcurar.Enabled = true;
+            if (nova == null)
+            {
+                statusAtualizar.Text = $"Você está na versão mais nova ({v.Major}.{v.Minor}.{v.Build}). Sem internet, não dá para conferir.";
+                return;
+            }
+            statusAtualizar.Text = $"Versão {nova.Texto} disponível.";
+            foreach (var j in Janelas.Atual?.Todas ?? []) j.MostrarNovaVersao(nova);
+            // A atualização fecha as janelas: sai das Configurações antes e pergunta pela janela principal.
+            var dono = Owner;
+            Close();
+            if (dono != null) await Atualizacao.Iniciar(dono, nova);
+        };
+        cardAtualizar.Controls.AddRange([
+            new Label { Text = "Atualizar o FotoPrint", AutoSize = true, Font = Tema.Fonte(10.5f, FontStyle.Bold), Location = new Point(16, 12) },
+            statusAtualizar, swProcurar, btnProcurar,
+        ]);
+        raiz.Controls.Add(cardAtualizar);
         Controls.Add(raiz);
 
         _btnMenu.Click += (_, _) => Alternar(IntegracaoWindows.MenuInstalado, IntegracaoWindows.InstalarMenu, IntegracaoWindows.RemoverMenu);

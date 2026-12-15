@@ -136,6 +136,15 @@ sealed class Janelas : ApplicationContext
         else MainForm = outra;
     }
 
+    /// <summary>Antes de atualizar: cada janela com trabalho não salvo pergunta se salva. False = alguém cancelou.</summary>
+    public bool PodemFecharTodas() => _janelas.Where(j => !j.IsDisposed).ToList().All(j => j.PodeFecharParaAtualizar());
+
+    /// <summary>Fecha todas sem perguntar de novo (já perguntou em <see cref="PodemFecharTodas"/>); o programa termina.</summary>
+    public void FecharTodasParaAtualizar()
+    {
+        foreach (var j in _janelas.ToList()) j.FecharSemPerguntar();
+    }
+
     public static void SalvarConfig()
     {
         try { Arquivos.SalvarConfig(Config); }

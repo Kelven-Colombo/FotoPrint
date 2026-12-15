@@ -125,7 +125,11 @@ sealed partial class MainForm : Form
         var btnAtalhos = new Botao { Text = "?", Width = 42, Height = 40, Estilo = EstiloBotao.Fantasma, Font = Tema.Fonte(12, FontStyle.Bold), Margin = Padding.Empty };
         dicas.SetToolTip(btnAtalhos, "Atalhos do teclado (F1)");
         btnAtalhos.Click += (_, _) => MostrarAtalhos();
-        acoes.Controls.AddRange([_btnImprimirTopo, _btnTema, btnAtalhos, btnTelaCheia, btnConfig, btnPresets]);
+        // Versão nova no GitHub (Atualizacao.cs): aparece só quando existe.
+        _btnAtualizar = new Botao { Text = "⭳  Atualizar", Width = 150, Height = 40, Estilo = EstiloBotao.Ligado, Margin = new Padding(0, 0, 8, 0), Visible = false };
+        _btnAtualizar.Click += async (_, _) => { if (_novaVersao != null) await Atualizacao.Iniciar(this, _novaVersao); };
+        _dicaAtualizar = dicas;
+        acoes.Controls.AddRange([_btnImprimirTopo, _btnTema, btnAtalhos, btnTelaCheia, btnConfig, btnPresets, _btnAtualizar]);
 
         // Meio da faixa: « (lista) | Mover foto, Editar página, Alinhar... (ou Pôster inteiro | Folha a folha) | » (lateral)
         var barra = _barraCentro = new Panel { Dock = DockStyle.Fill, Padding = new Padding(4, 11, 4, 11) };
@@ -187,6 +191,7 @@ sealed partial class MainForm : Form
         }
         cabecalho.Resize += (_, _) => ConferirCabecalho();
         _btnImprimirTopo.VisibleChanged += (_, _) => ConferirCabecalho();
+        _btnAtualizar.VisibleChanged += (_, _) => ConferirCabecalho();
 
         // ---------- Esquerda: imagens ----------
         var esquerda = _painelEsquerdo = new Panel { Dock = DockStyle.Fill, Margin = new Padding(16, 12, 6, 0) };
@@ -540,8 +545,9 @@ sealed partial class MainForm : Form
                 MessageBox.Show(this, string.Join("\n\n", _arm.Avisos), "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             if (arquivosIniciais.Length > 0)
                 ReceberArquivos(arquivosIniciais);
-            else if (!_config.SemPaginaInicial && _itens.Count == 0 && _arquivoProjeto == null)
+            else if (!_pularInicio && !_config.SemPaginaInicial && _itens.Count == 0 && _arquivoProjeto == null)
                 MostrarInicio();
+            _ = ProcurarAtualizacao();
         };
     }
 

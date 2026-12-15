@@ -876,6 +876,32 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - **Seletor de cores que "não abria":** aberto de dentro de uma janelinha, ela pegava o foco de volta e o seletor fechava
   ao perder o foco. Agora fecha só com clique fora dele (filtro de mensagens), Enter ou Esc.
 
+### Versão 1.8.2: página inicial sem estragar o trabalho aberto e atualização com um clique (15/12/2026)
+- **Bug grave corrigido (relatado pelo usuário):** com um trabalho aberto (ex.: o modelo 3×4), voltar à página inicial e
+  escolher um tamanho mudava o trabalho aberto na hora (3×4 virava 10×15), e abrir outro modelo ia para uma janela nova
+  sem avisar. **Regra agora:** todo atalho da página inicial (modelo, recente, abrir projeto, tamanho, adicionar fotos,
+  soltar arquivos, folha em branco, pôster, recorte, criar modelo) passa por `PerguntarOnde` (MainForm.Inicio.cs).
+  Janela vazia começa direto; com trabalho (`TemTrabalho` = `!Vazia`, que agora conta folhas em branco e peças fora das
+  folhas), aparece "Esta janela já tem um trabalho aberto": **Abrir numa janela nova** (padrão; `ComecarEmJanelaNova`,
+  com `_pularInicio` para a janela nova não abrir na página inicial), **Substituir / Usar no trabalho aberto**, ou Cancelar.
+  Código novo na página inicial: sempre por `PerguntarOnde`, nunca mexer direto no trabalho.
+- **Salvar antes de trocar** (`ConfirmarDescartarTrabalho`, usado no Novo, no Abrir e no Substituir): projeto com mudanças
+  pergunta como antes; trabalho que nunca foi salvo (fotos soltas, modelo já mexido) pergunta "Salvar ... antes de
+  fechar?" (Sim = Salvar como). Modelo aberto e ainda intocado não pergunta (`_estadoDoModelo`). Fechar a janela
+  continua perguntando só para projeto salvo com mudanças.
+- **Atualização com um clique** (`Atualizacao.cs`, `MainForm.Atualizacao.cs`): ao abrir (2,5 s depois, em segundo
+  plano, uma vez por programa: `ProcurarUmaVez`), consulta `api.github.com/repos/Kelven-Colombo/FotoPrint/releases/latest`
+  (repositório público, sem login). Versão mais nova com o asset `FotoPrint-Instalar.exe` = botão "⭳ Atualizar para X"
+  no cabeçalho + aviso. Clicar: confirma (com "O que mudou" = notas do release), baixa para
+  `%TEMP%\FotoPrint\atualizacao` com barra (`BaixandoForm`; confere o tamanho), pergunta em cada janela se salva
+  (`Janelas.PodemFecharTodas`), roda o instalador novo com `--atualizar "<exe atual>" <pid>` e fecha tudo
+  (`FecharTodasParaAtualizar`). O instalador (`Atualizacao.Aplicar`) espera o processo antigo sair, troca o exe NO MESMO
+  LUGAR (instalado ou solto), acerta a versão em "Aplicativos instalados" (`Instalador.AtualizarRegistro`) e abre de novo.
+  Sem internet ou erro: nada aparece (vai para o erros.log). Configurações → "Atualizações": chave "Procurar versão nova
+  ao abrir" (`ConfigApp.SemProcurarAtualizacao`) e "Procurar agora". Teste: `FOTOPRINT_VERSAO_TESTE=1.8.0` finge versão
+  antiga. **Todo release precisa levar o `FotoPrint-Instalar.exe`** (o `publicar.ps1` já gera), senão ninguém acha a
+  atualização. Quem está na 1.8.1 ou antes atualiza uma vez à mão (o instalador antigo não conhece `--atualizar`).
+
 ### Versão 1.8.1: instalador (15/12/2026, pedido do usuário)
 - **Sem ferramenta de fora** (não há Inno Setup/WiX no PC): o instalador É o FotoPrint.exe. O `publicar.ps1` copia
   `dist\FotoPrint.exe` para `dist\FotoPrint-Instalar.exe`; aberto com "instalar"/"setup" no nome (ou `--instalar`),
