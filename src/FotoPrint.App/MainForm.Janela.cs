@@ -137,7 +137,7 @@ sealed partial class MainForm
         }
         bool menus = !_telaCheia;
         _raiz.RowStyles[0].Height = menus ? Med(AlturaCabecalho) : 0;
-        _cabecalho.Visible = _barraZoom.Visible = _barraPaginas.Visible = menus;
+        _cabecalho.Visible = _barraZoom.Visible = _barraPaginas.Visible = _abas.Visible = menus;
         _miniaturas.Visible = menus && _config.MiniaturasAbertas;
         _centro.Margin = menus ? Tema.E(new Padding(6, 10, 6, 10)) : Padding.Empty;
         if (menus) AplicarLaterais();

@@ -46,7 +46,8 @@ sealed class AtalhosForm : Form
             ("Ctrl+E", "Exportar PDF"),
             ("Ctrl+Shift+E · Ctrl+Shift+J", "Exportar PNG · JPEG"),
             ("Ctrl+Alt+E", "Baixar só o que está selecionado"),
-            ("Ctrl+Shift+N", "Nova janela"),
+            ("Ctrl+T · Ctrl+W", "Nova aba · fechar a aba"),
+            ("Ctrl+Tab · Ctrl+1…9", "Próxima aba · ir para a aba"),
             ("F1 · Ctrl+/", "Esta lista"),
         ]),
     ];

@@ -59,6 +59,7 @@ sealed partial class MainForm
     /// <summary>Guarda o estado atual no histórico, se mudou desde o último (chamado depois de cada mudança).</summary>
     private void RegistrarEstado()
     {
+        RepintarAbas(); // título / • de não salvo da aba
         if (_restaurando || _carregando || _historicoSuspenso > 0 || _presetAtual == null) return;
         var agora = CapturarEstado();
         if (_posHistorico >= 0 && Iguais(_historico[_posHistorico], agora)) return;
@@ -223,7 +224,15 @@ sealed partial class MainForm
             case Keys.F1: case Keys.Control | Keys.OemQuestion: case Keys.Control | (Keys)0xC1: case Keys.Control | Keys.Divide: MostrarAtalhos(); return true;
             case Keys.Escape when _telaCheia: AlternarTelaCheia(); return true;
             case Keys.Control | Keys.N: NovoProjeto(); return true;
-            case Keys.Control | Keys.Shift | Keys.N: Janelas.Atual?.NovaJanela(null, this); return true;
+            case Keys.Control | Keys.Shift | Keys.N:
+            case Keys.Control | Keys.T: Janelas.Atual?.NovaAba(); return true;
+            case Keys.Control | Keys.W: Janelas.Atual?.FecharAba(this); return true;
+            case Keys.Control | Keys.Tab: Janelas.Atual?.ProximaAba(1); return true;
+            case Keys.Control | Keys.Shift | Keys.Tab: Janelas.Atual?.ProximaAba(-1); return true;
+            case Keys.Control | Keys.D1: case Keys.Control | Keys.D2: case Keys.Control | Keys.D3:
+            case Keys.Control | Keys.D4: case Keys.Control | Keys.D5: case Keys.Control | Keys.D6:
+            case Keys.Control | Keys.D7: case Keys.Control | Keys.D8: case Keys.Control | Keys.D9:
+                Janelas.Atual?.IrParaAba((int)(keyData & Keys.KeyCode) - (int)Keys.D0); return true;
             case Keys.Control | Keys.O: AbrirProjetoDialogo(); return true;
             case Keys.Control | Keys.S: SalvarProjeto(comoNovo: false); return true;
             case Keys.Control | Keys.Shift | Keys.S: SalvarProjeto(comoNovo: true); return true;

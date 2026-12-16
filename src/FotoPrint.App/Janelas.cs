@@ -3,9 +3,11 @@ using FotoPrint.Core;
 namespace FotoPrint.App;
 
 /// <summary>
-/// Várias janelas do FotoPrint, cada uma com o seu trabalho (projetos independentes), num processo só.
-/// O programa fecha quando a última janela fecha. Fotos vindas do Windows (botão direito, Enviar para,
-/// duplo clique) chegam aqui: se a janela da frente já tem trabalho, pergunta se abre em janela nova ou junta.
+/// Os trabalhos abertos (projetos independentes), num processo só, mostrados como ABAS de uma janela, como no navegador.
+/// Cada aba é uma MainForm; só a ativa fica visível, as outras ficam escondidas no mesmo lugar e tamanho
+/// (<see cref="MostrarAba"/>). A faixa de abas (BarraAbas) fica no alto de cada MainForm. O programa fecha quando a
+/// última aba fecha; o X da janela fecha todas. Fotos vindas do Windows (botão direito, Enviar para, duplo clique)
+/// chegam aqui: se a aba da frente já tem trabalho, pergunta se abre em aba nova ou junta.
 /// </summary>
 sealed class Janelas : ApplicationContext
 {
@@ -16,7 +18,9 @@ sealed class Janelas : ApplicationContext
     public static Armazenamento Arquivos { get; } = new(Armazenamento.PastaPadrao);
 
     private readonly List<MainForm> _janelas = [];
-    private MainForm? _ultimaAtiva;
+    private MainForm? _ultimaAtiva; // a aba visível
+    private Rectangle _limitesAoFechar;
+    private FormWindowState _estadoAoFechar = FormWindowState.Maximized;
     private int _proximoNumero = 1;
     private SynchronizationContext? _tela;
 
@@ -45,28 +49,151 @@ sealed class Janelas : ApplicationContext
 
     public IReadOnlyList<MainForm> Todas => _janelas;
 
-    /// <summary>Abre uma janela nova (vazia, ou já com estes arquivos).</summary>
+    /// <summary>Abre uma ABA nova (vazia, ou já com estes arquivos), logo depois da aba de onde veio, e vai para ela.</summary>
     public MainForm NovaJanela(string[]? arquivos = null, MainForm? deOnde = null)
     {
         var janela = new MainForm(arquivos ?? [], _proximoNumero++);
-        _janelas.Add(janela);
-        janela.Activated += (_, _) => _ultimaAtiva = janela;
+        int depois = deOnde != null ? _janelas.IndexOf(deOnde) : _ultimaAtiva != null ? _janelas.IndexOf(_ultimaAtiva) : -1;
+        if (depois >= 0) _janelas.Insert(depois + 1, janela); else _janelas.Add(janela);
+        janela.TextChanged += (_, _) => AbasMudaram();
+        janela.FormClosing += (_, e) =>
+        {
+            if (e.Cancel || janela != _ultimaAtiva) return;
+            _estadoAoFechar = janela.WindowState == FormWindowState.Minimized ? FormWindowState.Maximized : janela.WindowState;
+            _limitesAoFechar = janela.WindowState == FormWindowState.Normal ? janela.Bounds : janela.RestoreBounds;
+        };
         janela.FormClosed += (_, _) =>
         {
+            int i = _janelas.IndexOf(janela);
             _janelas.Remove(janela);
-            if (_ultimaAtiva == janela) _ultimaAtiva = _janelas.LastOrDefault();
-            if (_janelas.Count == 0) ExitThread();
+            if (_janelas.Count == 0) { ExitThread(); return; }
+            if (_ultimaAtiva == janela)
+            {
+                // A aba fechada era a da frente: vai para a vizinha (a da direita; senão a da esquerda), no mesmo lugar.
+                _ultimaAtiva = null;
+                var vizinha = _janelas[Math.Clamp(i, 0, _janelas.Count - 1)];
+                Posicionar(vizinha, _limitesAoFechar, _estadoAoFechar);
+                vizinha.Show();
+                vizinha.TrazerParaFrente();
+                _ultimaAtiva = vizinha;
+            }
+            AbasMudaram();
         };
-        // Janela nova abre um pouco deslocada da que pediu (se não estiver maximizada), para dar para ver as duas.
-        if (deOnde != null && deOnde.WindowState == FormWindowState.Normal)
-        {
-            janela.WindowState = FormWindowState.Normal;
-            janela.StartPosition = FormStartPosition.Manual;
-            janela.Bounds = new Rectangle(deOnde.Left + 32, deOnde.Top + 32, deOnde.Width, deOnde.Height);
-        }
-        _ultimaAtiva = janela;
-        if (_janelas.Count > 1) janela.Show();
+        if (_janelas.Count > 1) MostrarAba(janela);
+        else _ultimaAtiva = janela;
+        AbasMudaram();
         return janela;
+    }
+
+    /// <summary>Aba nova com a página inicial (o ＋ da faixa, Ctrl+T).</summary>
+    public MainForm NovaAba() => NovaJanela(null, _ultimaAtiva);
+
+    /// <summary>Página inicial a partir de uma aba com trabalho: vai para uma aba vazia que já exista, ou abre uma.</summary>
+    public void IrParaInicio(MainForm deOnde)
+    {
+        var vazia = _janelas.FirstOrDefault(j => j != deOnde && !j.IsDisposed && j.AbaVazia);
+        if (vazia == null) { NovaJanela(null, deOnde); return; }
+        MostrarAba(vazia);
+        vazia.MostrarInicioDaAba();
+    }
+
+    private static void Posicionar(MainForm janela, Rectangle limites, FormWindowState estado)
+    {
+        if (limites.Width <= 0) return;
+        janela.StartPosition = FormStartPosition.Manual;
+        if (janela.WindowState != FormWindowState.Normal) janela.WindowState = FormWindowState.Normal;
+        janela.Bounds = limites;
+        janela.WindowState = estado;
+    }
+
+    /// <summary>Vai para a aba: ela aparece no mesmo lugar e tamanho da que estava na frente, que se esconde.</summary>
+    public void MostrarAba(MainForm alvo)
+    {
+        if (alvo.IsDisposed) return;
+        var antes = _ultimaAtiva;
+        if (antes == alvo) { if (!alvo.Visible) alvo.Show(); alvo.TrazerParaFrente(); return; }
+        if (antes != null && !antes.IsDisposed && antes.Visible)
+        {
+            antes.SairDaTelaCheia();
+            var estado = antes.WindowState == FormWindowState.Minimized ? FormWindowState.Maximized : antes.WindowState;
+            Posicionar(alvo, antes.WindowState == FormWindowState.Normal ? antes.Bounds : antes.RestoreBounds, estado);
+        }
+        _ultimaAtiva = alvo;
+        alvo.Show();
+        alvo.TrazerParaFrente();
+        if (antes != null && !antes.IsDisposed && antes != alvo) antes.Hide();
+        if (MainForm != alvo && !alvo.IsDisposed) MainForm = alvo;
+        AbasMudaram();
+    }
+
+    /// <summary>Ctrl+Tab / Ctrl+Shift+Tab.</summary>
+    public void ProximaAba(int passo)
+    {
+        if (_janelas.Count < 2 || _ultimaAtiva == null) return;
+        int i = _janelas.IndexOf(_ultimaAtiva);
+        MostrarAba(_janelas[((i + passo) % _janelas.Count + _janelas.Count) % _janelas.Count]);
+    }
+
+    /// <summary>Ctrl+1 … Ctrl+9 (Ctrl+9 = a última).</summary>
+    public void IrParaAba(int numero)
+    {
+        if (_janelas.Count == 0) return;
+        MostrarAba(_janelas[numero >= 9 ? _janelas.Count - 1 : Math.Min(numero, _janelas.Count) - 1]);
+    }
+
+    /// <summary>Arrastar a aba na faixa muda a ordem.</summary>
+    public void MoverAba(MainForm aba, int lugar)
+    {
+        if (!_janelas.Remove(aba)) return;
+        _janelas.Insert(Math.Clamp(lugar, 0, _janelas.Count), aba);
+        AbasMudaram();
+    }
+
+    /// <summary>✕ da aba, botão do meio, Ctrl+W: pergunta se salva (indo para ela antes) e fecha só ela.</summary>
+    public void FecharAba(MainForm aba)
+    {
+        if (aba.IsDisposed) return;
+        if (aba.PrecisaPerguntarAoFechar && aba != _ultimaAtiva) MostrarAba(aba);
+        if (!aba.PodeFecharAba()) return;
+        aba.FecharSemPerguntar();
+    }
+
+    /// <summary>
+    /// X da janela com várias abas: confirma uma vez (dizendo quantas têm trabalho sem salvar), pergunta em cada projeto
+    /// salvo com mudanças e fecha todas.
+    /// </summary>
+    public void FecharTodas(MainForm deOnde)
+    {
+        var abas = _janelas.Where(j => !j.IsDisposed).ToList();
+        int semSalvar = abas.Count(j => j.AbaNaoSalva && !j.AbaComProjeto);
+        if (abas.Count > 1)
+        {
+            var fechar = new TaskDialogButton("Fechar todas");
+            var r = TaskDialog.ShowDialog(deOnde, new TaskDialogPage
+            {
+                Caption = "FotoPrint",
+                Heading = $"Fechar as {abas.Count} abas do FotoPrint?",
+                Text = semSalvar == 0 ? "Os projetos com mudanças perguntam se quer salvar."
+                    : $"{semSalvar} {(semSalvar == 1 ? "aba tem um trabalho que nunca foi salvo e se perde" : "abas têm trabalhos que nunca foram salvos e se perdem")}. " +
+                      "Para guardar, cancele e use Arquivo → Salvar (Ctrl+S) na aba.",
+                Icon = semSalvar > 0 ? TaskDialogIcon.Warning : TaskDialogIcon.Information,
+                Buttons = { fechar, TaskDialogButton.Cancel },
+                DefaultButton = fechar,
+            }, TaskDialogStartupLocation.CenterOwner);
+            if (r != fechar) return;
+        }
+        foreach (var aba in abas.Where(a => a.AbaComProjeto && a.AbaNaoSalva))
+        {
+            MostrarAba(aba);
+            if (!aba.PodeFecharAba()) return;
+        }
+        foreach (var aba in abas) aba.FecharSemPerguntar();
+    }
+
+    /// <summary>Repinta a faixa de abas de todas as abas (título, • de não salvo, ordem).</summary>
+    public void AbasMudaram()
+    {
+        foreach (var j in _janelas) if (!j.IsDisposed) j.RepintarAbas();
     }
 
     /// <summary>Arquivos vindos de outra instância (qualquer thread). Junta os que chegam juntos.</summary>
@@ -75,8 +202,8 @@ sealed class Janelas : ApplicationContext
         if (_tela == null) return;
         _tela.Post(_ =>
         {
-            // Abriu o FotoPrint de novo (atalho, menu Iniciar) sem arquivos: janela nova, como no Word.
-            if (arquivos.Length == 0) { NovaJanela().TrazerParaFrente(); return; }
+            // Abriu o FotoPrint de novo (atalho, menu Iniciar) sem arquivos: aba nova, como no navegador.
+            if (arquivos.Length == 0) { NovaJanela(null, _ultimaAtiva).TrazerParaFrente(); return; }
             var alvo = _ultimaAtiva ?? _janelas.FirstOrDefault();
             alvo?.TrazerParaFrente();
             _pendentes.AddRange(arquivos);
@@ -94,7 +221,7 @@ sealed class Janelas : ApplicationContext
         // Janela vazia: entra nela, sem perguntar.
         if (alvo.Vazia) { _ = alvo.ReceberDeFora(lote); return; }
 
-        // Projeto .fotoprint numa janela com trabalho: sempre abre em janela nova (é outro trabalho).
+        // Projeto .fotoprint numa aba com trabalho: sempre abre em aba nova (é outro trabalho).
         bool soProjeto = lote.All(Projeto.EhProjeto);
         string escolha = soProjeto ? "nova" : Config.ArquivosDeFora ?? Perguntar(alvo, lote.Count);
         if (escolha == "nova") NovaJanela([.. lote], alvo);
@@ -105,14 +232,14 @@ sealed class Janelas : ApplicationContext
     private string Perguntar(MainForm dono, int quantidade)
     {
         string chegou = quantidade == 1 ? "Chegou 1 arquivo" : $"Chegaram {quantidade} arquivos";
-        var nova = new TaskDialogButton("Abrir em janela nova") { };
+        var nova = new TaskDialogButton("Abrir em aba nova") { };
         var juntar = new TaskDialogButton("Juntar a este trabalho");
         var lembrar = new TaskDialogVerificationCheckBox("Lembrar a escolha (dá para mudar em Configurações)");
         var pagina = new TaskDialogPage
         {
             Caption = "FotoPrint",
             Heading = $"{chegou} pelo Windows",
-            Text = "Esta janela já tem um trabalho. Abrir numa janela nova (trabalho separado) ou juntar com o que está aberto?",
+            Text = "Esta aba já tem um trabalho. Abrir numa aba nova (trabalho separado) ou juntar com o que está aberto?",
             Icon = TaskDialogIcon.Information,
             Buttons = { nova, juntar, TaskDialogButton.Cancel },
             DefaultButton = nova,

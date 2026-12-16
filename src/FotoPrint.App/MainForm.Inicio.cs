@@ -37,7 +37,7 @@ sealed partial class MainForm
             catch { return null; }
         };
         // Cada atalho da página inicial COMEÇA algo. Com trabalho nesta janela, pergunta onde (PerguntarOnde):
-        // janela nova (padrão, o trabalho fica intacto) ou nesta janela. Nada muda o trabalho aberto sem a pessoa escolher.
+        // aba nova (padrão, o trabalho fica intacto) ou nesta aba. Nada muda o trabalho aberto sem a pessoa escolher.
         inicio.AdicionarFotos += () =>
         {
             switch (PerguntarOnde("as fotos", ("Juntar ao trabalho aberto", $"As fotos entram em {NomeDoTrabalho}.")))
@@ -119,7 +119,8 @@ sealed partial class MainForm
     private void PosicionarInicio()
     {
         if (_inicio == null || !_inicio.Visible) return;
-        int topo = _cabecalho.Visible ? _cabecalho.Bottom : 0;
+        int topo = _cabecalho.Visible ? PointToClient(_cabecalho.Parent!.PointToScreen(new Point(0, _cabecalho.Bottom))).Y
+            : _abas.Visible ? _abas.Bottom : 0;
         _inicio.Bounds = new Rectangle(0, topo, ClientSize.Width, Math.Max(0, ClientSize.Height - topo));
     }
 
@@ -162,20 +163,20 @@ sealed partial class MainForm
     private bool TemTrabalho => !Vazia;
 
     private (string Titulo, string Texto) Substituir(string oQue) =>
-        ("Substituir o trabalho desta janela", $"Fecha {NomeDoTrabalho} (pergunta se quer salvar) e abre {oQue} aqui.");
+        ("Substituir o trabalho desta aba", $"Fecha {NomeDoTrabalho} (pergunta se quer salvar) e abre {oQue} aqui.");
 
     /// <summary>
-    /// Janela vazia: começa aqui sem perguntar. Com trabalho: pergunta (janela nova é o padrão, como no Word).
+    /// Aba vazia: começa aqui sem perguntar. Com trabalho: pergunta (aba nova é o padrão, como no navegador).
     /// </summary>
     private Destino PerguntarOnde(string oQue, (string Titulo, string Texto) aqui)
     {
         if (!TemTrabalho || Janelas.Atual == null) return Destino.Aqui;
-        var nova = new TaskDialogCommandLinkButton("Abrir numa janela nova", $"{Maiuscula(NomeDoTrabalho)} continua aberto nesta janela, do jeito que está.");
+        var nova = new TaskDialogCommandLinkButton("Abrir numa aba nova", $"{Maiuscula(NomeDoTrabalho)} continua aberto na aba dele, do jeito que está.");
         var aquiBotao = new TaskDialogCommandLinkButton(aqui.Titulo, aqui.Texto);
         var r = TaskDialog.ShowDialog(this, new TaskDialogPage
         {
             Caption = "FotoPrint",
-            Heading = "Esta janela já tem um trabalho aberto",
+            Heading = "Esta aba já tem um trabalho aberto",
             Text = $"Onde abrir {oQue}?",
             Icon = TaskDialogIcon.Information,
             Buttons = { nova, aquiBotao, TaskDialogButton.Cancel },
@@ -187,7 +188,7 @@ sealed partial class MainForm
 
     private static string Maiuscula(string s) => s.Length == 0 ? s : char.ToUpper(s[0]) + s[1..];
 
-    /// <summary>Abre uma janela nova (sem a página inicial), faz a ação nela e devolve esta janela ao trabalho.</summary>
+    /// <summary>Abre uma aba nova (sem a página inicial), vai para ela e faz a ação nela; esta aba fica como estava.</summary>
     private void ComecarEmJanelaNova(Action<MainForm> acao)
     {
         EsconderInicio();
@@ -206,9 +207,15 @@ sealed partial class MainForm
         }
     }
 
+    /// <summary>
+    /// 🏠: numa aba vazia, mostra/esconde a página inicial nela. Numa aba com trabalho, a página inicial abre na sua
+    /// própria aba (uma aba vazia que já exista, ou uma nova): o trabalho nunca fica escondido atrás dela.
+    /// </summary>
     private void AlternarInicio()
     {
-        if (InicioAberto) EsconderInicio(); else MostrarInicio();
+        if (InicioAberto) { EsconderInicio(); return; }
+        if (TemTrabalho && Janelas.Atual != null) { Janelas.Atual.IrParaInicio(this); return; }
+        MostrarInicio();
     }
 
     // ---------------- Recentes ----------------

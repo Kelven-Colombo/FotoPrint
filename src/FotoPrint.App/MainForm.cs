@@ -496,13 +496,15 @@ sealed partial class MainForm : Form
         _carregando = false;
         Recalcular();
         _estadoInicial = CapturarEstado(); // o "Novo" volta para cá
-        AtualizarTitulo(); // "janela 2", "janela 3"... quando há mais de uma
+        AtualizarTitulo();
 
         AtualizarTextoTema();
         Tema.Escalar(this);
         _escalada = true;
         AplicarLaterais();
         Tema.Aplicar(this);
+        MontarAbas();
+        _abas.Height = Tema.E(38);
         MontarInicio(); // depois da escala: a página inicial já nasce na escala
 
         // Arrastar fotos/pastas do Windows para qualquer parte da janela.

@@ -22,8 +22,8 @@ sealed partial class MainForm
             mi.Click += (_, _) => acao();
             menu.Items.Add(mi);
         }
-        Item("🏠  Página inicial", null, MostrarInicio);
-        Item("🗗  Nova janela (outro trabalho)", "Ctrl+Shift+N", () => Janelas.Atual?.NovaJanela(null, this));
+        Item("🏠  Página inicial", null, () => { if (!InicioAberto) AlternarInicio(); });
+        Item("🗗  Nova aba (outro trabalho)", "Ctrl+T", () => Janelas.Atual?.NovaAba());
         menu.Items.Add(new ToolStripSeparator());
         Item("🗋  Novo", "Ctrl+N", NovoProjeto);
         Item("📂  Abrir projeto…", "Ctrl+O", AbrirProjetoDialogo);
@@ -55,8 +55,8 @@ sealed partial class MainForm
         Text = _arquivoProjeto != null
             ? $"{Path.GetFileNameWithoutExtension(_arquivoProjeto)}{(ProjetoAlterado ? " •" : "")} — FotoPrint"
             : _nomeModelo != null ? $"{_nomeModelo} (novo, do modelo) — FotoPrint"
-            : _numeroJanela > 1 ? $"FotoPrint — janela {_numeroJanela}"
-            : "FotoPrint — MC Serviços";
+            : Vazia ? "FotoPrint — MC Serviços"
+            : "Sem título — FotoPrint";
     }
 
     /// <summary>Se há um projeto aberto com mudanças, pergunta se salva. False = o usuário cancelou.</summary>
@@ -202,7 +202,7 @@ sealed partial class MainForm
         AbrirProjetoPerguntando(dlg.FileName);
     }
 
-    /// <summary>Com trabalho nesta janela, pergunta: janela nova (padrão) ou substituir (perguntando se salva).</summary>
+    /// <summary>Com trabalho nesta aba, pergunta: aba nova (padrão) ou substituir (perguntando se salva).</summary>
     private void AbrirProjetoPerguntando(string arquivo)
     {
         var nome = $"o projeto \"{Path.GetFileNameWithoutExtension(arquivo)}\"";
@@ -612,6 +612,13 @@ sealed partial class MainForm
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
+        // X da janela (ou Alt+F4) com várias abas: fecha todas (confirma uma vez), como no navegador.
+        if (!_fecharSemPerguntar && e.CloseReason == CloseReason.UserClosing && Janelas.Atual is { } janelas && janelas.Todas.Count > 1)
+        {
+            e.Cancel = true;
+            BeginInvoke(() => janelas.FecharTodas(this));
+            return;
+        }
         if (!_fecharSemPerguntar && !ConfirmarDescartarProjeto()) e.Cancel = true;
         base.OnFormClosing(e);
     }

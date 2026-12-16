@@ -41,7 +41,7 @@ sealed partial class MainForm
         var projeto = lista.FirstOrDefault(Projeto.EhProjeto);
         if (projeto != null)
         {
-            // Esta janela já tem trabalho? O projeto abre numa janela nova (trabalhos independentes).
+            // Esta aba já tem trabalho? O projeto abre numa aba nova (trabalhos independentes).
             if (!Vazia && Janelas.Atual != null) Janelas.Atual.NovaJanela([projeto], this);
             else await AbrirProjeto(projeto);
             lista = lista.Where(c => !Projeto.EhProjeto(c)).ToList();

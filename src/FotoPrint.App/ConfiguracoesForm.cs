@@ -58,20 +58,20 @@ sealed class ConfiguracoesForm : Form
         raiz.Controls.Add(cardPadrao);
         // Fotos que chegam pelo Windows quando a janela já tem um trabalho.
         var cardJanela = new Panel { Width = 640, Height = 122, Tag = "superficie", Margin = new Padding(0, 0, 0, 12) };
-        (string? Valor, string Texto)[] opcoes = [(null, "Perguntar toda vez"), ("nova", "Abrir em janela nova"), ("juntar", "Juntar ao trabalho aberto")];
+        (string? Valor, string Texto)[] opcoes = [(null, "Perguntar toda vez"), ("nova", "Abrir em aba nova"), ("juntar", "Juntar ao trabalho aberto")];
         var combo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 250, Location = new Point(370, 46) };
         combo.Items.AddRange(opcoes.Select(o => (object)o.Texto).ToArray());
         combo.SelectedIndex = Math.Max(0, Array.FindIndex(opcoes, o => o.Valor == config.ArquivosDeFora));
         combo.SelectedIndexChanged += (_, _) => { config.ArquivosDeFora = opcoes[combo.SelectedIndex].Valor; salvar(); };
         cardJanela.Controls.AddRange([
             new Label { Text = "Fotos abertas pelo Windows com um trabalho já aberto", AutoSize = true, Font = Tema.Fonte(10.5f, FontStyle.Bold), Location = new Point(16, 12) },
-            new Label { Text = "Botão direito, \"Enviar para\" ou duplo clique quando a janela da frente já tem fotos. Janela vazia sempre recebe direto.", AutoSize = true, MaximumSize = new Size(340, 0), Tag = "secundario", Location = new Point(16, 38) },
+            new Label { Text = "Botão direito, \"Enviar para\" ou duplo clique quando a aba da frente já tem fotos. Aba vazia sempre recebe direto.", AutoSize = true, MaximumSize = new Size(340, 0), Tag = "secundario", Location = new Point(16, 38) },
             combo,
         ]);
-        raiz.Controls.Add(new Label { Text = "Várias janelas", AutoSize = true, Font = Tema.Fonte(13, FontStyle.Bold), Margin = new Padding(0, 10, 0, 4) });
+        raiz.Controls.Add(new Label { Text = "Abas (vários trabalhos)", AutoSize = true, Font = Tema.Fonte(13, FontStyle.Bold), Margin = new Padding(0, 10, 0, 4) });
         raiz.Controls.Add(new Label
         {
-            Text = "Cada janela é um trabalho separado. Arquivo → Nova janela (Ctrl+Shift+N). Arrastar fotos para uma janela junta nela. " +
+            Text = "Cada aba é um trabalho separado. ＋ na faixa de abas ou Ctrl+T abre uma aba nova. Arrastar fotos para uma aba junta nela. " +
                    "Várias fotos selecionadas juntas no Windows entram todas no mesmo lugar.",
             AutoSize = true,
             MaximumSize = new Size(640, 0),

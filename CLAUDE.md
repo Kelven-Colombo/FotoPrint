@@ -876,6 +876,26 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - **Seletor de cores que "não abria":** aberto de dentro de uma janelinha, ela pegava o foco de volta e o seletor fechava
   ao perder o foco. Agora fecha só com clique fora dele (filtro de mensagens), Enter ou Esc.
 
+### Versão 1.8.3: abas, como no navegador (16/12/2026, pedido do usuário: "abrir vários projetos e voltar pra tela inicial fica confuso")
+- **Cada trabalho é uma aba** numa janela só (substitui "Várias janelas"). Por baixo continua uma `MainForm` por trabalho
+  (nada do estado mudou): só a aba ativa fica visível e as outras ficam escondidas no mesmo lugar e tamanho
+  (`Janelas.MostrarAba`: copia limites/maximizado da que estava na frente, mostra a nova e esconde a antiga; o
+  `MainForm` do ApplicationContext acompanha). Faixa de abas no alto de cada MainForm (`BarraAbas.cs`, 38 px, some na
+  tela cheia): ícone (🏠 = aba vazia/página inicial, ✦ = modelo, 🖼 = trabalho), título (`TituloAba`: projeto, "X (novo)",
+  "Início", "Sem título"), • ciano quando não salvo (`AbaNaoSalva`), ✕, dica com o caminho; ＋ e duplo clique no vazio =
+  aba nova; botão do meio fecha; arrastar muda a ordem (`MoverAba`). Código: `MainForm.Abas.cs`.
+- **🏠 nunca cobre um trabalho:** numa aba com trabalho, a página inicial abre na SUA aba (uma aba vazia que já exista
+  ou uma nova: `Janelas.IrParaInicio`); numa aba vazia, mostra/esconde como antes. Então escolher modelo/tamanho/projeto
+  na página inicial cai direto na aba vazia, sem pergunta; `PerguntarOnde` só aparece se a página inicial estiver numa aba
+  com trabalho ("Abrir numa aba nova" / "Substituir o trabalho desta aba").
+- **Fechar:** ✕ / Ctrl+W fecha só a aba (`FecharAba`: vai para ela se precisar perguntar; `ConfirmarDescartarTrabalho`,
+  então trabalho nunca salvo também pergunta; modelo intocado não) e mostra a vizinha da direita. O X da janela com várias
+  abas fecha TODAS (`FecharTodas`): confirma uma vez dizendo quantas têm trabalho nunca salvo, depois pergunta em cada
+  projeto salvo com mudanças. Com uma aba só, igual a antes.
+- **Atalhos:** Ctrl+T (e Ctrl+Shift+N) aba nova, Ctrl+W fechar, Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+1…8 e Ctrl+9 (última).
+  Arquivo → "Nova aba (outro trabalho)". Fotos/projetos vindos do Windows e o atalho com o FotoPrint aberto abrem em aba
+  nova (os textos dizem "aba"). Título da janela = o da aba da frente.
+
 ### Versão 1.8.2: página inicial sem estragar o trabalho aberto e atualização com um clique (15/12/2026)
 - **Bug grave corrigido (relatado pelo usuário):** com um trabalho aberto (ex.: o modelo 3×4), voltar à página inicial e
   escolher um tamanho mudava o trabalho aberto na hora (3×4 virava 10×15), e abrir outro modelo ia para uma janela nova
