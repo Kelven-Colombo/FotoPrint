@@ -41,6 +41,23 @@ public static class Recorte
         _ => r,
     };
 
+    /// <summary>
+    /// O pedaço da foto que aparece na peça vira recorte de verdade (fração da foto inteira, sem o giro).
+    /// <paramref name="origemPx"/> é a parte usada da foto (px da foto já recortada e girada <paramref name="rotacao"/>),
+    /// <paramref name="larguraPx"/> × <paramref name="alturaPx"/> a foto já recortada sem giro e <paramref name="atual"/>
+    /// o recorte que já havia (somado ao novo). Null = aparece a foto inteira (nada a gravar).
+    /// </summary>
+    public static Retangulo? DoQueAparece(Retangulo origemPx, int larguraPx, int alturaPx, int rotacao, Retangulo? atual)
+    {
+        var (lg, ag) = EncaixeImagem.Girado(larguraPx, alturaPx, rotacao);
+        if (lg <= 0 || ag <= 0) return null;
+        var visto = new Retangulo(origemPx.X / lg, origemPx.Y / ag, origemPx.Largura / lg, origemPx.Altura / ag);
+        if (visto.Largura > 0.997 && visto.Altura > 0.997) return null;
+        var f = Desgirar(Limitar(visto), rotacao);
+        var r = atual ?? Inteira;
+        return Limitar(new Retangulo(r.X + f.X * r.Largura, r.Y + f.Y * r.Altura, f.Largura * r.Largura, f.Altura * r.Altura));
+    }
+
     /// <summary>Volta um recorte da foto girada para a foto sem giro.</summary>
     public static Retangulo Desgirar(Retangulo r, int graus) => Girar(r, 360 - EncaixeImagem.Normalizar(graus));
 

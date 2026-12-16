@@ -200,7 +200,7 @@ sealed partial class MainForm
     /// </summary>
     private void SelecionarPreset(Preset preset)
     {
-        if (ModoLivreElementos) LimparCortePorFoto();
+        if (ModoLivreElementos) FixarCortesDoLivre();
         _presetAtual = _presetPronto = preset;
         bool antes = _carregando;
         _carregando = true;
@@ -224,6 +224,34 @@ sealed partial class MainForm
     /// Chamado ao mexer na chave e ao sair do livre para um tamanho pronto (antes a marca do livre continuava cortando
     /// no pronto, com a chave desligada e sem efeito: bug relatado em 16/12/2026).
     /// </summary>
+    /// <summary>
+    /// Saindo do Livre para um tamanho pronto: o que foi cortado no Livre (por qualquer meio: alça do lado, medida com o
+    /// cadeado solto e "Preencher", ajustar na moldura) vira a versão da foto no trabalho. O pedaço que aparece em cada
+    /// peça é gravado como recorte (`ItemImagem.Recorte`), e o tamanho pronto trabalha em cima dele (pedido do usuário,
+    /// 16/12/2026). Depois as marcas de corte por foto saem, para a chave "Preencher a peça" valer.
+    /// </summary>
+    private void FixarCortesDoLivre()
+    {
+        var feitas = new HashSet<ItemImagem>();
+        for (int p = 0; p < _paginas.Count; p++)
+        {
+            var celulas = CelulasDaPagina(p);
+            for (int i = 0; i < _paginas[p].Count && i < celulas.Count; i++)
+            {
+                var item = _paginas[p][i];
+                if (item.Vazia || !feitas.Add(item)) continue;
+                if (item.EncaixeCom(_presetEfetivo.Encaixe) != Encaixe.Preencher) continue;
+                var area = Molduras.AreaDaFoto(Renderizador.MolduraDe(item), celulas[i]);
+                var (pos, rot) = EncaixeImagem.CalcularComRotacao(item.LarguraPx, item.AlturaPx, area, Encaixe.Preencher,
+                    _presetEfetivo.GirarImagemAuto, item.Rotacao, item.DeslocX, item.DeslocY);
+                if (Core.Recorte.DoQueAparece(pos.Origem, item.LarguraPx, item.AlturaPx, rot, item.Recorte) is not { } novo) continue;
+                item.Recorte = novo;
+                item.DeslocX = item.DeslocY = 0;
+            }
+        }
+        LimparCortePorFoto();
+    }
+
     private void LimparCortePorFoto()
     {
         foreach (var item in _itens)

@@ -205,3 +205,34 @@ public class RecorteProporcaoTests
         Assert.Equal(Moldura.Direita, r.Largura, 6); // parou ao cobrir a moldura
     }
 }
+
+public class RecorteDoQueApareceTests
+{
+    [Fact]
+    public void FotoInteiraNaoGravaNada() =>
+        Assert.Null(FotoPrint.Core.Recorte.DoQueAparece(new Retangulo(0, 0, 2000, 1000), 2000, 1000, 0, null));
+
+    [Fact]
+    public void CorteDoMeioViraFracao()
+    {
+        // 2000 × 1000 numa peça quadrada: aparece o meio (500..1500).
+        var r = FotoPrint.Core.Recorte.DoQueAparece(new Retangulo(500, 0, 1000, 1000), 2000, 1000, 0, null)!.Value;
+        Assert.Equal(0.25, r.X, 6); Assert.Equal(0, r.Y, 6); Assert.Equal(0.5, r.Largura, 6); Assert.Equal(1, r.Altura, 6);
+    }
+
+    [Fact]
+    public void SomaAoRecorteQueJaHavia()
+    {
+        // Já recortada na metade da direita; agora aparece a metade de cima dela.
+        var r = FotoPrint.Core.Recorte.DoQueAparece(new Retangulo(0, 0, 1000, 500), 1000, 1000, 0, new Retangulo(0.5, 0, 0.5, 1))!.Value;
+        Assert.Equal(0.5, r.X, 6); Assert.Equal(0, r.Y, 6); Assert.Equal(0.5, r.Largura, 6); Assert.Equal(0.5, r.Altura, 6);
+    }
+
+    [Fact]
+    public void FotoGiradaVoltaParaASemGiro()
+    {
+        // 2000 × 1000 girada 90° (fica 1000 × 2000); aparece a metade de cima da girada = metade da esquerda da original.
+        var r = FotoPrint.Core.Recorte.DoQueAparece(new Retangulo(0, 0, 1000, 1000), 2000, 1000, 90, null)!.Value;
+        Assert.Equal(0, r.X, 6); Assert.Equal(0, r.Y, 6); Assert.Equal(0.5, r.Largura, 6); Assert.Equal(1, r.Altura, 6);
+    }
+}

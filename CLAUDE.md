@@ -876,13 +876,22 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - **Seletor de cores que "não abria":** aberto de dentro de uma janelinha, ela pegava o foco de volta e o seletor fechava
   ao perder o foco. Agora fecha só com clique fora dele (filtro de mensagens), Enter ou Esc.
 
+### Versão 1.8.7: o corte feito no Livre vale no tamanho pronto (16/12/2026, regra do usuário)
+- **Regra:** cortou uma foto no Livre, por qualquer meio, esse corte vira a versão da foto no trabalho; o tamanho pronto
+  trabalha em cima dele (não volta à foto original). Ao sair do Livre para um pronto (`SelecionarPreset`,
+  `EscolherModoTamanho`), `FixarCortesDoLivre` (MainForm.Presets.cs) grava como `ItemImagem.Recorte` o pedaço que
+  aparece em cada peça cortada para preencher (alça do lado com várias peças, medida com o cadeado solto e "Preencher",
+  foto movida no quadro), somado ao recorte que já havia (`Core.Recorte.DoQueAparece`, com testes), e só depois tira as
+  marcas de corte por foto. Foto que aparece inteira não muda. Ctrl+Z desfaz junto com a troca de tamanho.
+
 ### Versão 1.8.6: chave "Preencher a peça" volta a valer e verso sem giro por padrão (16/12/2026, bugs do usuário)
 - **Bug:** saindo do Livre para um tamanho pronto, fotos continuavam cortadas com a chave "Preencher a peça" desligada,
   e mexer na chave não mudava nada. Causa: no Livre, puxar a alça do lado da peça (corte seco) marca a foto como
   cortada só para ela (`EncaixeProprio = Preencher`), e a marca por foto vence a chave geral. Agora `LimparCortePorFoto`
   (MainForm.Presets.cs) tira as marcas Preencher/Ajustar por foto (esticada fica) ao sair do Livre para um pronto
   (`SelecionarPreset`, `EscolherModoTamanho`) e sempre que a pessoa mexe na chave (como a do contorno: a chave geral
-  zera as escolhas por foto). O recorte feito no corte seco (`ItemImagem.Recorte`) continua.
+  zera as escolhas por foto). O recorte feito no corte seco (`ItemImagem.Recorte`) continua (e, desde a 1.8.7, todo
+  corte visível no Livre vira recorte antes: ver 1.8.7).
 - **"Girar o verso 180°" desligado = verso sem giro** (`VersoEfetivo`): o giro automático pela margem de união
   (`FrenteVerso.VersoPrecisaGirar180`, ainda no Core) não é mais usado; só a chave gira.
 
