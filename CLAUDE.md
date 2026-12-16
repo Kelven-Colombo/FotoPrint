@@ -876,6 +876,15 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - **Seletor de cores que "não abria":** aberto de dentro de uma janelinha, ela pegava o foco de volta e o seletor fechava
   ao perder o foco. Agora fecha só com clique fora dele (filtro de mensagens), Enter ou Esc.
 
+### Versão 1.8.5: instalar sem tela, para o MC Launcher (16/12/2026)
+- `FotoPrint-Instalar.exe --instalar --silencioso` (`Instalador.InstalarSilencioso`): instala sem janela e sai com código
+  0 (instalado) ou 1 (erro, no erros.log). Na primeira vez liga o botão direito e o duplo clique no .fotoprint (os padrões
+  da tela); nas seguintes só troca o programa e mantém a integração como a pessoa deixou. **Não mexe no atalho da área de
+  trabalho** (`Instalar(areaDeTrabalho: null)`): o MC Launcher cria um "FotoPrint.lnk" lá com o mesmo nome.
+- O MC Launcher (repositório `mc-launcher`) passa a baixar o `FotoPrint-Instalar.exe`, instalar assim e abrir o
+  instalado; a versão ele lê do próprio exe instalado, então a atualização com um clique do FotoPrint não atrapalha.
+  O `FotoPrint.exe` solto continua no release para quem tem launcher antigo.
+
 ### Versão 1.8.3: abas, como no navegador (16/12/2026, pedido do usuário: "abrir vários projetos e voltar pra tela inicial fica confuso")
 - **Cada trabalho é uma aba** numa janela só (substitui "Várias janelas"). Por baixo continua uma `MainForm` por trabalho
   (nada do estado mudou): só a aba ativa fica visível e as outras ficam escondidas no mesmo lugar e tamanho

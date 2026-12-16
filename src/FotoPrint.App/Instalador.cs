@@ -63,12 +63,29 @@ static class Instalador
             return true;
         }
         if (!instalar && primeiro != "--desinstalar") return false;
+        if (instalar && args.Contains("--silencioso")) { InstalarSilencioso(); return true; }
 
         ApplicationConfiguration.Initialize();
         Tema.Definir(Tema.WindowsEstaEscuro());
         if (instalar) Application.Run(new InstaladorForm());
         else Desinstalar(silencioso: args.Contains("--silencioso"));
         return true;
+    }
+
+    /// <summary>
+    /// --instalar --silencioso (usado pelo MC Launcher): instala sem tela. Na primeira vez liga o que a tela liga por padrão
+    /// (botão direito e duplo clique no projeto); depois só troca o programa e mantém a integração como a pessoa deixou.
+    /// Não mexe no atalho da área de trabalho. Código de saída 0 = instalado; 1 = erro (vai para o erros.log).
+    /// </summary>
+    private static void InstalarSilencioso()
+    {
+        try
+        {
+            bool primeiraVez = VersaoInstalada() == null;
+            Instalar(areaDeTrabalho: null, menu: primeiraVez, projeto: primeiraVez, enviarPara: false, _ => { });
+            Environment.ExitCode = 0;
+        }
+        catch (Exception ex) { Registro.Erro("Instalar sem tela", ex); Environment.ExitCode = 1; }
     }
 
     /// <summary>Roda no exe INSTALADO: liga a integração com o caminho dele.</summary>
@@ -106,8 +123,9 @@ static class Instalador
         return false;
     }
 
+    /// <param name="areaDeTrabalho">null = não mexe no atalho da área de trabalho.</param>
     /// <param name="progresso">Texto de cada etapa (para a tela).</param>
-    public static void Instalar(bool areaDeTrabalho, bool menu, bool projeto, bool enviarPara, Action<string> progresso)
+    public static void Instalar(bool? areaDeTrabalho, bool menu, bool projeto, bool enviarPara, Action<string> progresso)
     {
         progresso("Copiando o programa…");
         Directory.CreateDirectory(Pasta);
@@ -119,8 +137,8 @@ static class Instalador
         progresso("Criando os atalhos…");
         Directory.CreateDirectory(PastaMenuIniciar);
         CriarAtalho(AtalhoMenu);
-        if (areaDeTrabalho) { Directory.CreateDirectory(PastaAreaDeTrabalho); CriarAtalho(AtalhoAreaDeTrabalho); }
-        else if (File.Exists(AtalhoAreaDeTrabalho)) File.Delete(AtalhoAreaDeTrabalho);
+        if (areaDeTrabalho == true) { Directory.CreateDirectory(PastaAreaDeTrabalho); CriarAtalho(AtalhoAreaDeTrabalho); }
+        else if (areaDeTrabalho == false && File.Exists(AtalhoAreaDeTrabalho)) File.Delete(AtalhoAreaDeTrabalho);
 
         progresso("Registrando no Windows…");
         using (var k = Registry.CurrentUser.CreateSubKey(ChaveDesinstalar))
