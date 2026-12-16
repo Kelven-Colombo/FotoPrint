@@ -14,11 +14,30 @@ sealed partial class MainForm
     internal bool AbaComProjeto => _arquivoProjeto != null;
     internal bool AbaNaoSalva => ProjetoAlterado || TrabalhoSemSalvar;
 
-    internal string TituloAba =>
-        _arquivoProjeto != null ? Path.GetFileNameWithoutExtension(_arquivoProjeto)
-        : _nomeModelo != null ? $"{_nomeModelo} (novo)"
-        : Vazia ? "Início"
-        : "Sem título";
+    /// <summary>
+    /// Nome da aba. Abas com o mesmo nome ganham número, fixo enquanto a aba existir (como "Documento 2" do Word):
+    /// "Foto 3×4 (novo 2)", "Sem título 2", "cartoes (2)". A primeira fica sem número; "Início" nunca é numerada.
+    /// </summary>
+    internal string TituloAba
+    {
+        get
+        {
+            var chave = ChaveTituloAba;
+            int n = chave == null ? 1 : Janelas.Atual?.NumeroDaAba(this, chave) ?? 1;
+            string mais = n > 1 ? $" {n}" : "";
+            return _arquivoProjeto != null ? Path.GetFileNameWithoutExtension(_arquivoProjeto) + (n > 1 ? $" ({n})" : "")
+                : _nomeModelo != null ? $"{_nomeModelo} (novo{mais})"
+                : Vazia ? "Início"
+                : "Sem título" + mais;
+        }
+    }
+
+    /// <summary>O que faz duas abas terem o "mesmo nome" (null = não numera).</summary>
+    private string? ChaveTituloAba =>
+        _arquivoProjeto != null ? "p:" + Path.GetFileNameWithoutExtension(_arquivoProjeto).ToLowerInvariant()
+        : _nomeModelo != null ? "m:" + _nomeModelo.ToLowerInvariant()
+        : Vazia ? null
+        : "s:";
 
     internal string DicaAba =>
         _arquivoProjeto != null ? $"{_arquivoProjeto}{(ProjetoAlterado ? "\nAlterações não salvas" : "")}"

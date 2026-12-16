@@ -52,11 +52,10 @@ sealed partial class MainForm
 
     private void AtualizarTitulo()
     {
-        Text = _arquivoProjeto != null
-            ? $"{Path.GetFileNameWithoutExtension(_arquivoProjeto)}{(ProjetoAlterado ? " •" : "")} — FotoPrint"
-            : _nomeModelo != null ? $"{_nomeModelo} (novo, do modelo) — FotoPrint"
+        Text = _arquivoProjeto != null ? $"{TituloAba}{(ProjetoAlterado ? " •" : "")} — FotoPrint"
+            : _nomeModelo != null ? $"{TituloAba} (do modelo) — FotoPrint"
             : Vazia ? "FotoPrint — MC Serviços"
-            : "Sem título — FotoPrint";
+            : $"{TituloAba} — FotoPrint";
     }
 
     /// <summary>Se há um projeto aberto com mudanças, pergunta se salva. False = o usuário cancelou.</summary>

@@ -895,6 +895,10 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - **Atalhos:** Ctrl+T (e Ctrl+Shift+N) aba nova, Ctrl+W fechar, Ctrl+Tab / Ctrl+Shift+Tab, Ctrl+1…8 e Ctrl+9 (última).
   Arquivo → "Nova aba (outro trabalho)". Fotos/projetos vindos do Windows e o atalho com o FotoPrint aberto abrem em aba
   nova (os textos dizem "aba"). Título da janela = o da aba da frente.
+- **Nomes repetidos numerados (1.8.4):** abas com o mesmo nome ganham número fixo enquanto a aba existir, como o
+  "Documento 2" do Word: "Foto 3×4 (novo 2)", "Sem título 2", "cartoes (2)" (mesmo nome de arquivo em pastas diferentes).
+  A primeira fica sem número, "Início" nunca é numerada, fechar uma não renumera as outras e a próxima pega o menor número
+  livre (`Janelas.NumeroDaAba`, chave em `MainForm.ChaveTituloAba`). O título da janela usa o mesmo nome.
 
 ### Versão 1.8.2: página inicial sem estragar o trabalho aberto e atualização com um clique (15/12/2026)
 - **Bug grave corrigido (relatado pelo usuário):** com um trabalho aberto (ex.: o modelo 3×4), voltar à página inicial e

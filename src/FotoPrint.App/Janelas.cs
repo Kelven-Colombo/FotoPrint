@@ -66,6 +66,7 @@ sealed class Janelas : ApplicationContext
         {
             int i = _janelas.IndexOf(janela);
             _janelas.Remove(janela);
+            _numeros.Remove(janela);
             if (_janelas.Count == 0) { ExitThread(); return; }
             if (_ultimaAtiva == janela)
             {
@@ -83,6 +84,23 @@ sealed class Janelas : ApplicationContext
         else _ultimaAtiva = janela;
         AbasMudaram();
         return janela;
+    }
+
+    private readonly Dictionary<MainForm, (string Chave, int Numero)> _numeros = [];
+
+    /// <summary>
+    /// Número da aba entre as que têm o mesmo nome: o menor livre, guardado enquanto o nome não mudar (fechar a 1ª não
+    /// renumera as outras).
+    /// </summary>
+    public int NumeroDaAba(MainForm aba, string chave)
+    {
+        if (_numeros.TryGetValue(aba, out var r) && r.Chave == chave) return r.Numero;
+        var usados = _numeros.Where(kv => kv.Key != aba && kv.Value.Chave == chave && _janelas.Contains(kv.Key) && !kv.Key.IsDisposed)
+                             .Select(kv => kv.Value.Numero).ToHashSet();
+        int n = 1;
+        while (usados.Contains(n)) n++;
+        _numeros[aba] = (chave, n);
+        return n;
     }
 
     /// <summary>Aba nova com a página inicial (o ＋ da faixa, Ctrl+T).</summary>
