@@ -33,7 +33,7 @@ sealed partial class MainForm
         dicas.SetToolTip(_segUniao, "A mesma opção escolhida no driver: Impressão frente e verso → Manual (União de margem longa/curta).");
         _dicaDriverFV = DicaBloco();
         _swVerso180 = new Interruptor { Text = "Girar o verso 180°", Margin = new Padding(0, 4, 0, 0) };
-        dicas.SetToolTip(_swVerso180, "O verso já sai na posição certa para virar o cartão de lado.\nLigue se o verso deste cartão tiver que ficar de cabeça para baixo.");
+        dicas.SetToolTip(_swVerso180, "Desligada: o verso sai na mesma posição da foto.\nLigue se o verso deste cartão tiver que ficar de cabeça para baixo.");
         _infoCalibracao = new Label { AutoSize = true, MaximumSize = new Size(330, 0), Font = Tema.Fonte(9.5f, FontStyle.Bold), Margin = new Padding(0, 8, 0, 4) };
         var btnCalibrar = new Botao { Text = "🎯  Calibrar esta impressora…", Width = 316, Height = 42 };
         dicas.SetToolTip(btnCalibrar, "Imprime uma folha de teste e guarda o deslocamento do verso desta impressora.");
@@ -82,13 +82,13 @@ sealed partial class MainForm
         return pares;
     }
 
-    /// <summary>O verso como vai para a folha: girado 180° quando a folha vira "por cima" do cartão (ou se pedido).</summary>
+    /// <summary>
+    /// O verso como vai para a folha: girado 180° só com a chave "Girar o verso 180°" ligada (desligada por padrão, pedido
+    /// do usuário em 16/12/2026; antes girava sozinho conforme a margem de união e a chave invertia).
+    /// </summary>
     private ItemImagem VersoEfetivo(ItemImagem frente, ItemImagem verso)
     {
-        var (_, rotFrente) = EncaixeImagem.CalcularComRotacao(frente.LarguraPx, frente.AlturaPx, _layout.Celulas[0],
-            frente.EncaixeCom(_presetEfetivo.Encaixe), _presetEfetivo.GirarImagemAuto, frente.Rotacao);
-        bool girar = FrenteVerso.VersoPrecisaGirar180(rotFrente, _uniao) ^ _verso180Manual;
-        if (!girar) return verso;
+        if (!_verso180Manual) return verso;
         if (!_versosGirados.TryGetValue(verso, out var copia))
             _versosGirados[verso] = copia = verso.CriarCopia();
         copia.Rotacao = (verso.Rotacao + 180) % 360;

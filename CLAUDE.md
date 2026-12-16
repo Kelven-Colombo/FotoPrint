@@ -324,8 +324,8 @@ o verso sai deslocado alguns mm. Cada impressora e cada modo têm o seu deslocam
   com o bloco "Frente e verso" em cima). Editar página fica desligado (peças na grade).
 - **Folhas** na ordem do driver: frente 1, verso 1, frente 2... (`FrenteVerso.Paginar`). No verso, a peça i fica atrás
   da frente i: margem longa espelha na horizontal, curta na vertical (`FrenteVerso.NoVerso`, via `CelulasDaPagina`).
-- **Verso 180°** automático (`VersoPrecisaGirar180`): o verso fica certo virando o CARTÃO de lado; se a folha vira em
-  volta do outro eixo do cartão, o verso gira 180° (cópia em `_versosGirados`). Chave "Girar o verso 180°" inverte.
+- **Verso 180°** só com a chave "Girar o verso 180°" (desligada por padrão desde a 1.8.6; cópia em `_versosGirados`).
+  Antes girava sozinho conforme a margem de união (`VersoPrecisaGirar180`) e a chave invertia.
 - **Calibração** (`CalibracaoForm`, `FolhaCalibracao`): imprime 2 páginas com o frente e verso manual. Frente: cruzes
   pretas (braços ±22 mm) em 5 pontos (1 = centro; 2–5 perto dos cantos). Verso: nos mesmos pontos, réguas vermelhas
   X (12 mm abaixo) e Y (12 mm à direita), −8 a +8 mm, marcas de 0,5 mm. Contra a luz, olhando o verso, o número da
@@ -875,6 +875,16 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   em `ExportarPng.PoligonosDeCorte` (usados no SVG e no DXF). Ainda não conferido no Studio.
 - **Seletor de cores que "não abria":** aberto de dentro de uma janelinha, ela pegava o foco de volta e o seletor fechava
   ao perder o foco. Agora fecha só com clique fora dele (filtro de mensagens), Enter ou Esc.
+
+### Versão 1.8.6: chave "Preencher a peça" volta a valer e verso sem giro por padrão (16/12/2026, bugs do usuário)
+- **Bug:** saindo do Livre para um tamanho pronto, fotos continuavam cortadas com a chave "Preencher a peça" desligada,
+  e mexer na chave não mudava nada. Causa: no Livre, puxar a alça do lado da peça (corte seco) marca a foto como
+  cortada só para ela (`EncaixeProprio = Preencher`), e a marca por foto vence a chave geral. Agora `LimparCortePorFoto`
+  (MainForm.Presets.cs) tira as marcas Preencher/Ajustar por foto (esticada fica) ao sair do Livre para um pronto
+  (`SelecionarPreset`, `EscolherModoTamanho`) e sempre que a pessoa mexe na chave (como a do contorno: a chave geral
+  zera as escolhas por foto). O recorte feito no corte seco (`ItemImagem.Recorte`) continua.
+- **"Girar o verso 180°" desligado = verso sem giro** (`VersoEfetivo`): o giro automático pela margem de união
+  (`FrenteVerso.VersoPrecisaGirar180`, ainda no Core) não é mais usado; só a chave gira.
 
 ### Versão 1.8.5: instalar sem tela, para o MC Launcher (16/12/2026)
 - `FotoPrint-Instalar.exe --instalar --silencioso` (`Instalador.InstalarSilencioso`): instala sem janela e sai com código

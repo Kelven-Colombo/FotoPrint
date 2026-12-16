@@ -200,6 +200,7 @@ sealed partial class MainForm
     /// </summary>
     private void SelecionarPreset(Preset preset)
     {
+        if (ModoLivreElementos) LimparCortePorFoto();
         _presetAtual = _presetPronto = preset;
         bool antes = _carregando;
         _carregando = true;
@@ -215,6 +216,18 @@ sealed partial class MainForm
         foreach (var card in _cards) card.Selecionado = card.Preset == preset;
         _paginaAtual = 0;
         if (!_carregando) Recalcular();
+    }
+
+    /// <summary>
+    /// Tira o "cortar / foto inteira" escolhido só para algumas fotos (o ✂ da linha, ou a alça do lado da peça no modo
+    /// livre, que marca a foto como cortada), para a chave "Preencher a peça" valer para todas. Foto esticada continua.
+    /// Chamado ao mexer na chave e ao sair do livre para um tamanho pronto (antes a marca do livre continuava cortando
+    /// no pronto, com a chave desligada e sem efeito: bug relatado em 16/12/2026).
+    /// </summary>
+    private void LimparCortePorFoto()
+    {
+        foreach (var item in _itens)
+            if (item.EncaixeProprio is Encaixe.Preencher or Encaixe.Ajustar) item.EncaixeProprio = null;
     }
 
     private void OpcoesAlteradas()

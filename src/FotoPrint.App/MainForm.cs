@@ -375,7 +375,7 @@ sealed partial class MainForm : Form
         _swEspaco.Checked = _config.UsarEspacamento;
         _numEspaco.Value = Math.Clamp((decimal)Math.Round(_config.EspacamentoCm, 1), _numEspaco.Minimum, _numEspaco.Maximum);
         _numEspaco.Enabled = _swEspaco.Checked;
-        _swCortar.CheckedChanged += (_, _) => OpcoesAlteradas();
+        _swCortar.CheckedChanged += (_, _) => { if (!_carregando && !_restaurando) LimparCortePorFoto(); OpcoesAlteradas(); };
         _swContorno.CheckedChanged += (_, _) => { if (!_carregando) Recalcular(); };
         _swJuntar.CheckedChanged += (_, _) => { if (!_carregando) Recalcular(); };
         _swEspaco.CheckedChanged += (_, _) => { _numEspaco.Enabled = _swEspaco.Checked; OpcoesAlteradas(); };

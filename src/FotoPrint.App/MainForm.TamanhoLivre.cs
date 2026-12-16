@@ -330,6 +330,7 @@ sealed partial class MainForm
                 case 1: LevarLayoutParaLivre(); return;
             }
         }
+        if (ModoLivreElementos && modo != ModoElementos && !_carregando && !_restaurando) LimparCortePorFoto();
         _carregando = true;
         // Cada aba guarda o que foi escolhido nela (a medida digitada, a quantidade por folha): nada recomeça do zero.
         _modoTamanho = modo;
