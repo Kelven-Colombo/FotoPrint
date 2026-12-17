@@ -148,6 +148,88 @@ partial class MainForm
             else _itens.Remove(foto);
             indice = _itens.IndexOf(vazia);
         }
+        var nova = FotoNaMoldura(vazia, foto);
+        _itens[indice] = nova; // a vazia não é descartada: o Ctrl+Z traz de volta
+        RecriarLinhas();
+        Recalcular();
+        SelecionarItensNaFolha([nova]);
+        Avisar("Foto na moldura. Duplo clique para ajustar o enquadramento.", desfazer: true);
+    }
+
+    /// <summary>Há moldura vazia na folha ativa?</summary>
+    private bool TemMolduraVaziaNaFolha() => _preview.Pecas.Any(p => p.Vazia);
+
+    /// <summary>As fotos (sem repetir a mesma foto) entre as peças escolhidas, na ordem de leitura da folha.</summary>
+    private List<int> FotosParaDistribuir(IReadOnlyList<int> indices)
+    {
+        var vistas = new HashSet<ItemImagem>();
+        return indices.Where(i => i >= 0 && i < _preview.Pecas.Count && !_preview.Pecas[i].Vazia)
+            .OrderBy(i => i, Comparer<int>.Create((a, b) => CompararLeitura(_preview.CelulasNaTela, a, b)))
+            .Where(i => vistas.Add(_preview.Pecas[i])).ToList();
+    }
+
+    /// <summary>Ordem de leitura: de cima para baixo (mesma fileira = centros a menos de meia altura) e da esquerda para a direita.</summary>
+    private static int CompararLeitura(IReadOnlyList<Retangulo>? celulas, int a, int b)
+    {
+        if (celulas == null || a >= celulas.Count || b >= celulas.Count) return a.CompareTo(b);
+        var (ra, rb) = (celulas[a], celulas[b]);
+        double ya = ra.Y + ra.Altura / 2, yb = rb.Y + rb.Altura / 2;
+        if (Math.Abs(ya - yb) > Math.Min(ra.Altura, rb.Altura) / 2) return ya.CompareTo(yb);
+        return (ra.X + ra.Largura / 2).CompareTo(rb.X + rb.Largura / 2);
+    }
+
+    /// <summary>
+    /// "Distribuir nas molduras" (menu da peça): uma foto escolhida vai para TODAS as molduras vazias da folha ativa;
+    /// várias fotos vão uma em cada moldura, na ordem de leitura. Avisa se sobram molduras ou fotos. As fotos soltas
+    /// que entraram numa moldura saem do lugar de antes (as que já estavam numa moldura ficam). Um passo do Ctrl+Z.
+    /// </summary>
+    private void DistribuirNasMolduras(IReadOnlyList<int> indices)
+    {
+        if (_modoPoster || !PodeMexerEntreFolhas(avisar: true)) return;
+        var fotosIdx = FotosParaDistribuir(indices);
+        var vaziasIdx = Enumerable.Range(0, _preview.Pecas.Count).Where(i => _preview.Pecas[i].Vazia)
+            .OrderBy(i => i, Comparer<int>.Create((a, b) => CompararLeitura(_preview.CelulasNaTela, a, b))).ToList();
+        if (fotosIdx.Count == 0 || vaziasIdx.Count == 0) { Avisar("Não há moldura vazia nesta folha."); return; }
+        _preview.CancelarRecorte();
+        int p = FolhaAtivaValida;
+        var mapa = FixarTodasAsFolhas(); // cada peça vira uma entrada fixa (cópia 1), no lugar onde está
+        var fotos = fotosIdx.Select(i => mapa.GetValueOrDefault((p, i))).OfType<ItemImagem>().ToList();
+        var vazias = vaziasIdx.Select(i => mapa.GetValueOrDefault((p, i))).OfType<ItemImagem>().ToList();
+        if (fotos.Count == 0 || vazias.Count == 0) return;
+
+        bool umaSo = fotos.Count == 1;
+        int pares = umaSo ? vazias.Count : Math.Min(fotos.Count, vazias.Count);
+        var novas = new List<ItemImagem>();
+        var usadas = new HashSet<ItemImagem>();
+        for (int k = 0; k < pares; k++)
+        {
+            var foto = umaSo ? fotos[0] : fotos[k];
+            int j = _itens.IndexOf(vazias[k]);
+            if (j < 0) continue;
+            var nova = FotoNaMoldura(vazias[k], foto);
+            _itens[j] = nova; // a vazia não é descartada: o Ctrl+Z traz de volta
+            novas.Add(nova);
+            usadas.Add(foto);
+        }
+        // A foto solta que foi para a(s) moldura(s) sai de onde estava (senão sairia impressa duas vezes).
+        foreach (var foto in usadas)
+            if (!foto.NaMoldura) _itens.Remove(foto);
+        RecriarLinhas();
+        Recalcular();
+        SelecionarItensNaFolha(novas);
+
+        string texto = umaSo ? $"Foto copiada para {pares} moldura{(pares == 1 ? "" : "s")}."
+            : fotos.Count > vazias.Count
+                ? $"{pares} fotos nas molduras. Faltam molduras: {fotos.Count - vazias.Count} foto{(fotos.Count - vazias.Count == 1 ? " ficou" : "s ficaram")} de fora."
+            : vazias.Count > fotos.Count
+                ? $"{pares} fotos nas molduras. Sobraram {vazias.Count - fotos.Count} moldura{(vazias.Count - fotos.Count == 1 ? "" : "s")} vazia{(vazias.Count - fotos.Count == 1 ? "" : "s")}."
+            : $"{pares} fotos nas molduras.";
+        Avisar(texto, desfazer: true);
+    }
+
+    /// <summary>Uma cópia da foto no lugar, tamanho, forma e moldura da vazia, cortada para preencher.</summary>
+    private ItemImagem FotoNaMoldura(ItemImagem vazia, ItemImagem foto)
+    {
         var nova = foto.CriarCopia();
         nova.Vazia = false;
         nova.NaMoldura = true;
@@ -167,11 +249,7 @@ partial class MainForm
         nova.DeslocX = nova.DeslocY = 0;
         var geral = _swCortar.Checked ? Encaixe.Preencher : Encaixe.Ajustar;
         nova.EncaixeProprio = geral == Encaixe.Preencher ? null : Encaixe.Preencher;
-        _itens[indice] = nova; // a vazia não é descartada: o Ctrl+Z traz de volta
-        RecriarLinhas();
-        Recalcular();
-        SelecionarItensNaFolha([nova]);
-        Avisar("Foto na moldura. Duplo clique para ajustar o enquadramento.", desfazer: true);
+        return nova;
     }
 
     /// <summary>A moldura vazia que fica no lugar de uma foto emoldurada (mesmo lugar, tamanho, forma e moldura).</summary>

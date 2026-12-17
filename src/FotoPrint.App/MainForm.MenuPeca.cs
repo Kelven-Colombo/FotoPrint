@@ -51,6 +51,14 @@ sealed partial class MainForm
         if (naMoldura && pecas == 1 && !_modoPoster)
             m.Item("◫", "Desanexar a foto da moldura", () => DesanexarDaMoldura(indices[0]),
                 dica: "A foto vira uma peça solta por cima e a moldura fica vazia embaixo");
+        if (!_modoPoster && TemMolduraVaziaNaFolha() && indices.Any(i => i >= 0 && i < _preview.Pecas.Count && !_preview.Pecas[i].Vazia))
+        {
+            int fotosSel = FotosParaDistribuir(indices).Count;
+            m.Item("▦", fotosSel == 1 ? "Distribuir esta foto nas molduras" : $"Distribuir as {fotosSel} fotos nas molduras",
+                () => DistribuirNasMolduras(indices),
+                dica: fotosSel == 1 ? "Copia esta foto para todas as molduras vazias desta folha"
+                    : "Uma foto em cada moldura vazia desta folha, na ordem de leitura (de cima para baixo, da esquerda para a direita)");
+        }
         m.Item("⭳", "Baixar" + (pecas == 1 ? " esta foto" : mais) + "…", ExportarSelecaoDialogo, "Ctrl+Alt+E",
             dica: "Salva só o que está selecionado, em PNG, JPEG ou PDF, no tamanho das peças");
         m.Item("🖌", "Copiar estilo", () => CopiarEstilo(indices), "Ctrl+Alt+C",

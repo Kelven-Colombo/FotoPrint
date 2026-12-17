@@ -876,6 +876,14 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - **Seletor de cores que "não abria":** aberto de dentro de uma janelinha, ela pegava o foco de volta e o seletor fechava
   ao perder o foco. Agora fecha só com clique fora dele (filtro de mensagens), Enter ou Esc.
 
+### Versão 1.8.9: distribuir fotos nas molduras (17/12/2026, pedido do usuário)
+- Menu da peça (só quando a folha ativa tem moldura vazia): **"Distribuir esta foto nas molduras"** copia a foto para
+  TODAS as molduras vazias da folha; com várias fotos selecionadas, **"Distribuir as N fotos nas molduras"** põe uma em
+  cada, na ordem de leitura (de cima para baixo, da esquerda para a direita; `CompararLeitura`). Avisa se sobram molduras
+  ou se faltam (fotos de fora ficam onde estavam). Foto solta que entrou numa moldura sai do lugar de antes; a que já
+  estava numa moldura fica. `DistribuirNasMolduras` (MainForm.Molduras.cs): deixa as folhas manuais
+  (`FixarTodasAsFolhas`) e usa `FotoNaMoldura` (o mesmo de `PreencherMoldura`). Um passo do Ctrl+Z.
+
 ### Versão 1.8.8: salvar modelo com moldura e imãs mais fortes (17/12/2026, pedidos do usuário)
 - **Bug:** salvar modelo/projeto com uma foto de moldura dava "A possible object cycle was detected ... SemNome.SemNome".
   `EstiloMoldura.SemNome` (propriedade que devolve um record novo) ia para o JSON e o System.Text.Json entrava num laço

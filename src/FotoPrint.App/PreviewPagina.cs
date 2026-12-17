@@ -296,6 +296,7 @@ sealed class PreviewPagina : Control
     }
 
     private IReadOnlyList<Retangulo> CelulasAtuais => Celulas ?? LayoutFolha?.Celulas ?? [];
+    public IReadOnlyList<Retangulo> CelulasNaTela => CelulasAtuais;
 
     // ---------------- Painel "Posição" (medidas digitadas) ----------------
 
