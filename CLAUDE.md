@@ -876,6 +876,12 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - **Seletor de cores que "não abria":** aberto de dentro de uma janelinha, ela pegava o foco de volta e o seletor fechava
   ao perder o foco. Agora fecha só com clique fora dele (filtro de mensagens), Enter ou Esc.
 
+### Versão 1.9.0: mais modelos de fábrica (17/12/2026, pedido do usuário)
+- Os modelos que o usuário montou viraram de fábrica (`src/FotoPrint.App/Modelos`, nomes de arquivo sem acento):
+  **Foto Passaporte Brasileiro** (4 molduras), **Cartão de Visita Padrão** (10) e **Polaroid** (6), depois do Foto 3×4.
+  Nome e descrição em `Modelos.Fabrica`, ordem em `Modelos.OrdemFabrica`. Modelo da pessoa IGUAL (mesmo nome e mesmo
+  arquivo) a um de fábrica não aparece de novo; se ela mudou o dela, os dois aparecem.
+
 ### Versão 1.8.9: distribuir fotos nas molduras (17/12/2026, pedido do usuário)
 - Menu da peça (só quando a folha ativa tem moldura vazia): **"Distribuir esta foto nas molduras"** copia a foto para
   TODAS as molduras vazias da folha; com várias fotos selecionadas, **"Distribuir as N fotos nas molduras"** põe uma em

@@ -18,13 +18,21 @@ static class Modelos
     private static readonly Dictionary<string, (string Nome, string Descricao)> Fabrica = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Foto 3x4"] = ("Foto 3×4", "6 molduras prontas"),
+        ["Foto passaporte"] = ("Foto Passaporte Brasileiro", "4 molduras prontas"),
+        ["Cartao de visita"] = ("Cartão de Visita Padrão", "10 molduras prontas"),
+        ["Polaroid"] = ("Polaroid", "6 molduras prontas"),
     };
+
+    /// <summary>Ordem dos modelos de fábrica na página inicial (os que não estão aqui vão para o fim).</summary>
+    private static readonly string[] OrdemFabrica = ["Foto 3x4", "Foto passaporte", "Cartao de visita", "Polaroid"];
 
     public static List<Modelo> Listar()
     {
         var lista = new List<Modelo>();
         var asm = typeof(Modelos).Assembly;
-        foreach (var recurso in asm.GetManifestResourceNames().Where(n => n.StartsWith("Modelo.", StringComparison.Ordinal)).Order())
+        foreach (var recurso in asm.GetManifestResourceNames().Where(n => n.StartsWith("Modelo.", StringComparison.Ordinal))
+                     .OrderBy(n => Array.FindIndex(OrdemFabrica, o => string.Equals("Modelo." + o, n, StringComparison.OrdinalIgnoreCase)) is var i and >= 0 ? i : int.MaxValue)
+                     .ThenBy(n => n, StringComparer.Ordinal))
         {
             string chave = recurso["Modelo.".Length..];
             try
@@ -49,6 +57,10 @@ static class Modelos
         {
             if (Directory.Exists(Pasta))
                 foreach (var arq in Directory.EnumerateFiles(Pasta, "*" + Projeto.Extensao).OrderBy(a => Path.GetFileName(a), StringComparer.CurrentCultureIgnoreCase))
+                    // Cópia igual a um modelo de fábrica (mesmo nome e mesmo arquivo; ex.: os que viraram de fábrica na 1.9.0)
+                    // não aparece duas vezes. Se a pessoa mudou o dela, os dois aparecem.
+                    if (!lista.Any(m => m.DeFabrica && string.Equals(m.Nome, Path.GetFileNameWithoutExtension(arq), StringComparison.CurrentCultureIgnoreCase)
+                            && File.ReadAllBytes(m.Arquivo).AsSpan().SequenceEqual(File.ReadAllBytes(arq))))
                     lista.Add(new Modelo(Path.GetFileNameWithoutExtension(arq), arq, false, "Seu modelo"));
         }
         catch (Exception ex) { Registro.Erro("Listar modelos", ex); }
