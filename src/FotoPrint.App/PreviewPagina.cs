@@ -30,7 +30,9 @@ sealed class PreviewPagina : Control
     private const float ZoomMaximo = 8f;
     private const int TamanhoAlca = 9;
     /// <summary>Distância (na tela) em que a peça "gruda" numa guia.</summary>
-    private const float LimiarGuiaPx = 5f;
+    // Alcance dos imãs na tela (17/12/2026: eram 5 px e pareciam fracos). A margem de segurança puxa de mais longe.
+    private const float LimiarGuiaPx = 10f;
+    private const float LimiarMargemPx = 18f;
     private static readonly Color CorGuia = Color.FromArgb(236, 72, 153);
     private List<Guia> _guias = [];
     /// <summary>Espaços iguais enquanto move (setinhas rosa com a medida, como no Canva).</summary>
@@ -846,7 +848,7 @@ sealed class PreviewPagina : Control
                 {
                     var (escala, _, _) = Transformacao();
                     var envolvente = EdicaoPagina.Mover(EdicaoPagina.Envolvente(_grupoInicial), dx, dy, Livre);
-                    var (gx, gy, _) = Guias.Alinhar(envolvente, _fixos, area, LayoutFolha.Papel, LimiarGuiaPx / escala);
+                    var (gx, gy, _) = Guias.Alinhar(envolvente, _fixos, area, LayoutFolha.Papel, LimiarGuiaPx / escala, LimiarMargemPx / escala);
                     // Onde a guia de borda/centro não pegou, gruda no espaço igual (fileiras com o mesmo espaço).
                     var guiado = envolvente with { X = envolvente.X + gx, Y = envolvente.Y + gy };
                     var (ex, ey, _) = Espacos.Igualar(guiado, _fixos, LimiarGuiaPx / escala, Math.Abs(gx) < 1e-9, Math.Abs(gy) < 1e-9);
@@ -865,8 +867,19 @@ sealed class PreviewPagina : Control
             }
 
             case Acao.Redimensionar:
+                // Imã também ao redimensionar (como no Canva): o canto puxado gruda nas bordas das outras peças e na margem.
+                if (!ModifierKeys.HasFlag(Keys.Alt))
+                {
+                    var (escalaR, _, _) = Transformacao();
+                    var (cx, cy) = Guias.GrudarCanto(mm.X, mm.Y, _fixos, LayoutFolha.AreaUtil, LayoutFolha.Papel,
+                        LimiarGuiaPx / escalaR, LimiarMargemPx / escalaR);
+                    mm = new PointF((float)cx, (float)cy);
+                }
                 var desejado = EdicaoPagina.RedimensionarGrupo(_grupoInicial, _canto, mm.X, mm.Y, Livre);
-                AplicarGrupo(PermitirSobrepor ? desejado.ToList() : EdicaoPagina.SemSobrepor(_grupoUltimo, desejado, _fixos));
+                var redimensionados = PermitirSobrepor ? desejado.ToList() : EdicaoPagina.SemSobrepor(_grupoUltimo, desejado, _fixos);
+                _guias = ModifierKeys.HasFlag(Keys.Alt) ? []
+                    : Guias.Alinhar(EdicaoPagina.Envolvente(redimensionados), _fixos, LayoutFolha.AreaUtil, LayoutFolha.Papel, 0.02).Linhas;
+                AplicarGrupo(redimensionados);
                 break;
 
             case Acao.Esticar:

@@ -422,3 +422,35 @@ public class EdicaoTests
     [Fact]
     public void LinhasAteABorda_SemPecas_Nada() => Assert.Empty(LinhasCorte.AteABorda(Papel.A4, []));
 }
+
+public class ImasTests
+{
+    private static readonly Papel A4 = new("A4", 210, 297);
+    private static readonly Retangulo Area = new(3, 3, 204, 291);
+
+    [Fact]
+    public void MargemPuxaDeMaisLongeQueAsPecas()
+    {
+        // A 4 mm da margem: com 2 mm para peças e 5 mm para a margem, gruda na margem.
+        var (dx, _, _) = Guias.Alinhar(new Retangulo(7, 100, 50, 50), [], Area, A4, 2, 5);
+        Assert.Equal(-4, dx, 6);
+        var (dx2, _, _) = Guias.Alinhar(new Retangulo(7, 100, 50, 50), [], Area, A4, 2);
+        Assert.Equal(0, dx2, 6);
+    }
+
+    [Fact]
+    public void CantoGrudaSoNoEixoMaisPerto()
+    {
+        var (x, y) = Guias.GrudarCanto(205, 290, [], Area, A4, 3, 3);
+        Assert.Equal(207, x, 6); Assert.Equal(290, y, 6);
+    }
+
+    [Fact]
+    public void EstiloMolduraVaiParaOJsonSemCiclo()
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(new EstiloMoldura { Nome = "Polaroid", EspacoMm = 3 });
+        Assert.DoesNotContain("SemNome", json);
+        var volta = System.Text.Json.JsonSerializer.Deserialize<EstiloMoldura>(json)!;
+        Assert.Equal("Polaroid", volta.Nome);
+    }
+}

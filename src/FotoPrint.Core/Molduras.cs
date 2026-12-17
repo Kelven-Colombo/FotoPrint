@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace FotoPrint.Core;
 
 /// <summary>Forma da moldura (o recorte da peça). Retângulo segue a peça (e o "Arredondar os cantos").</summary>
@@ -21,11 +23,13 @@ public sealed record EstiloMoldura
     public int EspacoCor { get; init; } = unchecked((int)0xFFFFFFFF);
 
     /// <summary>Não muda nada (sem borda, sem margem, retângulo): é o mesmo que "sem moldura".</summary>
-    public bool Vazia => Forma == FormaMoldura.Retangulo && BordaMm <= 0 && EspacoMm <= 0 && BaseMm <= 0;
-    public bool TemMargem => EspacoMm > 0 || BaseMm > 0;
+    [JsonIgnore] public bool Vazia => Forma == FormaMoldura.Retangulo && BordaMm <= 0 && EspacoMm <= 0 && BaseMm <= 0;
+    [JsonIgnore] public bool TemMargem => EspacoMm > 0 || BaseMm > 0;
 
     /// <summary>A mesma moldura, sem o nome (para comparar com as prontas).</summary>
-    public EstiloMoldura SemNome => this with { Nome = "" };
+    /// <remarks>JsonIgnore: cada SemNome é um objeto novo com outro SemNome, e o salvar do projeto/modelo entrava num
+    /// ciclo sem fim ("A possible object cycle was detected", bug de 17/12/2026).</remarks>
+    [JsonIgnore] public EstiloMoldura SemNome => this with { Nome = "" };
 }
 
 public static class Molduras

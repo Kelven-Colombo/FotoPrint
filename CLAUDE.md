@@ -876,6 +876,16 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - **Seletor de cores que "não abria":** aberto de dentro de uma janelinha, ela pegava o foco de volta e o seletor fechava
   ao perder o foco. Agora fecha só com clique fora dele (filtro de mensagens), Enter ou Esc.
 
+### Versão 1.8.8: salvar modelo com moldura e imãs mais fortes (17/12/2026, pedidos do usuário)
+- **Bug:** salvar modelo/projeto com uma foto de moldura dava "A possible object cycle was detected ... SemNome.SemNome".
+  `EstiloMoldura.SemNome` (propriedade que devolve um record novo) ia para o JSON e o System.Text.Json entrava num laço
+  sem fim. Agora `SemNome`, `Vazia` e `TemMargem` têm `[JsonIgnore]` (teste no Core). Propriedade calculada em record que
+  vai para o projeto: sempre `[JsonIgnore]`.
+- **Imãs mais fortes:** alcance das guias e dos espaços iguais de 5 para 10 px na tela (`PreviewPagina.LimiarGuiaPx`), e as
+  bordas da área útil (margem de segurança) puxam de 18 px (`LimiarMargemPx`, `Guias.Alinhar(..., limiarAreaMm)`).
+  Redimensionar pelo canto também gruda (`Guias.GrudarCanto`: só o eixo mais perto, a proporção segue) e mostra as guias.
+  Alt continua soltando.
+
 ### Versão 1.8.7: o corte feito no Livre vale no tamanho pronto (16/12/2026, regra do usuário)
 - **Regra:** cortou uma foto no Livre, por qualquer meio, esse corte vira a versão da foto no trabalho; o tamanho pronto
   trabalha em cima dele (não volta à foto original). Ao sair do Livre para um pronto (`SelecionarPreset`,
