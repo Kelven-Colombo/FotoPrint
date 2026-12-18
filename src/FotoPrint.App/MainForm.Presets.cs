@@ -274,7 +274,22 @@ sealed partial class MainForm
         p.LinhaCorte = _swContorno.Checked;
         p.EspacamentoMm = _swEspaco.Checked ? Medidas.CmParaMm((double)_numEspaco.Value) : 0;
         p.MargemSegurancaMm = Medidas.CmParaMm((double)_numMargem.Value);
-        return p;
+        return ComMarcas(p);
+    }
+
+    // ---- Aba Recorte: margem no formato do Print & Cut do Silhouette (pedido de 18/12/2026) ----
+    private bool MarcasAtivas => _modoRecorte && !_config.RecorteMargemNormal;
+    private double SilhInsetMm => _config.SilhInsetMm > 0 ? _config.SilhInsetMm : MarcasSilhouette.InsetPadraoMm;
+    private double SilhComprimentoMm => _config.SilhComprimentoMm > 0 ? _config.SilhComprimentoMm : MarcasSilhouette.ComprimentoPadraoMm;
+    private IReadOnlyList<Retangulo>? ZonasMarcas(Papel papel) => MarcasAtivas ? MarcasSilhouette.Zonas(papel, SilhInsetMm, SilhComprimentoMm) : null;
+
+    /// <summary>Com as marcas do Silhouette, a margem da folha é o "Inserir" do Studio (no lugar da margem de segurança).</summary>
+    private Preset ComMarcas(Preset p)
+    {
+        if (!MarcasAtivas) return p;
+        var c = p.Clonar();
+        c.MargemSegurancaMm = SilhInsetMm;
+        return c;
     }
 
     private void AbrirEditor()

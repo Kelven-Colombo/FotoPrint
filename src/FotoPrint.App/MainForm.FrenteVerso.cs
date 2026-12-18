@@ -133,7 +133,7 @@ sealed partial class MainForm
         var fila = Fila.Montar(_itens.Select(i => (i, i.Fixa ? i.Copias - 1 : i.Copias)), mult);
         bool juntar = _swJuntar.Checked || grade != null;
         var folhas = MotorLivre.Empacotar(fila.Select(Tamanho).ToList(), area, _presetEfetivo.EspacamentoMm,
-            juntar ? null : fila.Select(i => i.PaginaPdf).ToList());
+            juntar ? null : fila.Select(i => i.PaginaPdf).ToList(), ZonasMarcas(papel));
         _paginas = [];
         _moldurasLivres = [];
         _paginaManual = [];

@@ -27,11 +27,13 @@ public static class MotorLivre
     /// Peças que ficam numa folha só delas (ex.: páginas de PDF, que já são uma folha): fecham a folha antes e depois.
     /// Null = todas podem dividir a folha.
     /// </param>
+    /// <param name="zonasProibidas">Zonas onde nada entra (marcas de registro do Silhouette): as peças desviam delas.</param>
     public static List<FolhaLivre> Empacotar(IReadOnlyList<(double Largura, double Altura)> pecas, Retangulo area, double espacamentoMm,
-        IReadOnlyList<bool>? sozinha = null)
+        IReadOnlyList<bool>? sozinha = null, IReadOnlyList<Retangulo>? zonasProibidas = null)
     {
         var folhas = new List<FolhaLivre>();
         if (area.Largura <= 0 || area.Altura <= 0) return folhas;
+        if (zonasProibidas is { Count: > 0 }) return EmpacotarDesviando(pecas, area, espacamentoMm, sozinha, zonasProibidas);
         double esp = Math.Max(0, espacamentoMm);
         const double tol = Medidas.Tolerancia;
 
@@ -100,6 +102,113 @@ public static class MotorLivre
             atual.Molduras.Add(new Retangulo(x, y, l, a));
             x += l + esp;
             alturaLinha = Math.Max(alturaLinha, a);
+        }
+        FecharFolha();
+        return folhas;
+    }
+
+    /// <summary>
+    /// Como o <see cref="Empacotar"/>, mas desviando das zonas proibidas (cantos das marcas do Silhouette): cada peça
+    /// vai no primeiro lugar livre da linha (pulando a zona), linhas de cima para baixo. No fim, cada linha e o bloco são
+    /// centralizados só se isso não puser nenhuma peça numa zona.
+    /// </summary>
+    private static List<FolhaLivre> EmpacotarDesviando(IReadOnlyList<(double Largura, double Altura)> pecas, Retangulo area,
+        double espacamentoMm, IReadOnlyList<bool>? sozinha, IReadOnlyList<Retangulo> zonas)
+    {
+        var folhas = new List<FolhaLivre>();
+        double esp = Math.Max(0, espacamentoMm);
+        const double tol = Medidas.Tolerancia;
+        var atual = new FolhaLivre();
+        var linhas = new List<(int Inicio, int Fim)>();
+        double x = area.X, y = area.Y, alturaLinha = 0;
+        int inicioLinha = 0;
+
+        bool Livre(Retangulo r) => !MarcasSilhouette.Toca(r, zonas);
+        bool TodasLivres(IEnumerable<Retangulo> rs) => rs.All(Livre);
+
+        void FecharLinha()
+        {
+            if (atual.Molduras.Count > inicioLinha) linhas.Add((inicioLinha, atual.Molduras.Count));
+            inicioLinha = atual.Molduras.Count;
+        }
+
+        void FecharFolha()
+        {
+            FecharLinha();
+            if (atual.Molduras.Count > 0)
+            {
+                // Centraliza cada linha na largura (se não cair numa zona) e depois o bloco na altura.
+                foreach (var (ini, fim) in linhas)
+                {
+                    double direita = Enumerable.Range(ini, fim - ini).Max(i => atual.Molduras[i].Direita);
+                    double dx = (area.Direita - direita) / 2;
+                    var movidas = Enumerable.Range(ini, fim - ini).Select(i => atual.Molduras[i] with { X = atual.Molduras[i].X + dx }).ToList();
+                    if (dx > tol && TodasLivres(movidas))
+                        for (int k = 0; k < movidas.Count; k++) atual.Molduras[ini + k] = movidas[k];
+                }
+                double baixo = atual.Molduras.Max(m => m.Inferior);
+                double dy = (area.Inferior - baixo) / 2;
+                var descidas = atual.Molduras.Select(m => m with { Y = m.Y + dy }).ToList();
+                if (dy > tol && TodasLivres(descidas))
+                    for (int k = 0; k < descidas.Count; k++) atual.Molduras[k] = descidas[k];
+                folhas.Add(atual);
+            }
+            atual = new FolhaLivre();
+            linhas.Clear();
+            x = area.X; y = area.Y; alturaLinha = 0;
+            inicioLinha = 0;
+        }
+
+        // Primeiro lugar livre na faixa da linha atual, a partir de x; null = não cabe nesta linha.
+        Retangulo? LugarNaLinha(double l, double a)
+        {
+            if (y + a > area.Inferior + tol) return null;
+            double px = x;
+            while (px + l <= area.Direita + tol)
+            {
+                var r = new Retangulo(px, y, l, a);
+                var bate = zonas.Where(z => EdicaoPagina.Sobrepoe(r, z)).ToList();
+                if (bate.Count == 0) return r;
+                px = Math.Max(px + tol * 10, bate.Max(z => z.Direita) + esp);
+            }
+            return null;
+        }
+
+        bool anteriorSozinha = false;
+        for (int i = 0; i < pecas.Count; i++)
+        {
+            var (l, a) = CaberNaArea(pecas[i].Largura, pecas[i].Altura, area);
+            if (l <= 0 || a <= 0) continue;
+            bool esta = sozinha != null && i < sozinha.Count && sozinha[i];
+            if ((esta || anteriorSozinha) && atual.Molduras.Count > 0) FecharFolha();
+            anteriorSozinha = esta;
+
+            Retangulo? lugar = null;
+            for (int tentativa = 0; tentativa < 1000 && lugar == null; tentativa++)
+            {
+                lugar = LugarNaLinha(l, a);
+                if (lugar != null) break;
+                if (alturaLinha > 0)
+                {
+                    // Linha cheia: próxima linha.
+                    FecharLinha();
+                    y += alturaLinha + esp;
+                    x = area.X;
+                    alturaLinha = 0;
+                    continue;
+                }
+                // Linha vazia e não coube (a zona tampa a faixa): desce até o fim da zona que está no caminho.
+                double proximo = zonas.Where(z => z.Inferior > y + tol).Select(z => z.Inferior).DefaultIfEmpty(double.NaN).Min();
+                if (!double.IsNaN(proximo) && proximo + a <= area.Inferior + tol) { y = proximo; x = area.X; continue; }
+                if (atual.Molduras.Count > 0) { FecharFolha(); continue; }
+                // Folha vazia e nem assim cabe: fica no canto de baixo à direita (o canto livre).
+                lugar = new Retangulo(area.Direita - l, area.Inferior - a, l, a);
+            }
+            if (lugar is not { } r) continue;
+            atual.Indices.Add(i);
+            atual.Molduras.Add(r);
+            x = r.Direita + esp;
+            alturaLinha = Math.Max(alturaLinha, r.Inferior - y);
         }
         FecharFolha();
         return folhas;

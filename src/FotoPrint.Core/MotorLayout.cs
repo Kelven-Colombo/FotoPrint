@@ -35,7 +35,10 @@ public static class MotorLayout
             papel.AlturaMm - m.Topo - m.Inferior);
     }
 
-    public static LayoutPagina Calcular(Preset preset, Papel papel, Margens margemFisica, bool margemSeguranca)
+    /// <param name="zonasProibidas">Zonas onde nada entra (marcas de registro do Silhouette): as casas da grade que
+    /// tocam nelas saem, e a orientação escolhida é a que deixa mais casas.</param>
+    public static LayoutPagina Calcular(Preset preset, Papel papel, Margens margemFisica, bool margemSeguranca,
+        IReadOnlyList<Retangulo>? zonasProibidas = null)
     {
         var area = CalcularAreaUtil(papel, margemFisica, margemSeguranca, preset.MargemSegurancaEfetivaMm);
 
@@ -73,29 +76,21 @@ public static class MotorLayout
 
         double melhorL = candidatos[0].Item1, melhorA = candidatos[0].Item2;
         int melhorCols = 0, melhorLinhas = 0;
+        List<Retangulo> celulas = [];
         foreach (var (cl, ca) in candidatos)
         {
             int cols = Cabem(area.Largura, cl, esp);
             int linhas = Cabem(area.Altura, ca, esp);
-            if (cols * linhas > melhorCols * melhorLinhas)
+            var grade = Grade(area, cols, linhas, cl, ca, esp, zonasProibidas);
+            if (grade.Count > celulas.Count)
             {
                 melhorCols = cols;
                 melhorLinhas = linhas;
                 melhorL = cl;
                 melhorA = ca;
+                celulas = grade;
             }
         }
-
-        // Grade centralizada na área útil.
-        double larguraGrade = melhorCols * melhorL + Math.Max(0, melhorCols - 1) * esp;
-        double alturaGrade = melhorLinhas * melhorA + Math.Max(0, melhorLinhas - 1) * esp;
-        double x0 = area.X + (area.Largura - larguraGrade) / 2;
-        double y0 = area.Y + (area.Altura - alturaGrade) / 2;
-
-        var celulas = new List<Retangulo>(melhorCols * melhorLinhas);
-        for (int lin = 0; lin < melhorLinhas; lin++)
-            for (int col = 0; col < melhorCols; col++)
-                celulas.Add(new Retangulo(x0 + col * (melhorL + esp), y0 + lin * (melhorA + esp), melhorL, melhorA));
 
         return new LayoutPagina
         {
@@ -108,6 +103,39 @@ public static class MotorLayout
             PecaGirada = Math.Abs(l - a) > Medidas.Tolerancia && Math.Abs(melhorL - l) > Medidas.Tolerancia,
             Celulas = celulas,
         };
+    }
+
+    /// <summary>
+    /// Grade centralizada na área útil. Com zonas proibidas, as casas que tocam nelas saem; se encostar a grade numa
+    /// das pontas (em cima/embaixo, esquerda/direita) deixar mais casas, fica a que deixa mais.
+    /// </summary>
+    private static List<Retangulo> Grade(Retangulo area, int cols, int linhas, double l, double a, double esp,
+        IReadOnlyList<Retangulo>? zonas)
+    {
+        if (cols <= 0 || linhas <= 0) return [];
+        double larguraGrade = cols * l + Math.Max(0, cols - 1) * esp;
+        double alturaGrade = linhas * a + Math.Max(0, linhas - 1) * esp;
+        double folgaX = area.Largura - larguraGrade, folgaY = area.Altura - alturaGrade;
+        List<Retangulo> Montar(double fx, double fy)
+        {
+            double x0 = area.X + folgaX * fx, y0 = area.Y + folgaY * fy;
+            var lista = new List<Retangulo>(cols * linhas);
+            for (int lin = 0; lin < linhas; lin++)
+                for (int col = 0; col < cols; col++)
+                {
+                    var r = new Retangulo(x0 + col * (l + esp), y0 + lin * (a + esp), l, a);
+                    if (!MarcasSilhouette.Toca(r, zonas)) lista.Add(r);
+                }
+            return lista;
+        }
+        var melhor = Montar(0.5, 0.5);
+        if (zonas == null || zonas.Count == 0) return melhor;
+        foreach (var (fx, fy) in new[] { (0.5, 0.0), (0.5, 1.0), (0.0, 0.5), (1.0, 0.5), (1.0, 1.0), (1.0, 0.0), (0.0, 1.0) })
+        {
+            var g = Montar(fx, fy);
+            if (g.Count > melhor.Count) melhor = g;
+        }
+        return melhor;
     }
 
     /// <summary>Quantas peças cabem em uma direção, com tolerância para encaixes exatos.</summary>

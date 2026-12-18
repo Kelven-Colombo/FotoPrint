@@ -173,9 +173,9 @@ sealed partial class MainForm
         tituloTamanho.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         tituloTamanho.Controls.Add(rotuloTamanho, 0, 0);
         tituloTamanho.Controls.Add(btnRestaurar, 1, 0);
-        _segTamanho = new Segmentado { Opcoes = ["Livre", "Prontos", "Medida", "Por folha"], Margin = new Padding(0, 0, 0, 12), Font = Tema.Fonte(9.5f) };
+        _segTamanho = new Segmentado { Opcoes = ["Livre", "Prontos", "Medida", "Por Quantidade"], Margin = new Padding(0, 0, 0, 12), Font = Tema.Fonte(9.5f) };
         dicas.SetToolTip(_segTamanho, "Livre: cada foto com a sua medida (ajuste na lista, com o cadeado da proporção).\n" +
-            "Prontos: as fotos entram no molde do tamanho escolhido.\nMedida: digite a medida do molde em cm.\nPor folha: diga quantas fotos quer em cada folha.");
+            "Prontos: as fotos entram no molde do tamanho escolhido.\nMedida: digite a medida do molde em cm.\nPor Quantidade: diga quantas fotos quer em cada folha.");
         _segTamanho.Escolheu += (_, _) => EscolherModoTamanho(ModoDoSeg(_segTamanho.Selecionado));
         _dicaElementos = DicaBloco();
         _dicaElementos.Text = "Cada foto com a sua medida: mude na lista (o cadeado trava a proporção). " +

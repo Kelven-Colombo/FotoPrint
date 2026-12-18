@@ -876,6 +876,22 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - **Seletor de cores que "não abria":** aberto de dentro de uma janelinha, ela pegava o foco de volta e o seletor fechava
   ao perder o foco. Agora fecha só com clique fora dele (filtro de mensagens), Enter ou Esc.
 
+### Versão 1.9.1: margem das marcas do Silhouette e "Por Quantidade" (18/12/2026, pedidos do usuário)
+- A aba de tamanho "Por folha" virou **"Por Quantidade"** (só o texto; no código continua o modo 2).
+- **Margem da folha na aba Recorte: "Marcas do Silhouette" (padrão) | "Normal"** (`ConfigApp.RecorteMargemNormal`).
+  Marcas = o formato do Print & Cut do Studio: área a "Inserir" da borda (padrão 1 cm) e os cantos de cima à esquerda,
+  de cima à direita e de baixo à esquerda proibidos (quadrado de Inserir + Comprimento + 1 mm de folga, padrão 3,1 cm;
+  `Core.MarcasSilhouette`, com testes). Baixo à direita fica livre. Inserir e Comprimento com deslizador + número
+  (`ConfigApp.SilhInsetMm/SilhComprimentoMm`, 0 = padrão 10/20 mm), devem bater com os do Studio.
+  Grade dos prontos: `MotorLayout.Calcular(..., zonasProibidas)` tira as casas que tocam um canto e testa a grade
+  encostada em cada lado, ficando com a que deixa mais casas. Livre: `MotorLivre.Empacotar(..., zonasProibidas)` →
+  `EmpacotarDesviando` (cada peça no primeiro lugar livre da linha, pulando o canto; centraliza só se não cair num canto).
+  A margem da folha vira o Inserir (`ComMarcas` no `PresetEfetivo`). Na prévia os cantos ficam hachurados com as marcas
+  desenhadas (`PreviewPagina.MarcasSilhouette`); as marcas NÃO saem na impressão/PNG (o Studio imprime as dele).
+  A4 com peças de 3 cm: 46 no livre e 47 no 3×3 (antes, com a margem de 1,6 cm, 40).
+- **Para depois (pedido do usuário, próximo patch grande):** pincel para corrigir o traçado do PNG (adicionar/remover),
+  junto com ferramentas de design, texto e elementos gráficos.
+
 ### Versão 1.9.0: mais modelos de fábrica (17/12/2026, pedido do usuário)
 - Os modelos que o usuário montou viraram de fábrica (`src/FotoPrint.App/Modelos`, nomes de arquivo sem acento):
   **Foto Passaporte Brasileiro** (4 molduras), **Cartão de Visita Padrão** (10) e **Polaroid** (6), depois do Foto 3×4.

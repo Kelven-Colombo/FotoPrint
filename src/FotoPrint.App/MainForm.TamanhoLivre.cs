@@ -34,7 +34,7 @@ sealed partial class MainForm
     private bool _soltas;
 
     /// <summary>
-    /// As folhas manuais e em branco são de UMA aba só (Livre, Prontos, Medida ou Por folha: as medidas são outras).
+    /// As folhas manuais e em branco são de UMA aba só (Livre, Prontos, Medida ou Por Quantidade: as medidas são outras).
     /// Ao trocar de aba, as da aba que sai ficam guardadas e as da aba que entra voltam (pedido de 11/12/2026: cada aba
     /// guarda o que foi mexido nela, em vez de começar do zero).
     /// </summary>
@@ -106,7 +106,7 @@ sealed partial class MainForm
     /// <summary>Saindo de um modelo para o Livre: levar o layout do modelo ou voltar ao Livre como estava. 0 = cancelar.</summary>
     private int PerguntarVoltaAoLivre()
     {
-        string nome = _modoTamanho switch { 0 => $"\"{_presetAtual.Nome}\"", 1 => "da Medida", _ => "do Por folha" };
+        string nome = _modoTamanho switch { 0 => $"\"{_presetAtual.Nome}\"", 1 => "da Medida", _ => "do Por Quantidade" };
         var levar = new TaskDialogCommandLinkButton("Levar este layout para o Livre",
             "Cada foto continua no lugar e no tamanho do modelo, e fica solta para mexer à vontade.");
         var voltar = new TaskDialogCommandLinkButton("Voltar ao Livre como estava",

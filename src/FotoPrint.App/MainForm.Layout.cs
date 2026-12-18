@@ -11,7 +11,7 @@ sealed partial class MainForm
         if (_presetAtual == null) return;
         if (InicioAberto && _itens.Count > 0) EsconderInicio(); // chegou trabalho: sai da página inicial
         TrocarModoDasFixas();
-        bool margem = _swMargem.Checked;
+        bool margem = _swMargem.Checked || MarcasAtivas;
         if (ModoLivreElementos || _modoTamanho == ModoElementos)
             _presetAtual = PresetDosElementos();
         else if (_modoTamanho is 1 or 2)
@@ -29,12 +29,13 @@ sealed partial class MainForm
         if (ModoLivreElementos) MontarFolhasLivres(papel, fisicas, margem);
         else
         {
-            _layout = MotorLayout.Calcular(_presetEfetivo, papel, fisicas, margem);
+            _layout = MotorLayout.Calcular(_presetEfetivo, papel, fisicas, margem, ZonasMarcas(papel));
             _moldurasLivres = [];
             _paginaManual = [];
             if (_soltas) MontarFolhasLivres(papel, fisicas, margem, _layout);
         }
         _preview.AvisoNaoCabe = !ModoLivreElementos;
+        _preview.MarcasSilhouette = ZonasMarcas(papel) is { } zonas ? (zonas, SilhInsetMm, SilhComprimentoMm) : null;
         _preview.TextoNaoCabe = FaltaMedida ? TextoFaltaMedida : null;
         AtualizarInfoLivre();
         AtualizarResumoOpcoes();
@@ -59,7 +60,7 @@ sealed partial class MainForm
         {
             var p = card.Preset == _presetAtual ? _presetEfetivo : card.Preset;
             var papelCard = Catalogo.BuscarPapel(p.Papel, _papeis);
-            card.LayoutFolha = MotorLayout.Calcular(p, papelCard, MargensPara(papelCard), margem);
+            card.LayoutFolha = MotorLayout.Calcular(card.Preset == _presetAtual ? p : ComMarcas(p), papelCard, MargensPara(papelCard), margem, ZonasMarcas(papelCard));
         }
 
         if (_soltas) { /* folhas já montadas em MontarFolhasLivres */ }

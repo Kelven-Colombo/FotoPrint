@@ -270,7 +270,34 @@ public partial class MainForm
         dicas.SetToolTip(btnSvg, "Um arquivo só por folha, com as fotos e as linhas de corte. O Silhouette Studio só abre SVG na Designer Edition.");
         btnSvg.Click += (_, _) => ExportarImagemDialogo(jpeg: false, svg: true);
 
+        // Margem da folha: a das marcas do Print & Cut do Studio (padrão) ou a normal (retângulo).
+        var segMargem = new Segmentado { Opcoes = ["Marcas do Silhouette", "Normal"], Width = largura, Height = Tema.E(34),
+            Selecionado = _config.RecorteMargemNormal ? 1 : 0, Font = Tema.Fonte(9.5f), Margin = new Padding(0, Tema.E(2), 0, Tema.E(6)) };
+        dicas.SetToolTip(segMargem, "Marcas do Silhouette: o formato da margem do Print & Cut do Studio (1 cm em volta e os 3 cantos das marcas).\n" +
+            "As fotos aproveitam o espaço ao lado das marcas. Normal: a margem de segurança comum, em retângulo.");
+        var rotInset = Texto("Distância da borda (\"Inserir\" no Studio)");
+        var distInset = new DeslizadorComNumero(0.5, 3, 0.05, 2, "cm") { Width = largura, Margin = new Padding(0, 0, 0, Tema.E(4)), Valor = SilhInsetMm / 10 };
+        var rotComp = Texto("Tamanho das marcas (\"Comprimento\" no Studio)");
+        var distComp = new DeslizadorComNumero(0.5, 3, 0.05, 2, "cm") { Width = largura, Margin = new Padding(0, 0, 0, Tema.E(8)), Valor = SilhComprimentoMm / 10 };
+        dicas.SetToolTip(distInset.CampoNumero, "Use o mesmo valor do Studio (Print & Cut → Inserir). Padrão: 1 cm.");
+        dicas.SetToolTip(distComp.CampoNumero, "Use o mesmo valor do Studio (Print & Cut → Comprimento). Padrão: 2 cm.");
+        void MostrarMedidasMarcas() { rotInset.Visible = distInset.Visible = rotComp.Visible = distComp.Visible = !_config.RecorteMargemNormal; }
+        MostrarMedidasMarcas();
+        segMargem.Escolheu += (_, _) =>
+        {
+            _config.RecorteMargemNormal = segMargem.Selecionado == 1;
+            MostrarMedidasMarcas();
+            SalvarConfig();
+            Recalcular();
+        };
+        distInset.Mudou += v => { _config.SilhInsetMm = v * 10; Recalcular(); };
+        distComp.Mudou += v => { _config.SilhComprimentoMm = v * 10; Recalcular(); };
+        distInset.Concluiu += (_, _) => SalvarConfig();
+        distComp.Concluiu += (_, _) => SalvarConfig();
+
         _blocoRecorte.Controls.AddRange([
+            Texto("Margem da folha", forte: true),
+            segMargem, rotInset, distInset, rotComp, distComp,
             Texto("Corte da Silhouette", forte: true),
             Texto("O corte da máquina, como o \"Traçar\" do Studio: acompanha a borda das figuras de PNG sem fundo. Não sai na impressão."),
             _alvoTracar,

@@ -41,6 +41,8 @@ sealed class PreviewPagina : Control
     private Point _mouseAgora;
 
     public LayoutPagina? LayoutFolha { get; set; }
+    /// <summary>Margem do Print &amp; Cut do Silhouette (aba Recorte): zonas das marcas, desenhadas hachuradas, com as marcas.</summary>
+    public (IReadOnlyList<Retangulo> Zonas, double InsetMm, double ComprimentoMm)? MarcasSilhouette { get; set; }
     public Preset? Preset { get; set; }
     public IReadOnlyList<ItemImagem> Pecas { get; set; } = [];
     /// <summary>Posição das peças nesta folha (com ajustes à mão). Null = as do layout.</summary>
@@ -975,6 +977,20 @@ sealed class PreviewPagina : Control
     }
 
     /// <summary>Ângulo (graus) do centro da moldura até o ponto.</summary>
+    /// <summary>Como o Print &amp; Cut do Studio: cantos das marcas hachurados e as marcas (só na tela; o Studio imprime as dele).</summary>
+    private static void DesenharMarcasSilhouette(Graphics g, Papel papel,
+        (IReadOnlyList<Retangulo> Zonas, double InsetMm, double ComprimentoMm) m, float escala)
+    {
+        using (var hachura = new HatchBrush(HatchStyle.DiagonalCross, Color.FromArgb(110, 150, 150, 160), Color.FromArgb(30, 220, 120, 120)))
+            foreach (var z in m.Zonas)
+                g.FillRectangle(hachura, (float)z.X, (float)z.Y, (float)z.Largura, (float)z.Altura);
+        var (quadrado, linhas) = FotoPrint.Core.MarcasSilhouette.Desenho(papel, m.InsetMm, m.ComprimentoMm);
+        using var tinta = new SolidBrush(Color.FromArgb(200, 30, 30, 30));
+        g.FillRectangle(tinta, (float)quadrado.X, (float)quadrado.Y, (float)quadrado.Largura, (float)quadrado.Altura);
+        using var caneta = new Pen(Color.FromArgb(200, 30, 30, 30), Math.Max(0.5f, 2f / escala));
+        foreach (var (x1, y1, x2, y2) in linhas) g.DrawLine(caneta, (float)x1, (float)y1, (float)x2, (float)y2);
+    }
+
     private static double AnguloAte(Retangulo moldura, PointF mm) =>
         AnguloAte(new PointF((float)(moldura.X + moldura.Largura / 2), (float)(moldura.Y + moldura.Altura / 2)), mm);
 
@@ -1953,6 +1969,7 @@ sealed class PreviewPagina : Control
             faixa.Exclude(new RectangleF((float)area.X, (float)area.Y, (float)area.Largura, (float)area.Altura));
             g.FillRegion(hachura, faixa);
         }
+        if (!soPecas && MarcasSilhouette is { } marcas) DesenharMarcasSilhouette(g, papel, marcas, escala);
 
         g.InterpolationMode = _zoom > 1.5f ? InterpolationMode.HighQualityBicubic : InterpolationMode.HighQualityBilinear;
         Renderizador.DesenharPagina(g, papel, celulas, Preset!, pecas,

@@ -46,6 +46,11 @@ public sealed class ConfigApp
     public bool AdesivoSemLinha { get; set; }
     public int AdesivoCor { get; set; }
     public double AdesivoMm { get; set; }
+    /// <summary>Aba Recorte com a margem normal (retângulo) em vez da margem das marcas do Silhouette (padrão).</summary>
+    public bool RecorteMargemNormal { get; set; }
+    /// <summary>Marcas do Silhouette: "Inserir" e "Comprimento" do Studio, em mm (0 = padrão 10 e 20).</summary>
+    public double SilhInsetMm { get; set; }
+    public double SilhComprimentoMm { get; set; }
     public bool LateralRecolhida { get; set; }
     /// <summary>Largura (px a 100%) da lista de fotos e da lateral de tamanhos, puxadas com o mouse; 0 = padrão.</summary>
     public int LarguraLista { get; set; }
