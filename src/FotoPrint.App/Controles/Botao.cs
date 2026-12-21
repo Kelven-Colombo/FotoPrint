@@ -1,0 +1,131 @@
+using System.Drawing.Drawing2D;
+using FotoPrint.Core;
+
+namespace FotoPrint.App;
+
+enum EstiloBotao { Primario, Secundario, Fantasma, Ligado }
+
+/// <summary>Botão com cantos arredondados que segue o tema.</summary>
+sealed class Botao : Button
+{
+    private bool _sobre, _pressionado;
+    private EstiloBotao _estilo = EstiloBotao.Secundario;
+
+    public EstiloBotao Estilo { get => _estilo; set { _estilo = value; Invalidate(); } }
+    /// <summary>Cor fixa do texto (ex.: vermelho no "remover").</summary>
+    public Func<Paleta, Color>? CorTexto { get; set; }
+
+    public Botao()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
+               | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+        FlatStyle = FlatStyle.Flat;
+        FlatAppearance.BorderSize = 0;
+        Cursor = Cursors.Hand;
+        Height = 40;
+    }
+
+    // ---- Largura: nunca menor que o texto (as medidas do código são um mínimo) ----
+
+    private (string? Icone, string Texto, bool Seta) _partes = (null, "", false);
+    private int LadoIcone => Tema.E(18);
+
+    protected override void OnTextChanged(EventArgs e)
+    {
+        _partes = Icones.Separar(Text);
+        GarantirLargura();
+        Invalidate();
+        base.OnTextChanged(e);
+    }
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); GarantirLargura(); }
+    protected override void OnParentFontChanged(EventArgs e) { base.OnParentFontChanged(e); GarantirLargura(); }
+
+    private int LarguraConteudo()
+    {
+        int w = _partes.Texto.Length > 0 ? TextRenderer.MeasureText(_partes.Texto, Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width + 2 : 0;
+        if (_partes.Icone != null) w += LadoIcone + (w > 0 ? Tema.E(8) : 0);
+        if (_partes.Seta) w += Tema.E(6) + Tema.E(14);
+        return w;
+    }
+
+    private void GarantirLargura()
+    {
+        // Antes de aparecer, a janela ainda vai ser escalada: só confere depois.
+        if (!IsHandleCreated || Dock != DockStyle.None || _partes.Texto.Length == 0) return;
+        int precisa = LarguraConteudo() + Tema.E(28);
+        if (Width < precisa) Width = precisa;
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { _sobre = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { _sobre = false; _pressionado = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseDown(MouseEventArgs e) { _pressionado = true; Invalidate(); base.OnMouseDown(e); }
+    protected override void OnMouseUp(MouseEventArgs e) { _pressionado = false; Invalidate(); base.OnMouseUp(e); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var p = Tema.Atual;
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.Clear(Parent?.BackColor ?? p.Fundo);
+
+        Color fundo, texto;
+        var borda = Color.Transparent;
+        Color? faceBase = null, luz = null;
+        switch (_estilo)
+        {
+            case EstiloBotao.Primario:
+                // Degradê da marca; um pouco mais claro sob o mouse.
+                float clarear = _sobre && !_pressionado ? 0.1f : 0;
+                fundo = !Enabled ? p.Borda : Tema.Misturar(p.Principal, Color.White, clarear);
+                faceBase = Enabled ? Tema.Misturar(p.PrincipalBase, Color.White, clarear) : null;
+                luz = Color.FromArgb(46, 255, 255, 255);
+                texto = p.DestaqueTexto;
+                break;
+            case EstiloBotao.Secundario:
+                fundo = !Enabled ? p.Superficie : _sobre ? p.SuperficieHover : p.CartaoInterno;
+                texto = p.Texto;
+                borda = Enabled && _sobre ? p.ContornoHover : p.BordaCartao;
+                break;
+            case EstiloBotao.Ligado:
+                fundo = Enabled && _sobre ? Tema.Misturar(p.LigadoFundo, p.Foco, 0.12f) : p.LigadoFundo;
+                texto = p.LigadoTexto;
+                borda = Enabled && _sobre ? p.Foco : p.LigadoBorda;
+                break;
+            default:
+                fundo = Enabled && _sobre ? p.SuperficieHover : Color.Transparent;
+                if (Enabled && _sobre) borda = p.ContornoHover;
+                luz = Color.Transparent;
+                texto = p.Texto;
+                break;
+        }
+        if (CorTexto != null) texto = CorTexto(p);
+        if (!Enabled) texto = p.Desligado;
+
+        // Apertado: encolhe um pouco (o padrão é 97%).
+        var faceR = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+        if (_pressionado && Enabled) faceR.Inflate(-Math.Min(3, Width * 0.015f), -Math.Min(1.5f, Height * 0.03f));
+        float raio = Tema.RaioBotao(Height);
+        if (fundo.A > 0) Tema.DesenharBloco(g, faceR, raio, fundo, borda, 1, faceBase, Enabled ? luz : Color.Transparent);
+        if (Focused && ShowFocusCues)
+            using (var pen = new Pen(_estilo == EstiloBotao.Primario ? p.DestaqueTexto : p.Foco, 2))
+            using (var pf = Tema.Arredondado(RectangleF.Inflate(faceR, -1.5f, -1.5f), raio - 1.5f))
+                g.DrawPath(pen, pf);
+
+        // Ícone, texto e seta, centralizados juntos.
+        var (icone, rotulo, seta) = _partes;
+        float total = Math.Min(LarguraConteudo(), faceR.Width - Tema.E(8));
+        float x = faceR.X + (faceR.Width - total) / 2, meio = faceR.Y + faceR.Height / 2;
+        float fimTexto = x + total - (seta ? Tema.E(20) : 0);
+        if (icone != null)
+        {
+            int lado = LadoIcone;
+            if (rotulo.Length == 0) x = faceR.X + (faceR.Width - lado) / 2;
+            Icones.Desenhar(g, icone, new RectangleF(x, meio - lado / 2f, lado, lado), texto);
+            x += lado + Tema.E(8);
+        }
+        if (rotulo.Length > 0)
+            TextRenderer.DrawText(g, rotulo, Font, Rectangle.FromLTRB((int)x, (int)faceR.Y, (int)Math.Ceiling(fimTexto), (int)faceR.Bottom), texto,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+        if (seta) Icones.Desenhar(g, "▾", new RectangleF(fimTexto + Tema.E(6), meio - Tema.E(7), Tema.E(14), Tema.E(14)), texto, 2.2f);
+    }
+}

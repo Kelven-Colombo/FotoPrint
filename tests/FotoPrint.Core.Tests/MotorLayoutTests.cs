@@ -8,7 +8,7 @@ public class MotorLayoutTests
 
     private static Preset Fabrica(string nome) => PresetsFabrica.Criar().Single(p => p.Nome == nome);
 
-    // Tabela de presets de fábrica do CLAUDE.md: A4, margem física 0, espaçamento 0.
+    // Tabela de presets de fábrica do docs/ESPECIFICACAO.md: A4, margem física 0, espaçamento 0.
     [Theory]
     [InlineData("6×8", 9, 9)]
     [InlineData("9×13", 4, 4)]

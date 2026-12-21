@@ -1,0 +1,70 @@
+using System.Drawing.Drawing2D;
+using FotoPrint.Core;
+
+namespace FotoPrint.App;
+
+/// <summary>
+/// Título de uma seção que abre e fecha (▾ / ▸). Fechada, mostra um resumo do que está escolhido
+/// em uma segunda linha, para não precisar abrir só para conferir.
+/// </summary>
+sealed class CabecalhoSecao : Control
+{
+    private bool _aberta = true, _sobre;
+    private string _resumo = "";
+
+    public event EventHandler? Alternou;
+    public bool Aberta { get => _aberta; set { _aberta = value; Height = Tema.E(value || _resumo.Length == 0 ? 48 : 64); Invalidate(); } }
+    public string Resumo { get => _resumo; set { _resumo = value; Aberta = _aberta; } }
+    /// <summary>Resumo em amarelo (ex.: margem de segurança desligada).</summary>
+    public bool ResumoAlerta { get; set; }
+    protected override void ScaleControl(SizeF factor, BoundsSpecified specified) { } // já usa a escala da tela
+
+    public CabecalhoSecao()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
+               | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
+        SetStyle(ControlStyles.StandardDoubleClick, false);
+        Cursor = Cursors.Hand;
+        Height = Tema.E(48);
+        TabStop = true;
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { _sobre = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { _sobre = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnClick(EventArgs e) { Alternar(); base.OnClick(e); }
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.KeyCode is Keys.Enter or Keys.Space) Alternar();
+        base.OnKeyDown(e);
+    }
+
+    private void Alternar()
+    {
+        Aberta = !Aberta;
+        Alternou?.Invoke(this, EventArgs.Empty);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var p = Tema.Atual;
+        var g = e.Graphics;
+        g.Clear(_sobre ? p.SuperficieHover : p.Superficie);
+        var linha = TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter;
+        bool comResumo = !_aberta && _resumo.Length > 0;
+        int x = Tema.E(16);
+        TextRenderer.DrawText(g, Text, Tema.Fonte(11, FontStyle.Bold), new Rectangle(x, comResumo ? Tema.E(6) : 0, Width - Tema.E(60), comResumo ? Tema.E(30) : Height),
+            p.Texto, linha | TextFormatFlags.NoPadding);
+        Icones.Desenhar(g, _aberta ? "▾" : "▸", new RectangleF(Width - Tema.E(36), (Height - Tema.E(18)) / 2f, Tema.E(18), Tema.E(18)), p.TextoSecundario);
+        if (comResumo)
+            TextRenderer.DrawText(g, _resumo, Tema.Fonte(8.75f), new Rectangle(x, Tema.E(34), Width - Tema.E(60), Tema.E(20)),
+                ResumoAlerta ? p.AvisoTexto : p.TextoSecundario, linha | TextFormatFlags.NoPadding);
+        if (Focused && ShowFocusCues)
+            using (var pen = new Pen(p.Foco))
+            using (var pf = Tema.Arredondado(new RectangleF(2, 2, Width - 5, Height - 5), 12))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.DrawPath(pen, pf);
+            }
+        Tema.PintarContorno(g, this, emCima: true, embaixo: !_aberta);
+    }
+}
