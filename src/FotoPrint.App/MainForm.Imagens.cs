@@ -134,10 +134,8 @@ sealed partial class MainForm
         AtualizarResumo();
         if (falhas.Count > 0)
         {
-            MessageBox.Show(this,
-                "Estes arquivos não foram abertos (não são imagens nem PDF, ou estão com problema):\n\n" +
-                string.Join("\n", falhas.Take(15)) + (falhas.Count > 15 ? $"\n... e mais {falhas.Count - 15}" : ""),
-                "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Caixa.Avisar(this, Tom.Aviso, falhas.Count == 1 ? "1 arquivo não foi aberto" : $"{falhas.Count} arquivos não foram abertos",
+                "Não são imagens nem PDF, ou estão com problema:", string.Join("\n", falhas));
         }
     }
 

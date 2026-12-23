@@ -202,8 +202,7 @@ sealed partial class MainForm
         }
         catch (Exception ex)
         {
-            MessageBox.Show(dono, "Não foi possível abrir as preferências da impressora:\n\n" + ex.Message,
-                "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Caixa.Erro(dono, "Não foi possível abrir as preferências da impressora", ex);
             return;
         }
         if (novo == null) return; // cancelou
@@ -217,10 +216,9 @@ sealed partial class MainForm
         if (Driver.PapelEscolhido(impressora, novo) is var (nome, l, a)
             && (Math.Abs(l - papel.LarguraMm) >= 1 || Math.Abs(a - papel.AlturaMm) >= 1))
         {
-            MessageBox.Show(dono,
-                $"No driver ficou escolhido o papel \"{nome}\", mas este tamanho usa {papel.Descricao}.\n\n" +
-                "O FotoPrint vai imprimir no papel do preset. As outras escolhas (qualidade, tipo de papel...) continuam valendo.",
-                "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            Caixa.Avisar(dono, Tom.Info, $"A impressão vai sair em {papel.Descricao}",
+                $"Nas preferências ficou o papel \"{nome}\", mas quem manda no papel é o tamanho escolhido no FotoPrint.\n" +
+                "O resto que você escolheu (qualidade, tipo de papel...) continua valendo.");
         }
     }
 

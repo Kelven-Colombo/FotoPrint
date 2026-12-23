@@ -47,6 +47,7 @@ sealed partial class MainForm
             // Foto
             new("medida", "📐", "Mudar a medida desta foto", "Foto › Medida", "tamanho largura altura cm aumentar diminuir", () => IrParaSecao(_secMedida), null, SemFoto),
             new("recortar", "⬚", "Recortar / ajustar a foto", "Foto › Enquadrar", "cortar bordas crop enquadrar posicao dentro", RecortarNoPainel, "Duplo clique", Livre),
+            new("editar", "✎", "Editar foto (no Fotos do Windows)", "Foto", "editor cor brilho contraste luz filtro remover fundo apagar mancha retocar melhorar photoshop paint", EditarNoWindows, null, SemFoto),
             new("esticar", "⤢", "Preencher, foto inteira ou esticar", "Foto › Enquadrar", "deformar encaixe cortar sobra", Ver(() => _secEnquadrar), null, NaFolha),
             new("girar", "↻", "Girar a peça", "Foto › Girar e espelhar", "rotacionar virar deitar em pe 90", () => GirarPecasNaFolha(IndicesDoPainel()), "Ctrl+R", Livre),
             new("inclinar", "⟳", "Inclinar a peça", "Foto › Girar e espelhar", "girar angulo graus torto", Ver(() => _secGirar), null, Livre),

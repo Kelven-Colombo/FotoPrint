@@ -46,6 +46,8 @@ sealed partial class MainForm
         if (pecas == 1)
             m.Item("⬚", "Recortar / ajustar a foto", () => _preview.IniciarAjusteNaMoldura(indices[0]), "Duplo clique",
                 dica: "Arraste a foto e puxe os cantos para aumentar (Shift estica). \"Recortar\" na barra corta as bordas com proporções prontas.");
+        if (fotos.Any(f => !f.Vazia))
+            m.Item("✎", "Editar foto", EditarNoWindows, dica: "No app Fotos do Windows: cor, luz, apagar manchas, fundo... Ao salvar lá, a foto muda aqui. O arquivo original não é alterado.");
         m.Item("↻", pecas == 1 ? "Girar a peça 90°" : "Girar as peças 90°", () => GirarPecasNaFolha(indices), "Ctrl+R");
         m.Item("⧉", "Duplicar" + quantas, () => DuplicarSelecao(indices), "Ctrl+D");
         m.Item("🗑", naMoldura ? (pecas == 1 ? "Tirar a foto da moldura" : "Excluir (as molduras ficam vazias)") : "Excluir" + quantas + (daLista ? " da folha" : ""),

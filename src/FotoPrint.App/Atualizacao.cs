@@ -113,24 +113,11 @@ static class Atualizacao
     /// <summary>O clique em "Atualizar": confirma, baixa, fecha as janelas e chama o instalador.</summary>
     public static async Task Iniciar(IWin32Window dono, NovaVersao nova)
     {
-        var agora = new TaskDialogButton("Atualizar agora");
-        var depois = new TaskDialogButton("Depois");
-        var resposta = TaskDialog.ShowDialog(dono, new TaskDialogPage
-        {
-            Caption = "FotoPrint",
-            Heading = $"Atualizar para a versão {nova.Texto}?",
-            Text = $"Você está na {VersaoAtual.Major}.{VersaoAtual.Minor}.{VersaoAtual.Build}. O FotoPrint baixa a versão nova ({nova.Tamanho / 1024 / 1024} MB), " +
-                   "fecha e abre de novo já atualizado.\n\nSe alguma janela tiver trabalho sem salvar, ele pergunta antes de fechar.",
-            Expander = string.IsNullOrWhiteSpace(nova.Notas) ? null : new TaskDialogExpander(nova.Notas.Replace("**", "").Replace("## ", ""))
-            {
-                CollapsedButtonText = "O que mudou",
-                ExpandedButtonText = "Esconder o que mudou",
-            },
-            Icon = TaskDialogIcon.Information,
-            Buttons = { agora, depois },
-            DefaultButton = agora,
-        }, TaskDialogStartupLocation.CenterOwner);
-        if (resposta != agora) return;
+        string? notas = string.IsNullOrWhiteSpace(nova.Notas) ? null : nova.Notas.Replace("**", "").Replace("## ", "").Trim();
+        int resposta = Caixa.Mostrar(dono, Tom.Info, $"Atualizar para a versão {nova.Texto}?",
+            $"Você está na {VersaoAtual.Major}.{VersaoAtual.Minor}.{VersaoAtual.Build}. O FotoPrint baixa a nova ({nova.Tamanho / 1024 / 1024} MB), fecha e abre de novo.\n" +
+            "Se houver trabalho sem salvar, ele pergunta antes.", ["Atualizar agora"], "Depois", detalhe: notas);
+        if (resposta != 0) return;
 
         string instalador;
         using (var tela = new BaixandoForm(nova.Texto))
@@ -145,9 +132,7 @@ static class Atualizacao
             {
                 Registro.Erro("Baixar atualização", ex);
                 tela.Close();
-                MessageBox.Show(dono, "Não foi possível baixar a atualização:\n\n" + ex.Message +
-                    "\n\nConfira a internet e tente de novo (ou baixe em github.com/Kelven-Colombo/FotoPrint/releases).",
-                    "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Caixa.Erro(dono, "Não foi possível baixar a atualização", ex, "Confira a internet e tente de novo.");
                 return;
             }
         }
@@ -166,7 +151,7 @@ static class Atualizacao
         catch (Exception ex)
         {
             Registro.Erro("Rodar atualização", ex);
-            MessageBox.Show(dono, "Não foi possível iniciar a atualização:\n\n" + ex.Message, "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Caixa.Erro(dono, "Não foi possível iniciar a atualização", ex);
             return;
         }
         Janelas.Atual?.FecharTodasParaAtualizar();
@@ -207,9 +192,8 @@ static class Atualizacao
                 catch (Exception ex) { Registro.Erro("Aplicar atualização", ex); erro = ex.Message; }
             });
             if (erro != null)
-                MessageBox.Show(tela, $"Não foi possível atualizar o FotoPrint em\n{destino}\n\n{erro}\n\n" +
-                    "Feche o FotoPrint e rode este instalador de novo (ou baixe em github.com/Kelven-Colombo/FotoPrint/releases).",
-                    "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Caixa.Erro(tela, "Não foi possível atualizar o FotoPrint", $"{erro}\n\nPrograma: {destino}",
+                    "Feche todas as janelas do FotoPrint e abra este instalador de novo.");
             else if (abrir)
                 try { Process.Start(new ProcessStartInfo(destino) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(destino) }); }
                 catch (Exception ex) { Registro.Erro("Abrir depois de atualizar", ex); }

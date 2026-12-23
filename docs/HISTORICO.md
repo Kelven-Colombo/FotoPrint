@@ -4,6 +4,18 @@ Pedidos do dono e como foram feitos, por versão. Versão nova: seção nova no 
 
 ## Por versão
 
+### Versão 1.11.0 (23/12/2026): caixas de diálogo novas
+- As caixas do Windows (`MessageBox`, `TaskDialog`) eram ignoradas pela equipe. Todas viraram `Caixa` (`Caixa.cs`): a janela de trás escurece,
+  título com o que aconteceu, texto curto, cor e sinal por tipo, botões com o verbo ("Não salvar") e motivo técnico ou lista num quadro à parte.
+- Apagar tem botão vermelho e o Enter cai no Cancelar. Imprimir ou exportar sem fotos oferece "Adicionar fotos".
+
+### Versão 1.11.0 (23/12/2026): editar a foto no Fotos do Windows
+- Pedido da loja: usar o editor do Windows em vez de fazer um dentro do FotoPrint. "Editar foto" (topo da aba Foto, fora das seções; ícone na
+  barra de cima, a pedido do dono; botão direito na foto; Ctrl+K): `EditorDoWindows.cs` abre, `MainForm.EditarFora.cs` leva e traz, contas em `FotoEditada` (Core, com testes).
+- O Fotos não tem endereço (`ms-photos:`) documentado para abrir na edição: é usado o comando do botão direito do Explorer (`IExplorerCommand`
+  do próprio Fotos). Se ele faltar, abre o Fotos normal; sem o Fotos, o Paint.
+- Cada Salvar vira um arquivo novo em `versoes`, para o Ctrl+Z voltar uma versão por vez.
+
 ### Versão 1.10.0: ajustes depois do segundo teste (23/12/2026)
 Onde este trecho e os seguintes discordarem, vale este.
 - **"Juntar tudo na mesma folha" não fazia nada** (bug): era uma chave que só decidia se páginas de PDF entravam na arrumação

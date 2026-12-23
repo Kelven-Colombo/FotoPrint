@@ -127,7 +127,7 @@ sealed class ConfiguracoesForm : Form
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Não foi possível abrir a tela do Windows:\n\n" + ex.Message, "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Caixa.Erro(this, "Não foi possível abrir a tela do Windows", ex);
             }
             Atualizar();
         };
@@ -159,7 +159,7 @@ sealed class ConfiguracoesForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Não foi possível alterar:\n\n" + ex.Message, "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Caixa.Erro(this, "Não foi possível alterar", ex);
         }
         Atualizar();
     }

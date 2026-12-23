@@ -14,6 +14,7 @@ sealed partial class MainForm
     /// <summary>Última foto clicada: o painel continua nela quando a seleção some (frente e verso, pôster um por foto).</summary>
     private ItemImagem? _itemDoPainel;
 
+    private Botao _btnEditarFoto = null!;
     private SecaoPainel _secMedida = null!, _secEnquadrar = null!, _secGirar = null!, _secMoldura = null!, _secLinhasFoto = null!;
     private Label _fotoNome = null!, _fotoDica = null!, _medidaVarias = null!, _medidaResolucao = null!;
     private MedidaFoto _medidaFoto = null!;
@@ -102,6 +103,11 @@ sealed partial class MainForm
     {
         _fotoNome = new Label { AutoSize = false, Height = 26, AutoEllipsis = true, Font = Tema.Fonte(11, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(2, 0, 0, 0) };
         _fotoDica = new Label { AutoSize = true, Tag = "secundario", Font = Tema.Fonte(9), Margin = new Padding(2, 0, 0, 10) };
+
+        // Fora das seções, sempre à vista (pedido de 23/12/2026).
+        _btnEditarFoto = BotaoPainel("✎  Editar foto", "Abre no editor do app Fotos do Windows: cor, luz, manchas, fundo...\nAo salvar lá, a foto muda aqui. O arquivo original não é alterado.", EditarNoWindows);
+        _btnEditarFoto.Height = 44;
+        _btnEditarFoto.Margin = new Padding(0, 0, 0, 12);
 
         // --- Medida ---
         _medidaFoto = new MedidaFoto();
@@ -197,7 +203,7 @@ sealed partial class MainForm
         _secLinhasFoto = new SecaoPainel("⌗", "Contorno", aberta: false, [linhaContorno, .. ControlesDoTraco(contorno: true), notaTraco, btnTracado]);
 
         return ColunaRolavel(LargurasDasSecoes([_secMedida, _secEnquadrar, _secGirar, _secMoldura, _secLinhasFoto]),
-            _fotoNome, _fotoDica, _secMedida, _secEnquadrar, _secGirar, _secMoldura, _secLinhasFoto);
+            _fotoNome, _fotoDica, _btnEditarFoto, _secMedida, _secEnquadrar, _secGirar, _secMoldura, _secLinhasFoto);
 
         Botao BotaoPainel(string texto, string dica, Action acao)
         {
@@ -348,6 +354,7 @@ sealed partial class MainForm
         _secMedida.Visible = medida;
         _secEnquadrar.Visible = _secMoldura.Visible = _secLinhasFoto.Visible = tem && !_modoPoster;
         _secGirar.Visible = tem;
+        _btnEditarFoto.Visible = tem && alvo.Any(f => !f.Vazia);
         if (item == null) return;
 
         // Medida

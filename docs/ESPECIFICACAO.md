@@ -419,6 +419,14 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   não muda; o recorte preenche a peça. Se o recorte trocar "deitada/em pé", o giro escolhido compensa o automático.
 - Entra no Ctrl+Z (`FotoNaLista.Recorte`) e no projeto (`FotoProjeto.Recorte` = [x, y, l, a]).
 
+### Editar no Fotos do Windows (23/12/2026)
+- "Editar foto" fica no topo da aba Foto (fora das seções), na barra de cima e no botão direito.
+- Vai uma cópia (em `%TEMP%\FotoPrint\editar`), com o recorte e o espelho já aplicados. O arquivo do cliente nunca é alterado.
+- A cada Salvar (por cima ou "como cópia" na mesma pasta), a foto muda na folha: mesmo lugar, moldura e cópias; um Ctrl+Z por vez. Vale para
+  as entradas escolhidas; uma foto de cada vez.
+- Girada ou cortada no editor: o quadro que tinha a proporção da foto acompanha, com a mesma área e o mesmo centro. Moldura e tamanho pronto não mudam.
+- Com janela aberta, arraste ou recorte em andamento, a troca espera. O projeto salvo guarda a foto editada.
+
 ### PDF (03/12/2026)
 - **Abre em folha inteira** (22/12/2026): chegando o primeiro PDF, sozinho ou junto com fotos, a aba Fotos vai para "Folha A4
   inteira" (`ComecarEmFolhaInteira`), cada página numa folha, sem cortar. Quem quiser troca para o Livre. Não muda nada se já

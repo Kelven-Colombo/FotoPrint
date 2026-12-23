@@ -110,21 +110,9 @@ sealed partial class MainForm
     private int PerguntarVoltaAoLivre()
     {
         string nome = _modoTamanho switch { 0 => $"\"{_presetAtual.Nome}\"", 1 => "da Medida", _ => "da quantidade por folha" };
-        var levar = new TaskDialogCommandLinkButton("Levar este layout para o Livre",
-            "Cada foto continua no lugar e no tamanho do modelo, e fica solta para mexer à vontade.");
-        var voltar = new TaskDialogCommandLinkButton("Voltar ao Livre como estava",
-            "O Livre volta do jeito que você deixou. O modelo guarda o arranjo dele para quando voltar.");
-        var pagina = new TaskDialogPage
-        {
-            Caption = "FotoPrint",
-            Heading = "Voltar para o modo Livre",
-            Text = $"As fotos estão arrumadas no modelo {nome}.",
-            Buttons = { levar, voltar, TaskDialogButton.Cancel },
-            DefaultButton = levar,
-            Icon = TaskDialogIcon.Information,
-        };
-        var r = TaskDialog.ShowDialog(this, pagina);
-        return r == levar ? 1 : r == voltar ? 2 : 0;
+        return 1 + Caixa.Escolher(this, "Voltar para o modo Livre", $"As fotos estão arrumadas no modelo {nome}.",
+            ("Levar este layout para o Livre", "Cada foto continua no lugar e no tamanho do modelo, e fica solta para mexer à vontade."),
+            ("Voltar ao Livre como estava", "O Livre volta do jeito que você deixou. O modelo guarda o arranjo dele para quando voltar."));
     }
 
     /// <summary>
@@ -334,8 +322,7 @@ sealed partial class MainForm
         if (modo == _modoTamanho) return;
         if (modo == ModoElementos && _frenteVerso)
         {
-            MessageBox.Show(this, "No frente e verso as fotos usam um molde: escolha um tamanho pronto, uma medida ou uma quantidade.",
-                "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            Caixa.Avisar(this, Tom.Info, "O modo Livre não vale no Frente e verso", "Aqui as fotos usam um molde: escolha um tamanho pronto, uma medida ou uma quantidade.");
             _segTamanho.Selecionado = SegDoModo(_modoTamanho);
             return;
         }
@@ -443,7 +430,7 @@ sealed partial class MainForm
         catch (Exception ex)
         {
             _presets.Remove(novo);
-            MessageBox.Show(this, "Não foi possível salvar o tamanho:\n\n" + ex.Message, "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Caixa.Erro(this, "Não foi possível salvar o tamanho", ex);
             return;
         }
         MontarCardsPresets();
@@ -453,7 +440,6 @@ sealed partial class MainForm
         _carregando = false;
         SelecionarPreset(novo);
         MostrarModoTamanho();
-        MessageBox.Show(this, $"\"{novo.Nome}\" foi salvo nos tamanhos prontos (em \"Meus tamanhos\").", "FotoPrint",
-            MessageBoxButtons.OK, MessageBoxIcon.Information);
+        Avisar($"\"{novo.Nome}\" foi salvo em Meus tamanhos.");
     }
 }

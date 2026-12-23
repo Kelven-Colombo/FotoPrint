@@ -563,7 +563,8 @@ sealed partial class MainForm : Form
         {
             LerMargensDasOutrasImpressoras();
             if (_arm.Avisos.Count > 0)
-                MessageBox.Show(this, string.Join("\n\n", _arm.Avisos), "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Caixa.Avisar(this, Tom.Aviso, "Uma parte das configurações foi recuperada", "O FotoPrint continua funcionando, mas confira os seus tamanhos e opções.",
+                    string.Join("\n\n", _arm.Avisos));
             if (arquivosIniciais.Length > 0)
                 ReceberArquivos(arquivosIniciais);
             else if (!_pularInicio && !_config.SemPaginaInicial && _itens.Count == 0 && _arquivoProjeto == null)
@@ -588,10 +589,8 @@ sealed partial class MainForm : Form
         if (extra == 0)
         {
             if (Fila.PecasFaltando(total, _layout.PorFolha) > 0)
-                MessageBox.Show(this,
-                    $"Com o multiplicador ×{mult}, cada cópia a mais vira {mult} peças e passaria para uma folha nova.\n" +
-                    "Volte o multiplicador para ×1 ou ajuste as cópias à mão.",
-                    "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                Caixa.Avisar(this, Tom.Info, "Não dá para completar esta folha",
+                    $"Com o multiplicador ×{mult}, cada cópia a mais vira {mult} peças e passaria para outra folha.\nVolte o multiplicador para ×1 ou ajuste as cópias à mão.");
             return;
         }
         ultima.DefinirCopias(ultima.Item.Copias + extra); // recalcula pelo evento de cópias

@@ -47,6 +47,7 @@ código novo vai no arquivo do assunto (e um assunto novo e grande ganha o seu `
 | `MainForm.Janela.cs` | laterais escondidas (F9), largura puxada, tela cheia, Repetir fotos |
 | `MainForm.Presets.cs`, `MainForm.Impressora.cs` | catálogo e ordem dos presets; tema, impressora, margens, driver |
 | `MainForm.Imagens.cs` | adicionar/arrastar fotos, linhas da lista |
+| `MainForm.EditarFora.cs` | editar a foto no app Fotos do Windows e trazer de volta ao salvar (`EditorDoWindows.cs` abre) |
 | `MainForm.MenuPeca.cs` | botão direito na peça e no papel (menus no estilo do Canva: `MenuCanva`) |
 | `MainForm.Posicao.cs` | painel da esquerda, abas Camadas (a lista) e Posição (ordem, alinhar, medida, lugar, girar); fotos fora das folhas (`ListaFora.cs`) |
 | `MainForm.Juntar.cs` | "Juntar tudo na mesma folha" (Livre) |
@@ -71,6 +72,9 @@ A App só converte mm → unidades do Graphics (`PageUnit = Millimeter`) e desen
 **Unidade na interface: centímetros.** Tudo que o funcionário vê ou digita é em cm
 (vírgula decimal, até 2 casas, ex.: 5,5 cm). Core, JSON e testes guardam em mm (sem erro de
 arredondamento). A conversão cm ↔ mm acontece só na tela (`Medidas.CmParaMm` / `FormatarCm`).
+
+**Caixa de diálogo: só pela `Caixa`** (`Caixa.cs`), nunca `MessageBox` ou `TaskDialog`. Título diz o que aconteceu, botão diz o que faz.
+Recado que não pede resposta: `Avisar` (aviso rápido na folha).
 
 ## Onde ler mais
 - `docs/ESPECIFICACAO.md`: conceitos e regras por assunto (papel, margens, presets, pôster, frente e verso, recorte, PDF…). Leia a seção do assunto antes de mexer nele.

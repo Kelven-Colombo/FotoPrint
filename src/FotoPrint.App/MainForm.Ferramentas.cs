@@ -12,7 +12,7 @@ sealed partial class MainForm
 
     /// <summary>
     /// Barra de ferramentas da faixa de cima (como no Canva), em seções separadas por um traço:
-    /// a foto (recortar, espelhar, cantos) | organizar (alinhar ▾, travar, Organizar) | linhas de corte ▾.
+    /// a foto (editar, recortar, espelhar, cantos) | organizar (alinhar ▾, travar, Organizar) | linhas de corte ▾.
     /// Sempre à vista; o que depende de peça selecionada fica apagado sem seleção. Em tela estreita, os de menos
     /// uso saem primeiro (Organizar, cantos, espelhar).
     /// </summary>
@@ -34,6 +34,7 @@ sealed partial class MainForm
             barra.Controls.Add(t);
         }
         // A foto
+        Botao("editar", "✎", "Editar foto no app Fotos do Windows: cor, luz, manchas, fundo...\nAo salvar lá, a foto muda aqui", _ => EditarNoWindows());
         // Uma ferramenta só (12/12/2026): abre o "ajustar na moldura"; a barra embaixo da foto troca para o recorte
         // com proporções prontas (e volta).
         Botao("moldura", "⬚", "Recortar / ajustar a foto (duplo clique): arraste a foto, cantos aumentam, Shift estica.\n" +
@@ -94,6 +95,7 @@ sealed partial class MainForm
         _botoesSelecao["travar"].Text = travada ? "🔓" : "🔒";
         var acesa = new Dictionary<string, bool>
         {
+            ["editar"] = ativa && sel.Any(i => i < _preview.Pecas.Count && !_preview.Pecas[i].Vazia),
             ["moldura"] = ativa && sel.Count == 1 && !travada,
             ["espelhar"] = ativa,
             ["cantos"] = ativa && _presetEfetivo?.Formato != Formato.Circulo,
@@ -113,7 +115,7 @@ sealed partial class MainForm
         int Larg(Control c) => c.Width + c.Margin.Horizontal;
         var mostrar = _botoesSelecao.Keys.ToHashSet();
         int total = _botoesSelecao.Values.Sum(Larg) + _divisorias.Values.Sum(Larg);
-        foreach (var id in new[] { "organizar", "cantos", "espelhar", "tracar", "molduras", "moldura" })
+        foreach (var id in new[] { "organizar", "cantos", "espelhar", "tracar", "molduras", "moldura", "editar" })
         {
             if (total <= livre) break;
             mostrar.Remove(id);
@@ -125,7 +127,7 @@ sealed partial class MainForm
             b.Enabled = acesa[id];
         }
         // Traço só entre seções com botões dos dois lados.
-        _divisorias["organizar"].Visible = mostrar.Overlaps(["moldura", "espelhar", "cantos", "molduras", "tracar"]);
+        _divisorias["organizar"].Visible = mostrar.Overlaps(["editar", "moldura", "espelhar", "cantos", "molduras", "tracar"]);
         _divisorias["corte"].Visible = true;
     }
 

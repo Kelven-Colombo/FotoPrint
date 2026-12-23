@@ -135,7 +135,7 @@ sealed class CalibracaoForm : Form
         try { FolhaCalibracao.Imprimir(_impressora, Uniao, _devmode()); }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Não foi possível imprimir:\n\n" + ex.Message, "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Caixa.Erro(this, "Não foi possível imprimir", ex);
         }
         finally { Cursor = Cursors.Default; }
     }
@@ -146,7 +146,6 @@ sealed class CalibracaoForm : Form
         _salvar();
         CarregarValores();
         DialogResult = DialogResult.OK;
-        MessageBox.Show(this, $"Calibração salva para {_impressora} ({(Uniao == UniaoMargem.Longa ? "margem longa" : "margem curta")}).\n" +
-            "O verso dos trabalhos de frente e verso já sai corrigido.", "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        Caixa.Avisar(this, Tom.Ok, "Calibração salva", $"O verso já sai corrigido na {_impressora} ({(Uniao == UniaoMargem.Longa ? "margem longa" : "margem curta")}).");
     }
 }

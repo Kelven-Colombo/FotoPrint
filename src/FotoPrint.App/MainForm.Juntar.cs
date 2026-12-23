@@ -32,23 +32,13 @@ sealed partial class MainForm
         if (escala >= 1) { AplicarJuntar(numaSo: true); return; }
 
         int folhas = MotorLivre.Empacotar(tamanhos, _layout.AreaUtil, _presetEfetivo.EspacamentoMm, null, ZonasMarcas(_layout.Papel)).Count;
-        var diminuir = new TaskDialogCommandLinkButton("Diminuir para caber numa folha",
-            $"Todas ficam com {Math.Max(1, Math.Floor(escala * 100)):0}% do tamanho de agora, sem deformar.");
-        var manter = new TaskDialogCommandLinkButton($"Manter os tamanhos e usar {folhas} folhas", "Junta o que couber em cada folha.");
-        var pagina = new TaskDialogPage
+        var opcoes = new List<(string, string)>
         {
-            Caption = "FotoPrint",
-            Heading = "No tamanho de agora, não cabe tudo numa folha",
-            Text = $"As fotos estão em {_paginas.Count} folhas.",
-            Icon = TaskDialogIcon.Information,
-            Buttons = { diminuir, TaskDialogButton.Cancel },
-            DefaultButton = diminuir,
-            AllowCancel = true,
+            ("Diminuir para caber numa folha", $"Todas ficam com {Math.Max(1, Math.Floor(escala * 100)):0}% do tamanho de agora, sem deformar."),
         };
-        if (folhas < _paginas.Count) pagina.Buttons.Insert(1, manter);
-        var r = TaskDialog.ShowDialog(this, pagina);
-        if (r == diminuir) AplicarJuntar(numaSo: true);
-        else if (r == manter) AplicarJuntar(numaSo: false);
+        if (folhas < _paginas.Count) opcoes.Add(($"Manter os tamanhos e usar {folhas} folhas", "Junta o que couber em cada folha."));
+        int r = Caixa.Escolher(this, "No tamanho de agora, não cabe tudo numa folha", $"As fotos estão em {_paginas.Count} folhas.", [.. opcoes]);
+        if (r >= 0) AplicarJuntar(numaSo: r == 0);
     }
 
     /// <param name="numaSo">Uma folha só, diminuindo se precisar; senão, no tamanho de agora, em quantas folhas forem precisas.</param>

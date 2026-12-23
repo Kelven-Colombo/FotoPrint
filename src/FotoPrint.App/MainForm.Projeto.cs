@@ -54,10 +54,8 @@ sealed partial class MainForm
     private bool ConfirmarDescartarProjeto()
     {
         if (!ProjetoAlterado) return true;
-        var r = MessageBox.Show(this, $"Salvar as alterações em \"{Path.GetFileName(_arquivoProjeto)}\"?", "FotoPrint",
-            MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
-        if (r == DialogResult.Cancel) return false;
-        return r == DialogResult.No || SalvarProjeto(comoNovo: false);
+        return Caixa.Salvar(this, $"Salvar as mudanças em \"{Path.GetFileNameWithoutExtension(_arquivoProjeto)}\"?", "Se não salvar, o que mudou desde a última vez se perde.")
+            is bool salvar && (!salvar || SalvarProjeto(comoNovo: false));
     }
 
     /// <summary>
@@ -69,10 +67,8 @@ sealed partial class MainForm
     {
         if (_arquivoProjeto != null) return ConfirmarDescartarProjeto();
         if (!TrabalhoSemSalvar) return true;
-        var r = MessageBox.Show(this, $"Salvar {NomeDoTrabalho} antes de fechar?\n\nSe não salvar, o que está nesta janela se perde.",
-            "FotoPrint", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
-        if (r == DialogResult.Cancel) return false;
-        return r == DialogResult.No || SalvarProjeto(comoNovo: true);
+        return Caixa.Salvar(this, $"Salvar {NomeDoTrabalho} antes de fechar?", "Se não salvar, o que está nesta aba se perde.")
+            is bool salvar && (!salvar || SalvarProjeto(comoNovo: true));
     }
 
     /// <summary>Tem algo na janela que não está em nenhum arquivo (um modelo aberto e ainda intocado não conta).</summary>
@@ -138,7 +134,7 @@ sealed partial class MainForm
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Não foi possível salvar o projeto:\n\n" + ex.Message, "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Caixa.Erro(this, "Não foi possível salvar o projeto", ex);
             return false;
         }
         finally { Cursor = Cursors.Default; }
@@ -274,8 +270,7 @@ sealed partial class MainForm
         catch (Exception ex)
         {
             Registro.Erro("Abrir projeto", ex);
-            NaTela(() => MessageBox.Show(this, "Não foi possível abrir o projeto:\n\n" + ex.Message, "FotoPrint",
-                MessageBoxButtons.OK, MessageBoxIcon.Error));
+            NaTela(() => Caixa.Erro(this, "Não foi possível abrir o projeto", ex));
         }
         finally { NaTela(() => Cursor = Cursors.Default); }
     }
@@ -322,7 +317,7 @@ sealed partial class MainForm
     {
         if (_itens.Count == 0)
         {
-            MessageBox.Show(this, "Adicione imagens antes de exportar.", "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (Caixa.Confirmar(this, "Ainda não há fotos na folha", "Adicione as fotos ou o PDF antes de exportar.", "Adicionar fotos")) _ = EscolherArquivos();
             return;
         }
         if (!TemFolhaParaSair) return;
@@ -364,13 +359,13 @@ sealed partial class MainForm
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Não foi possível criar o PDF:\n\n" + ex.Message, "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Caixa.Erro(this, "Não foi possível criar o PDF", ex);
             return;
         }
         finally { Cursor = Cursors.Default; }
 
-        if (MessageBox.Show(this, $"PDF salvo com {paginas} página(s), em qualidade máxima:\n{dlg.FileName}\n\nAbrir agora?",
-                "FotoPrint", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+        if (Caixa.Pronto(this, paginas == 1 ? "PDF salvo, com 1 página" : $"PDF salvo, com {paginas} páginas",
+                $"\"{Path.GetFileName(dlg.FileName)}\", na pasta {NomeDaPasta(dlg.FileName)}.", "Abrir o PDF"))
         {
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dlg.FileName) { UseShellExecute = true }); }
             catch { /* sem leitor de PDF instalado */ }
@@ -428,7 +423,7 @@ sealed partial class MainForm
     {
         if (_itens.Count == 0)
         {
-            MessageBox.Show(this, "Adicione imagens antes de exportar.", "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (Caixa.Confirmar(this, "Ainda não há fotos na folha", "Adicione as fotos ou o PDF antes de exportar.", "Adicionar fotos")) _ = EscolherArquivos();
             return;
         }
         if (!TemFolhaParaSair) return;
@@ -487,7 +482,7 @@ sealed partial class MainForm
         catch (Exception ex)
         {
             Registro.Erro("Exportar " + formato, ex);
-            MessageBox.Show(this, $"Não foi possível criar o {formato}:\n\n" + ex.Message, "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Caixa.Erro(this, $"Não foi possível criar o {formato}", ex);
             return;
         }
         finally
@@ -496,16 +491,15 @@ sealed partial class MainForm
             AtualizarResumo();
         }
 
-        string onde = criados.Count == 1 ? criados[0] : $"{criados.Count} arquivos em {Path.GetDirectoryName(arquivo)}\n({Path.GetFileName(criados[0])}, ...)";
+        string onde = criados.Count == 1 ? $"\"{Path.GetFileName(criados[0])}\", na pasta {NomeDaPasta(criados[0])}."
+            : $"{criados.Count} arquivos na pasta {NomeDaPasta(criados[0])}.";
         if (studio)
         {
-            if (MessageBox.Show(this,
-                    $"{criados.Count} folha(s) em PNG para o Silhouette Studio:\n{onde}\n\n" +
-                    $"Cada PNG tem o tamanho exato da folha ({papel.LarguraMm / 10:0.#} × {papel.AlturaMm / 10:0.#} cm, 300 DPI, fundo transparente).\n\n" +
+            if (Caixa.Pronto(this, "PNG para o Silhouette Studio salvo", onde, "Abrir a pasta",
                     "No Silhouette Studio:\n1. Arquivo → Abrir (ou Mesclar) o .png.\n" +
                     $"2. Ele entra com {papel.LarguraMm / 10:0.#} × {papel.AlturaMm / 10:0.#} cm em X 0 / Y 0, com as fotos no mesmo lugar do FotoPrint.\n" +
-                    "3. Trace (Traçar → borda externa) e envie.\n\nAbrir a pasta?",
-                    "FotoPrint", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                    "3. Trace (Traçar → borda externa) e envie.\n\n" +
+                    $"Cada PNG tem o tamanho exato da folha ({papel.LarguraMm / 10:0.#} × {papel.AlturaMm / 10:0.#} cm, 300 DPI, fundo transparente)."))
             {
                 try { System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{criados[0]}\""); }
                 catch { /* sem Explorer: ignora */ }
@@ -516,26 +510,23 @@ sealed partial class MainForm
         {
             int n = criados.Count / 2;
             string pasta = Path.GetDirectoryName(arquivo) ?? "";
-            if (MessageBox.Show(this,
-                    $"{n} folha(s) para o Silhouette Studio salvas em:\n{pasta}\n\n" +
-                    "Cada folha tem 2 arquivos com o mesmo nome:\n• .dxf = as linhas de corte (e o contorno da folha)\n• .png = as fotos, sem fundo\n\n" +
+            if (Caixa.Pronto(this, n == 1 ? "1 folha salva para o Silhouette Studio" : $"{n} folhas salvas para o Silhouette Studio",
+                    $"Na pasta {Path.GetFileName(pasta.TrimEnd('\\'))}. Cada folha tem 2 arquivos com o mesmo nome: o .dxf (linhas de corte) e o .png (as fotos, sem fundo).", "Abrir a pasta",
                     "No Silhouette Studio:\n" +
                     "0. Só na 1ª vez: Preferências → Importar → abrir DXF \"Como está\" (e não \"Ajustar à página\", que encolhe tudo).\n" +
                     "1. Arquivo → Abrir: o .dxf (as linhas na medida, no lugar certo da folha).\n" +
                     "2. Arquivo → Mesclar: o .png da mesma folha. Ele entra com 21 × 29,7 cm em X 0 / Y 0, já em cima das linhas.\n" +
                     "3. Apague o retângulo da folha (ou deixe-o sem corte) e envie.\n\n" +
-                    "Se as linhas vierem menores: selecione tudo do .dxf, agrupe, trave a proporção e ponha L = 21 cm, X = 0 e Y = 0.\n\nAbrir a pasta?",
-                    "FotoPrint", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                    "Se as linhas vierem menores: selecione tudo do .dxf, agrupe, trave a proporção e ponha L = 21 cm, X = 0 e Y = 0."))
             {
                 try { System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{criados[0]}\""); }
                 catch { /* sem Explorer: ignora */ }
             }
             return;
         }
-        string descricao = svg ? $"SVG para o Silhouette ({papel.LarguraMm / 10:0.#} × {papel.AlturaMm / 10:0.#} cm, linhas de corte em vetor)"
-            : jpeg ? $"JPEG em alta qualidade ({ExportarPng.Dpi} DPI)" : $"PNG com fundo transparente ({ExportarPng.Dpi} DPI)";
-        if (MessageBox.Show(this, $"{descricao} salvo:\n{onde}\n\nAbrir a pasta?",
-                "FotoPrint", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+        string descricao = svg ? $"Tem {papel.LarguraMm / 10:0.#} × {papel.AlturaMm / 10:0.#} cm, com as linhas de corte em vetor."
+            : jpeg ? $"Alta qualidade ({ExportarPng.Dpi} DPI)." : $"Fundo transparente ({ExportarPng.Dpi} DPI).";
+        if (Caixa.Pronto(this, svg ? "SVG para o Silhouette salvo" : $"{formato} salvo", $"{onde}\n{descricao}", "Abrir a pasta"))
         {
             try { System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{criados[0]}\""); }
             catch { /* sem Explorer: ignora */ }
@@ -590,12 +581,15 @@ sealed partial class MainForm
         catch (Exception ex)
         {
             Registro.Erro("Baixar seleção", ex);
-            MessageBox.Show(this, "Não foi possível salvar:\n\n" + ex.Message, "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Caixa.Erro(this, "Não foi possível salvar", ex);
             return;
         }
         finally { Cursor = Cursors.Default; }
         Avisar($"Salvo ({Medidas.FormatarCm(env.Largura)} × {Medidas.FormatarCm(env.Altura)} cm): {Path.GetFileName(arquivo)}");
     }
+
+    private static string NomeDaPasta(string arquivo) =>
+        Path.GetFileName(Path.GetDirectoryName(arquivo)) is { Length: > 0 } nome ? $"\"{nome}\"" : Path.GetPathRoot(arquivo) ?? "";
 
     private bool _fecharSemPerguntar;
 

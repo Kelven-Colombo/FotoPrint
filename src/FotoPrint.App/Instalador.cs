@@ -204,33 +204,15 @@ static class Instalador
         bool apagarDados = false;
         if (!silencioso)
         {
-            var sim = new TaskDialogButton("Desinstalar");
-            var apagar = new TaskDialogVerificationCheckBox("Apagar também as configurações, os tamanhos criados e os modelos");
-            var pagina = new TaskDialogPage
-            {
-                Caption = "FotoPrint",
-                Heading = "Desinstalar o FotoPrint?",
-                Text = "Tira o programa, os atalhos e o \"Imprimir com FotoPrint\" do botão direito.\n" +
-                       "Os projetos .fotoprint que você salvou não são apagados.",
-                Icon = TaskDialogIcon.Warning,
-                Buttons = { sim, TaskDialogButton.Cancel },
-                DefaultButton = TaskDialogButton.Cancel,
-                Verification = apagar,
-            };
-            if (TaskDialog.ShowDialog(pagina) != sim) return;
+            var apagar = new Interruptor { Text = "Apagar também configurações, tamanhos e modelos" };
+            if (Caixa.Mostrar(null, Tom.Perigo, "Desinstalar o FotoPrint?",
+                "Tira o programa, os atalhos e o \"Imprimir com FotoPrint\" do botão direito.\n" +
+                "Os projetos .fotoprint que você salvou não são apagados.", ["Desinstalar"], marcar: apagar) != 0) return;
             apagarDados = apagar.Checked;
             while (InstaladoAberto())
             {
-                var tentar = new TaskDialogButton("Tentar de novo");
-                var r = TaskDialog.ShowDialog(new TaskDialogPage
-                {
-                    Caption = "FotoPrint",
-                    Heading = "Feche o FotoPrint primeiro",
-                    Text = "O FotoPrint está aberto. Feche todas as janelas dele e clique em \"Tentar de novo\".",
-                    Icon = TaskDialogIcon.Information,
-                    Buttons = { tentar, TaskDialogButton.Cancel },
-                });
-                if (r != tentar) return;
+                if (Caixa.Mostrar(null, Tom.Aviso, "Feche o FotoPrint primeiro",
+                    "Ele está aberto. Feche todas as janelas dele e clique em \"Tentar de novo\".", ["Tentar de novo"]) != 0) return;
             }
         }
 
@@ -254,13 +236,8 @@ static class Instalador
         { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden }));
 
         if (!silencioso)
-            TaskDialog.ShowDialog(new TaskDialogPage
-            {
-                Caption = "FotoPrint",
-                Heading = "O FotoPrint foi desinstalado",
-                Text = apagarDados ? "Programa e configurações apagados." : "As configurações, os tamanhos e os modelos ficaram guardados para quando instalar de novo.",
-                Icon = TaskDialogIcon.ShieldSuccessGreenBar,
-            });
+            Caixa.Avisar(null, Tom.Ok, "O FotoPrint foi desinstalado",
+                apagarDados ? "Programa e configurações apagados." : "As configurações, os tamanhos e os modelos ficaram guardados para quando instalar de novo.");
     }
 }
 

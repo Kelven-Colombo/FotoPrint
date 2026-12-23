@@ -79,48 +79,32 @@ sealed partial class MainForm
 
     private TipoPoster PerguntarTipoDePoster(int fotos, bool temFolha)
     {
-        var folha = new TaskDialogCommandLinkButton("Usar a folha como está montada",
+        var opcoes = new List<(TipoPoster Tipo, string Titulo, string Texto)>();
+        if (temFolha) opcoes.Add((TipoPoster.ComoEsta, "Usar a folha como está montada",
             _paginas.Count > 1 ? $"Cada uma das {_paginas.Count} folhas vira um pôster, com as fotos no mesmo lugar."
-                : "A folha inteira é ampliada, com as fotos no mesmo lugar.");
-        var cada = fotos == 1
-            ? new TaskDialogCommandLinkButton("Só a imagem, do tamanho do pôster", "Começa do zero, sem o que foi arrumado na folha.")
-            : new TaskDialogCommandLinkButton("Cada imagem vira um pôster",
-                $"{fotos} pôsteres, montados sozinhos. Para mexer nas fotos deles, use \"Mexer nas fotos\" na lateral.");
-        var montar = new TaskDialogCommandLinkButton("Montar um pôster com as imagens",
-            "Todas no mesmo pôster, arrumadas de novo pelo programa e soltas para mexer.");
-        var pagina = new TaskDialogPage
+                : "A folha inteira é ampliada, com as fotos no mesmo lugar."));
+        if (fotos == 1) opcoes.Add((TipoPoster.Juntas, "Só a imagem, do tamanho do pôster", "Começa do zero, sem o que foi arrumado na folha."));
+        else
         {
-            Caption = "FotoPrint",
-            Heading = "Como fazer o pôster?",
-            Text = "A folha de fotos não muda: ela continua como está na aba Fotos.",
-            Icon = TaskDialogIcon.Information,
-            AllowCancel = true,
-        };
-        if (temFolha) pagina.Buttons.Add(folha);
-        pagina.Buttons.Add(cada);
-        if (fotos > 1) pagina.Buttons.Add(montar);
-        pagina.Buttons.Add(TaskDialogButton.Cancel);
-        pagina.DefaultButton = temFolha ? folha : cada;
-        var r = TaskDialog.ShowDialog(this, pagina, TaskDialogStartupLocation.CenterOwner);
-        return r == folha ? TipoPoster.ComoEsta : r == montar ? TipoPoster.Juntas
-            : r == cada ? fotos == 1 ? TipoPoster.Juntas : TipoPoster.CadaImagem : TipoPoster.Cancelar;
+            opcoes.Add((TipoPoster.CadaImagem, "Cada imagem vira um pôster",
+                $"{fotos} pôsteres, montados sozinhos. Para mexer nas fotos deles, use \"Mexer nas fotos\" na lateral."));
+            if (fotos > 1) opcoes.Add((TipoPoster.Juntas, "Montar um pôster com as imagens", "Todas no mesmo pôster, arrumadas de novo pelo programa e soltas para mexer."));
+        }
+        int r = Caixa.Escolher(this, "Como fazer o pôster?", "A folha de fotos não muda: ela continua como está na aba Fotos.",
+            [.. opcoes.Select(o => (o.Titulo, o.Texto))]);
+        return r < 0 ? TipoPoster.Cancelar : opcoes[r].Tipo;
     }
 
     private TipoPoster PerguntarContinuarPoster()
     {
-        var folha = new TaskDialogCommandLinkButton("Usar a folha como está agora", "Começa o pôster de novo, com as fotos no lugar em que estão na folha.");
-        var continuar = new TaskDialogCommandLinkButton("Continuar o pôster como ficou", "Volta para a montagem que já estava começada.");
-        var r = TaskDialog.ShowDialog(this, new TaskDialogPage
+        return Caixa.Escolher(this, "A folha de fotos mudou", "Já havia um pôster começado, feito antes da mudança.",
+            ("Usar a folha como está agora", "Começa o pôster de novo, com as fotos no lugar em que estão na folha."),
+            ("Continuar o pôster como ficou", "Volta para a montagem que já estava começada.")) switch
         {
-            Caption = "FotoPrint",
-            Heading = "A folha de fotos mudou",
-            Text = "Já havia um pôster começado, feito antes da mudança.",
-            Icon = TaskDialogIcon.Information,
-            Buttons = { folha, continuar, TaskDialogButton.Cancel },
-            DefaultButton = folha,
-            AllowCancel = true,
-        }, TaskDialogStartupLocation.CenterOwner);
-        return r == folha ? TipoPoster.ComoEsta : r == continuar ? TipoPoster.Continuar : TipoPoster.Cancelar;
+            0 => TipoPoster.ComoEsta,
+            1 => TipoPoster.Continuar,
+            _ => TipoPoster.Cancelar,
+        };
     }
 
     // ---- A folha de fotos vira pôster (23/12/2026) ----

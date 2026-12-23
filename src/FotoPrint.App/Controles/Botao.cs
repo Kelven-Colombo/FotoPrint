@@ -3,7 +3,7 @@ using FotoPrint.Core;
 
 namespace FotoPrint.App;
 
-enum EstiloBotao { Primario, Secundario, Fantasma, Ligado }
+enum EstiloBotao { Primario, Secundario, Fantasma, Ligado, Perigo }
 
 /// <summary>Botão com cantos arredondados que segue o tema.</summary>
 sealed class Botao : Button
@@ -83,6 +83,12 @@ sealed class Botao : Button
                 luz = Color.FromArgb(46, 255, 255, 255);
                 texto = p.DestaqueTexto;
                 break;
+            case EstiloBotao.Perigo:
+                fundo = Tema.Misturar(Color.FromArgb(0xD9, 0x2D, 0x37), Color.White, _sobre && !_pressionado ? 0.1f : 0);
+                faceBase = Tema.Misturar(fundo, Color.Black, 0.15f);
+                luz = Color.FromArgb(46, 255, 255, 255);
+                texto = Color.White;
+                break;
             case EstiloBotao.Secundario:
                 fundo = !Enabled ? p.Superficie : _sobre ? p.SuperficieHover : p.CartaoInterno;
                 texto = p.Texto;
@@ -109,7 +115,7 @@ sealed class Botao : Button
         float raio = Tema.RaioBotao(Height);
         if (fundo.A > 0) Tema.DesenharBloco(g, faceR, raio, fundo, borda, 1, faceBase, Enabled ? luz : Color.Transparent);
         if (Focused && ShowFocusCues)
-            using (var pen = new Pen(_estilo == EstiloBotao.Primario ? p.DestaqueTexto : p.Foco, 2))
+            using (var pen = new Pen(_estilo is EstiloBotao.Primario or EstiloBotao.Perigo ? p.DestaqueTexto : p.Foco, 2))
             using (var pf = Tema.Arredondado(RectangleF.Inflate(faceR, -1.5f, -1.5f), raio - 1.5f))
                 g.DrawPath(pen, pf);
 

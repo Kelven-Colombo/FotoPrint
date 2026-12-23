@@ -186,19 +186,11 @@ sealed class Janelas : ApplicationContext
         int semSalvar = abas.Count(j => j.AbaNaoSalva && !j.AbaComProjeto);
         if (abas.Count > 1)
         {
-            var fechar = new TaskDialogButton("Fechar todas");
-            var r = TaskDialog.ShowDialog(deOnde, new TaskDialogPage
-            {
-                Caption = "FotoPrint",
-                Heading = $"Fechar as {abas.Count} abas do FotoPrint?",
-                Text = semSalvar == 0 ? "Os projetos com mudanças perguntam se quer salvar."
+            bool perde = semSalvar > 0;
+            if (!Caixa.Confirmar(deOnde, $"Fechar as {abas.Count} abas do FotoPrint?",
+                !perde ? "Os projetos com mudanças perguntam se quer salvar."
                     : $"{semSalvar} {(semSalvar == 1 ? "aba tem um trabalho que nunca foi salvo e se perde" : "abas têm trabalhos que nunca foram salvos e se perdem")}. " +
-                      "Para guardar, cancele e use Arquivo → Salvar (Ctrl+S) na aba.",
-                Icon = semSalvar > 0 ? TaskDialogIcon.Warning : TaskDialogIcon.Information,
-                Buttons = { fechar, TaskDialogButton.Cancel },
-                DefaultButton = fechar,
-            }, TaskDialogStartupLocation.CenterOwner);
-            if (r != fechar) return;
+                      "Para guardar, cancele e use Arquivo → Salvar (Ctrl+S) na aba.", "Fechar todas", perigo: perde)) return;
         }
         foreach (var aba in abas.Where(a => a.AbaComProjeto && a.AbaNaoSalva))
         {
@@ -250,21 +242,13 @@ sealed class Janelas : ApplicationContext
     private string Perguntar(MainForm dono, int quantidade)
     {
         string chegou = quantidade == 1 ? "Chegou 1 arquivo" : $"Chegaram {quantidade} arquivos";
-        var nova = new TaskDialogButton("Abrir em aba nova") { };
-        var juntar = new TaskDialogButton("Juntar a este trabalho");
-        var lembrar = new TaskDialogVerificationCheckBox("Lembrar a escolha (dá para mudar em Configurações)");
-        var pagina = new TaskDialogPage
-        {
-            Caption = "FotoPrint",
-            Heading = $"{chegou} pelo Windows",
-            Text = "Esta aba já tem um trabalho. Abrir numa aba nova (trabalho separado) ou juntar com o que está aberto?",
-            Icon = TaskDialogIcon.Information,
-            Buttons = { nova, juntar, TaskDialogButton.Cancel },
-            DefaultButton = nova,
-            Verification = lembrar,
-        };
-        var r = TaskDialog.ShowDialog(dono, pagina, TaskDialogStartupLocation.CenterOwner);
-        string escolha = r == nova ? "nova" : r == juntar ? "juntar" : "";
+        var lembrar = new Interruptor { Text = "Lembrar a escolha (dá para mudar em Configurações)" };
+        int r = Caixa.Mostrar(dono, Tom.Pergunta, $"{chegou} pelo Windows", "Esta aba já tem um trabalho.", [], marcar: lembrar, opcoes:
+        [
+            ("Abrir em aba nova", "Vira um trabalho separado; este continua como está."),
+            ("Juntar a este trabalho", "As fotos entram junto com as que já estão aqui."),
+        ]);
+        string escolha = r switch { 0 => "nova", 1 => "juntar", _ => "" };
         if (escolha != "" && lembrar.Checked)
         {
             Config.ArquivosDeFora = escolha;

@@ -552,10 +552,9 @@ sealed class EditorPresetsForm : Form
     private bool ConfirmarDescarte()
     {
         if (!_sujo || _selecionado is not { Protegido: false }) return true;
-        var r = MessageBox.Show(this, $"Salvar as alterações em \"{_selecionado.Nome}\"?", "FotoPrint",
-            MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
-        if (r == DialogResult.Cancel) return false;
-        if (r == DialogResult.Yes) return Salvar();
+        var r = Caixa.Salvar(this, $"Salvar as mudanças em \"{_selecionado.Nome}\"?");
+        if (r == null) return false;
+        if (r == true) return Salvar();
         _sujo = false;
         return true;
     }
@@ -591,8 +590,7 @@ sealed class EditorPresetsForm : Form
     private void ExcluirPreset()
     {
         if (_selecionado is not { Protegido: false } p) return;
-        if (MessageBox.Show(this, $"Excluir o preset \"{p.Nome}\"?", "FotoPrint",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        if (!Caixa.Confirmar(this, $"Excluir o tamanho \"{p.Nome}\"?", "Ele sai da lista de tamanhos prontos deste PC.", "Excluir", perigo: true)) return;
 
         int indice = _lista.SelectedIndex;
         _presets.Remove(p);
@@ -617,8 +615,7 @@ sealed class EditorPresetsForm : Form
         var meus = _presets.Where(p => !p.Protegido).ToList();
         if (meus.Count == 0)
         {
-            MessageBox.Show(this, "Ainda não há presets personalizados para exportar.\nOs de fábrica já vêm em todos os PCs.",
-                "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            Caixa.Avisar(this, Tom.Info, "Ainda não há tamanhos seus para exportar", "Os de fábrica já vêm em todos os PCs.");
             return;
         }
         using var dlg = new SaveFileDialog
@@ -635,12 +632,11 @@ sealed class EditorPresetsForm : Form
                 Presets = meus,
                 Papeis = _papeis.Where(p => !Catalogo.EhPapelFixo(p)).ToList(),
             });
-            MessageBox.Show(this, $"{meus.Count} preset(s) exportado(s).\n\nNo outro PC, use \"Importar…\" e escolha este arquivo.",
-                "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            Caixa.Avisar(this, Tom.Ok, meus.Count == 1 ? "1 tamanho exportado" : $"{meus.Count} tamanhos exportados", "No outro PC, use \"Importar…\" e escolha este arquivo.");
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Não foi possível exportar:\n\n" + ex.Message, "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Caixa.Erro(this, "Não foi possível exportar", ex);
         }
     }
 
@@ -665,13 +661,13 @@ sealed class EditorPresetsForm : Form
             RecarregarCombos();
             SelecionarNaLista(r.UltimoPreset ?? _selecionado ?? _presets.FirstOrDefault());
             SelecionarPapelNaLista(_papeis.FirstOrDefault());
-            MessageBox.Show(this,
-                r.Presets == 0 ? "Nenhum preset novo no arquivo." : $"Importado(s): {r.Presets} preset(s) e {r.Papeis} papel(éis).\nNomes repetidos ganham um número no final.",
-                "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (r.Presets == 0) Caixa.Avisar(this, Tom.Info, "Nenhum tamanho novo no arquivo");
+            else Caixa.Avisar(this, Tom.Ok, r.Presets == 1 ? "1 tamanho importado" : $"{r.Presets} tamanhos importados",
+                (r.Papeis > 0 ? $"Papéis novos: {r.Papeis}. " : "") + "Nomes repetidos ganham um número no final.");
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Não foi possível importar:\n\n" + ex.Message, "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Caixa.Erro(this, "Não foi possível importar", ex);
         }
     }
 
@@ -768,10 +764,9 @@ sealed class EditorPresetsForm : Form
     private bool ConfirmarDescartePapel()
     {
         if (!_sujoPapel || _papelSel == null || Catalogo.EhPapelFixo(_papelSel)) return true;
-        var r = MessageBox.Show(this, $"Salvar as alterações no papel \"{_papelSel.Nome}\"?", "FotoPrint",
-            MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
-        if (r == DialogResult.Cancel) return false;
-        if (r == DialogResult.Yes) return SalvarPapel();
+        var r = Caixa.Salvar(this, $"Salvar as mudanças no papel \"{_papelSel.Nome}\"?");
+        if (r == null) return false;
+        if (r == true) return SalvarPapel();
         _sujoPapel = false;
         return true;
     }
@@ -801,13 +796,11 @@ sealed class EditorPresetsForm : Form
         var usados = _presets.Where(p => Catalogo.MesmoNome(p.Papel, papel.Nome)).Select(p => p.Nome).ToList();
         if (usados.Count > 0)
         {
-            MessageBox.Show(this,
-                $"O papel \"{papel.Nome}\" é usado por:\n\n{string.Join("\n", usados.Take(15))}\n\nMude o papel desses presets antes de excluir.",
-                "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            Caixa.Avisar(this, Tom.Aviso, $"O papel \"{papel.Nome}\" está em uso", "Mude o papel destes tamanhos antes de excluir:",
+                string.Join("\n", usados));
             return;
         }
-        if (MessageBox.Show(this, $"Excluir o papel \"{papel.Nome}\"?", "FotoPrint",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        if (!Caixa.Confirmar(this, $"Excluir o papel \"{papel.Nome}\"?", null, "Excluir", perigo: true)) return;
 
         int indice = _papeis.FindIndex(p => ReferenceEquals(p, papel));
         _papeis.RemoveAt(indice);
@@ -839,7 +832,7 @@ sealed class EditorPresetsForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Não foi possível salvar:\n\n" + ex.Message, "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Caixa.Erro(this, "Não foi possível salvar", ex);
             return false;
         }
     }

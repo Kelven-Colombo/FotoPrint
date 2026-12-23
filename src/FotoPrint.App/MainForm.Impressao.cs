@@ -99,20 +99,19 @@ sealed partial class MainForm
     {
         if (_itens.Count == 0)
         {
-            MessageBox.Show(this, "Adicione imagens antes de imprimir.", "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (Caixa.Confirmar(this, "Ainda não há fotos na folha", "Adicione as fotos ou o PDF antes de imprimir.", "Adicionar fotos")) _ = EscolherArquivos();
             return;
         }
         if (!TemFolhaParaSair)
         {
-            MessageBox.Show(this, _montandoPoster ? "Não há nenhuma foto no pôster." : _modoPoster ? "Não foi possível montar o pôster com essas opções."
-                : FaltaMedida ? TextoFaltaMedida : "Este tamanho não cabe na folha.",
-                "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Caixa.Avisar(this, Tom.Aviso, "Não há folha para imprimir", _montandoPoster ? "Coloque uma foto no pôster." : _modoPoster ? "O pôster não pôde ser montado com essas opções."
+                : FaltaMedida ? TextoFaltaMedida : "Este tamanho não cabe na folha.");
             return;
         }
         var impressora = ImpressoraSelecionada;
         if (impressora == null)
         {
-            MessageBox.Show(this, "Nenhuma impressora encontrada.", "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Caixa.Avisar(this, Tom.Aviso, "Nenhuma impressora encontrada", "Confira se ela está ligada e instalada neste PC.");
             return;
         }
 
@@ -144,7 +143,7 @@ sealed partial class MainForm
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Erro ao imprimir:\n\n" + ex.Message, "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Caixa.Erro(this, "Não foi possível imprimir", ex, "Confira se a impressora está ligada, com papel, e tente de novo.");
         }
         finally
         {

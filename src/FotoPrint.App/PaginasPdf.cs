@@ -63,12 +63,12 @@ static class PaginasPdf
         return paginas;
     }
 
-    /// <summary>Apaga as páginas lidas há mais de um dia (a pasta temporária não cresce para sempre).</summary>
+    /// <summary>Apaga as páginas lidas e as fotos editadas há mais de um dia (a pasta temporária não cresce para sempre).</summary>
     public static void LimparAntigas()
     {
         try
         {
-            foreach (var sub in new[] { "pdf", "webp" })
+            foreach (var sub in new[] { "pdf", "webp", "editar" })
             {
                 var raiz = new DirectoryInfo(Path.Combine(Path.GetTempPath(), "FotoPrint", sub));
                 if (!raiz.Exists) continue;

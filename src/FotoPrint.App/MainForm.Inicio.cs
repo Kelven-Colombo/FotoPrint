@@ -171,19 +171,13 @@ sealed partial class MainForm
     private Destino PerguntarOnde(string oQue, (string Titulo, string Texto) aqui)
     {
         if (!TemTrabalho || Janelas.Atual == null) return Destino.Aqui;
-        var nova = new TaskDialogCommandLinkButton("Abrir numa aba nova", $"{Maiuscula(NomeDoTrabalho)} continua aberto na aba dele, do jeito que está.");
-        var aquiBotao = new TaskDialogCommandLinkButton(aqui.Titulo, aqui.Texto);
-        var r = TaskDialog.ShowDialog(this, new TaskDialogPage
+        return Caixa.Escolher(this, "Esta aba já tem um trabalho aberto", $"Onde abrir {oQue}?",
+            ("Abrir numa aba nova", $"{Maiuscula(NomeDoTrabalho)} continua aberto na aba dele, do jeito que está."), aqui) switch
         {
-            Caption = "FotoPrint",
-            Heading = "Esta aba já tem um trabalho aberto",
-            Text = $"Onde abrir {oQue}?",
-            Icon = TaskDialogIcon.Information,
-            Buttons = { nova, aquiBotao, TaskDialogButton.Cancel },
-            DefaultButton = nova,
-            AllowCancel = true,
-        }, TaskDialogStartupLocation.CenterOwner);
-        return r == nova ? Destino.NovaJanela : r == aquiBotao ? Destino.Aqui : Destino.Cancelar;
+            0 => Destino.NovaJanela,
+            1 => Destino.Aqui,
+            _ => Destino.Cancelar,
+        };
     }
 
     private static string Maiuscula(string s) => s.Length == 0 ? s : char.ToUpper(s[0]) + s[1..];
@@ -264,9 +258,7 @@ sealed partial class MainForm
     private void ExcluirModelo(Modelo modelo)
     {
         if (modelo.DeFabrica) return;
-        var r = MessageBox.Show(this, $"Excluir o modelo \"{modelo.Nome}\"?\n\nEle vai para a Lixeira do Windows.", "FotoPrint",
-            MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
-        if (r != DialogResult.Yes) return;
+        if (!Caixa.Confirmar(this, $"Excluir o modelo \"{modelo.Nome}\"?", "Ele vai para a Lixeira do Windows.", "Excluir", perigo: true)) return;
         try
         {
             Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(modelo.Arquivo,
@@ -275,7 +267,7 @@ sealed partial class MainForm
         catch (Exception ex)
         {
             Registro.Erro("Excluir modelo", ex);
-            MessageBox.Show(this, "Não foi possível excluir o modelo:\n\n" + ex.Message, "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Caixa.Erro(this, "Não foi possível excluir o modelo", ex);
         }
         AtualizarInicio();
     }
@@ -293,8 +285,8 @@ sealed partial class MainForm
             "Nome do modelo. Ele aparece na página inicial (🏠) e abre sempre como um trabalho novo.", sugestao);
         if (string.IsNullOrWhiteSpace(nome)) return;
         var arquivo = Modelos.ArquivoPara(nome);
-        if (File.Exists(arquivo) && MessageBox.Show(this, $"Já existe um modelo \"{Path.GetFileNameWithoutExtension(arquivo)}\". Trocar pelo atual?",
-                "FotoPrint", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+        if (File.Exists(arquivo) && !Caixa.Confirmar(this, $"Já existe um modelo \"{Path.GetFileNameWithoutExtension(arquivo)}\"",
+                "O que está salvo nele será trocado pelo trabalho atual.", "Trocar", perigo: true))
             return;
         Cursor = Cursors.WaitCursor;
         try
@@ -307,7 +299,7 @@ sealed partial class MainForm
         catch (Exception ex)
         {
             Registro.Erro("Salvar modelo", ex);
-            MessageBox.Show(this, "Não foi possível salvar o modelo:\n\n" + ex.Message, "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Caixa.Erro(this, "Não foi possível salvar o modelo", ex);
         }
         finally { Cursor = Cursors.Default; }
     }
