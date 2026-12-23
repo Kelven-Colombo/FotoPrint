@@ -35,6 +35,7 @@ sealed partial class PreviewPagina
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
+        if (_controleSob != null) { _controleSob = null; _dicaBarra.Hide(this); Invalidate(); }
         if (_sobMouse >= 0) { _sobMouse = -1; Invalidate(); }
         if (_botaoSob >= 0) { _botaoSob = -1; _dicaBarra.Hide(this); Invalidate(); }
     }
@@ -43,7 +44,27 @@ sealed partial class PreviewPagina
     public event Action? SelecaoMudou;
     private string _ultimaSelecao = "";
 
+    /// <summary>A pessoa clicou numa foto da folha (número da peça) ou no vazio (-1): o painel acompanha.</summary>
+    public event Action<int>? ClicouNaPeca;
+
     protected override void OnMouseDown(MouseEventArgs e)
+    {
+        if (e.Button == MouseButtons.Left && BotaoBarraEm(e.Location) == null && ControleDaFolhaEm(e.Location) is { } cf)
+        {
+            Focus();
+            if (cf.Ativo) AcaoNaFolha?.Invoke(cf.Id, cf.Folha);
+            return;
+        }
+        bool conta = e.Button == MouseButtons.Left && LayoutFolha != null && Poster == null && !Recortando && BotaoBarraEm(e.Location) == null;
+        TratarMouseDown(e);
+        if (!conta || Recortando || LayoutFolha == null) return;
+        if (_acao == Acao.Laco) { if (_selecao.Count == 0) ClicouNaPeca?.Invoke(-1); return; }
+        int i = CelulaEm(ParaMm(e.Location), soComFoto: true);
+        if (i >= 0) ClicouNaPeca?.Invoke(i);
+        else if (_modo == ModoEdicao.MoverFoto) ClicouNaPeca?.Invoke(-1);
+    }
+
+    private void TratarMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
         Focus();
@@ -199,6 +220,12 @@ sealed partial class PreviewPagina
         base.OnMouseMove(e);
         _mouseAgora = e.Location;
         if (LayoutFolha == null || Preset == null) return;
+        if (_acao == Acao.Nenhuma && AtualizarControleSob(e.Location))
+        {
+            if (_sobMouse >= 0) { _sobMouse = -1; Invalidate(); }
+            Cursor = Cursors.Hand;
+            return;
+        }
         var mm = ParaMm(e.Location);
         if (_acao is Acao.Mover or Acao.Laco && N > 1)
         {
@@ -475,6 +502,7 @@ sealed partial class PreviewPagina
                         if (!Bloqueada(i) && EdicaoPagina.Sobrepoe(laco, Caixa(i))) _selecao.UnionWith(ComGrupo(i));
                 }
                 Invalidate();
+                if (_selecao.Count > 0) ClicouNaPeca?.Invoke(_selecao.Min);
                 break;
             case Acao.Esticar:
                 _acao = Acao.Nenhuma;

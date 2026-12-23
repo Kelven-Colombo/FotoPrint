@@ -11,7 +11,15 @@ sealed partial class MainForm
     private List<int>? _folhasEscolhidas;
 
     /// <summary>Folhas que a pessoa vê numeradas: no frente e verso, folhas de papel (frente + verso = 1).</summary>
-    private int TotalFolhasParaEscolher => _modoPoster ? _folhasPoster.Count : _frenteVerso ? _paginas.Count / 2 : _paginas.Count;
+    private int TotalFolhasParaEscolher =>
+        _montandoPoster ? TotalFolhasDaMontagem : _modoPoster ? _folhasPoster.Count : _frenteVerso ? _paginas.Count / 2 : _paginas.Count;
+
+    /// <summary>Há o que imprimir ou exportar (o pôster deu certo; o tamanho cabe na folha).</summary>
+    private bool TemFolhaParaSair =>
+        _montandoPoster ? MontagemTemFoto : _modoPoster ? _folhasPoster.Count > 0 : _layout.PorFolha > 0;
+
+    /// <summary>"Guias até a borda" são da folha de fotos: no pôster montado não existem.</summary>
+    private bool GuiasAteBorda => _swLinhasBorda.Checked && !_montandoPoster;
 
     /// <summary>Páginas (índices em <c>_paginas</c>) das folhas escolhidas; no frente e verso, a frente e o verso de cada uma.</summary>
     private List<int> PaginasDasFolhas(List<int>? folhas)
@@ -26,7 +34,10 @@ sealed partial class MainForm
     /// Prévia limpa da impressão (ao lado do resumo na confirmação): a folha como sai na impressora, com as mesmas
     /// peças, molduras, giros e linhas de corte, sem guias nem casas vazias.
     /// </summary>
-    private PreviaImpressao.Fonte FontePreviaImpressao() => new(
+    private PreviaImpressao.Fonte FontePreviaImpressao() => _montandoPoster ? FonteDaMontagem() : FonteDaTela();
+
+    /// <summary>As folhas como a tela mostra (miniaturas): igual à impressão, menos na montagem, em que é o pôster inteiro.</summary>
+    private PreviaImpressao.Fonte FonteDaTela() => new(
         folhas => _modoPoster
             ? Enumerable.Range(0, _folhasPoster.Count).Where(i => folhas == null || folhas.Contains(i)).ToList()
             : PaginasDasFolhas(folhas),
@@ -44,14 +55,8 @@ sealed partial class MainForm
                 return;
             }
             if (p >= _paginas.Count) return;
-            Renderizador.DesenharPagina(g, _layout.Papel, CelulasDaPagina(p), _presetEfetivo, _paginas[p],
-                (item, rotacao, pos) =>
-                {
-                    double larguraFoto = EncaixeImagem.Girado(item.LarguraPx, item.AlturaPx, rotacao).Largura;
-                    double naTela = pos.Destino.Largura * escala * larguraFoto / Math.Max(1e-9, pos.Origem.Largura);
-                    return item.ObterPreview(rotacao, naTela);
-                },
-                larguraLinhaCorteMm: Math.Max(0.1f, 1f / escala), linhasAteBorda: _swLinhasBorda.Checked, mostrarCelulasVazias: false,
+            Renderizador.DesenharPagina(g, _layout.Papel, CelulasDaPagina(p), _presetEfetivo, _paginas[p], Renderizador.PreviewNaEscala(escala),
+                larguraLinhaCorteMm: Math.Max(0.1f, 1f / escala), linhasAteBorda: GuiasAteBorda, mostrarCelulasVazias: false,
                 giros: GiroDasPecas(p));
         },
         p => _modoPoster
@@ -73,7 +78,7 @@ sealed partial class MainForm
             if (DevmodeAtual() != null) r.Linhas.Insert(0, ("Preferências", "Alteradas (diferentes do padrão da impressora)"));
             if (_ajustesPerdidosPelaMargem)
                 r.Avisos.Insert(0, "A margem desta impressora mudou a grade: as peças movidas à mão voltaram para a grade.");
-            bool cabe = _modoPoster ? _folhasPoster.Count > 0 : _layout.PorFolha > 0;
+            bool cabe = TemFolhaParaSair;
             if (!cabe) r.Avisos.Insert(0, "Este tamanho não cabe na folha com a margem desta impressora.");
             return r with { PodeImprimir = cabe };
         }
@@ -97,9 +102,9 @@ sealed partial class MainForm
             MessageBox.Show(this, "Adicione imagens antes de imprimir.", "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        if (_modoPoster ? _folhasPoster.Count == 0 : _layout.PorFolha == 0)
+        if (!TemFolhaParaSair)
         {
-            MessageBox.Show(this, _modoPoster ? "Não foi possível montar o pôster com essas opções."
+            MessageBox.Show(this, _montandoPoster ? "Não há nenhuma foto no pôster." : _modoPoster ? "Não foi possível montar o pôster com essas opções."
                 : FaltaMedida ? TextoFaltaMedida : "Este tamanho não cabe na folha.",
                 "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
@@ -120,7 +125,10 @@ sealed partial class MainForm
         try
         {
             var escolhidas = _folhasEscolhidas;
-            if (_modoPoster)
+            if (_montandoPoster)
+                Impressao.ImprimirMontagem(impressora, Papel.A4,
+                    FolhasDaMontagem().Where((_, i) => escolhidas == null || escolhidas.Contains(i)).ToList(), _swEmendas.Checked, DevmodeAtual());
+            else if (_modoPoster)
                 Impressao.ImprimirPoster(impressora, Papel.A4,
                     _folhasPoster.Where((_, i) => escolhidas == null || escolhidas.Contains(i)).ToList(), _swEmendas.Checked, DevmodeAtual());
             else
@@ -202,10 +210,11 @@ sealed partial class MainForm
     /// <summary>O que vai ser impresso, para a janela de confirmação (lida de novo depois das preferências).</summary>
     private ResumoImpressao ResumoImpressao()
     {
+        if (_montandoPoster) return ResumoDaMontagem();
         if (_modoPoster) return ResumoPoster();
         if (_frenteVerso) return ResumoFrenteVerso();
         int pecas = _paginas.Sum(p => p.Count);
-        int mult = (int)_multiplicador.Value;
+        int mult = Multiplicador;
         var papel = _layout.Papel;
         var linhas = new List<(string, string)>
         {
@@ -247,7 +256,7 @@ sealed partial class MainForm
             }
         }
         if (passam > 0) avisos.Add($"{passam} foto(s) passam da margem: a parte de fora pode sair cortada.");
-        if (_foraDasFolhas.Count > 0) avisos.Add($"{_foraDasFolhas.Count} foto(s) fora das folhas (em Organizar → Camadas) não vão ser impressas.");
+        if (_foraDasFolhas.Count > 0) avisos.Add($"{_foraDasFolhas.Count} foto(s) fora das folhas (no pé do painel Camadas) não vão ser impressas.");
         return new ResumoImpressao(linhas, avisos);
     }
 }

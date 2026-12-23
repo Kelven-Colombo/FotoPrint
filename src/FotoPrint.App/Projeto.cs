@@ -90,6 +90,8 @@ sealed class ProjetoDados
     public decimal LarguraFinal { get; set; } = 60;
     public bool PosterCortar { get; set; }
     public bool Emendas { get; set; } = true;
+    /// <summary>Pôster montado à mão: o quadro em que as fotos estão (null = automático, como nos projetos antigos).</summary>
+    public QuadroPoster? Montagem { get; set; }
     /// <summary>Tamanho livre da aba Fotos: 0 = pronto, 1 = pela medida, 2 = pela quantidade por folha.</summary>
     public int LivreModo { get; set; }
     public decimal LivreLargura { get; set; } = 10;

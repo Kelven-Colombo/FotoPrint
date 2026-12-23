@@ -12,7 +12,8 @@ sealed partial class MainForm
         if (InicioAberto && _itens.Count > 0) EsconderInicio(); // chegou trabalho: sai da página inicial
         TrocarModoDasFixas();
         bool margem = _swMargem.Checked || MarcasAtivas;
-        if (ModoLivreElementos || _modoTamanho == ModoElementos)
+        if (_montandoPoster) PrepararMontagem(); // o tamanho escolhido na aba Fotos fica guardado
+        else if (ModoLivreElementos || _modoTamanho == ModoElementos)
             _presetAtual = PresetDosElementos();
         else if (_modoTamanho is 1 or 2)
         {
@@ -20,9 +21,11 @@ sealed partial class MainForm
             var papelLivre = Catalogo.BuscarPapel(_presetPronto.Papel, _papeis);
             _presetAtual = MontarPresetLivre(papelLivre, MargensPara(papelLivre));
         }
-        _presetEfetivo = PresetEfetivo();
-        var papel = Catalogo.BuscarPapel(_presetEfetivo.Papel, _papeis);
-        var fisicas = MargensPara(papel);
+        _presetEfetivo = _montandoPoster ? PresetDaMontagem() : PresetEfetivo();
+        var papel = _montandoPoster ? PapelDaMontagem : Catalogo.BuscarPapel(_presetEfetivo.Papel, _papeis);
+        // O quadro da montagem já é só a parte que imprime (a margem fica em cada folha A4).
+        var fisicas = _montandoPoster ? Margens.Nenhuma : MargensPara(papel);
+        if (_montandoPoster) margem = false;
         // Pronto "solto": alguma foto com medida própria, ou folhas manuais/em branco (as do pronto).
         _soltas = ModoLivreElementos
                   || ProntoSimples && (_itens.Any(i => i.TemMedidaPronta && i.Copias > 0) || _itens.Any(i => i.Fixa) || _folhasEmBranco.Count > 0);
@@ -52,30 +55,27 @@ sealed partial class MainForm
             _ajustes.Clear();
             _girosPeca.Clear();
         }
-        _preview.LinhasAteBorda = _swLinhasBorda.Checked;
+        _preview.LinhasAteBorda = GuiasAteBorda;
+        _preview.GradeMontagem = _montandoPoster ? _gradeMontagem : null;
         // Esticar (deformar) deixa as folhas manuais: só onde dá para mexer entre folhas (não no frente e verso/×N).
         _preview.PermitirEsticar = !_modoPoster && (ModoLivreElementos || ProntoSimples) && PodeMexerEntreFolhas(avisar: false);
 
-        foreach (var card in _cards)
-        {
-            var p = card.Preset == _presetAtual ? _presetEfetivo : card.Preset;
-            var papelCard = Catalogo.BuscarPapel(p.Papel, _papeis);
-            card.LayoutFolha = MotorLayout.Calcular(card.Preset == _presetAtual ? p : ComMarcas(p), papelCard, MargensPara(papelCard), margem, ZonasMarcas(papelCard));
-        }
+        AtualizarCards();
 
         if (_soltas) { /* folhas já montadas em MontarFolhasLivres */ }
         else if (_frenteVerso)
         {
             // Folhas intercaladas: frente 1, verso 1, frente 2, verso 2... (a ordem que o driver espera).
-            _paginas = FrenteVerso.Paginar(ParesFrenteVerso(), _layout.PorFolha, (int)_multiplicador.Value);
+            _paginas = FrenteVerso.Paginar(ParesFrenteVerso(), _layout.PorFolha, Multiplicador);
             AtualizarInfoFrenteVerso();
         }
         else
         {
-            var fila = Fila.Montar(_itens.Select(i => (i, i.Copias)), (int)_multiplicador.Value);
+            var fila = Fila.Montar(_itens.Select(i => (i, i.Copias)), Multiplicador);
             _paginas = Fila.Paginar(fila, _layout.PorFolha);
         }
         if (_modoPoster) MontarFolhasPoster();
+        if (AbaPoster) AtualizarLateralPoster();
         IrParaPagina(_paginaAtual);
         AtualizarResumo();
 
@@ -87,20 +87,33 @@ sealed partial class MainForm
             : $"A impressora já não imprime nos {Medidas.FormatarCm(fisicas.Maior)} cm da borda. " +
               "Por isso, desligar só faz diferença em impressão sem bordas.";
         _avisoMargem.Visible = !margem;
-        _grupoFolhas.Visible = _linhaJuntar.Visible = ModoLivreElementos;
+        _linhaJuntar.Visible = ModoLivreElementos;
         PedirAtualizarPosicao();
         PedirMiniaturas();
         RegistrarEstado(); // toda mudança que passa por aqui entra no Ctrl+Z
         if (_modoRecorte && !_atualizandoRecorte) BeginInvoke(AtualizarBlocoRecorte); // a seleção pode ter mudado de foto (cópias separadas)
     }
 
+    /// <summary>O desenho da folha em cada cartão de tamanho que está à vista.</summary>
+    private void AtualizarCards()
+    {
+        if (_presetEfetivo == null) return; // ainda montando a tela
+        foreach (var card in _cards)
+        {
+            var p = card.Preset == _presetAtual ? _presetEfetivo : card.Preset;
+            var papelCard = Catalogo.BuscarPapel(p.Papel, _papeis);
+            card.LayoutFolha = MotorLayout.Calcular(card.Preset == _presetAtual ? p : ComMarcas(p), papelCard, MargensPara(papelCard), _swMargem.Checked, ZonasMarcas(papelCard));
+        }
+    }
+
     /// <summary>Folha que aparece no meio da tela (fotos: a tira rola; pôster: a atual).</summary>
-    private int PaginaNaTela => _modoPoster ? _paginaAtual : Math.Clamp(_preview.PaginaVisivel, 0, Math.Max(0, _paginas.Count - 1));
+    private int PaginaNaTela => _modoPoster || _folhasSeparadas ? _paginaAtual : Math.Clamp(_preview.PaginaVisivel, 0, Math.Max(0, _paginas.Count - 1));
 
     /// <param name="rolar">Rolar a tira até a folha (◀ ▶, Completar folha). Sem isso, só troca a folha ativa.</param>
     private void IrParaPagina(int indice, bool rolar = false)
     {
         _preview.CancelarRecorte();
+        ConferirEscolha();
         if (_modoPoster)
         {
             int totalFolhas = Math.Max(1, _folhasPoster.Count);
@@ -108,7 +121,7 @@ sealed partial class MainForm
             if (_folhasPoster.Count > 0)
             {
                 var (item, plano, folha) = _folhasPoster[_paginaAtual];
-                _preview.Poster = new VisaoPoster(plano, folha, item, _visaoGeral, _swEmendas.Checked);
+                _preview.Poster = new VisaoPoster(plano, folha, item, _visaoGeral, _swEmendas.Checked) { Separadas = _folhasSeparadas ? FolhaDoAutomatico(item, plano) : null };
                 _preview.MensagemVazia = null;
                 _rotuloPagina.Text = _paginaCurta ? $"{_paginaAtual + 1} / {totalFolhas} · {folha.Nome}" : $"Folha {_paginaAtual + 1} de {totalFolhas}  ·  {folha.Nome}";
             }
@@ -121,15 +134,15 @@ sealed partial class MainForm
             _preview.Invalidate();
             _btnAnterior.Enabled = _paginaAtual > 0;
             _btnProxima.Enabled = _paginaAtual < totalFolhas - 1;
-            _btnNovaFolha.Visible = _btnDuplicarFolha.Visible = false;
+            _btnNovaFolha.Visible = false;
             if (_miniaturas != null) _miniaturas.Ativa = _paginaAtual;
             return;
         }
 
-        _preview.Poster = null;
         _preview.MensagemVazia = null;
         int total = Math.Max(1, _paginas.Count);
         _paginaAtual = Math.Clamp(indice, 0, total - 1);
+        _preview.Poster = _montandoPoster && _folhasSeparadas ? VisaoSeparadaDaMontagem(_paginaAtual) : null;
         _preview.LayoutFolha = _layout;
         _preview.Preset = _presetEfetivo;
         _preview.Pecas = _paginas.Count > 0 ? _paginas[_paginaAtual] : [];
@@ -137,6 +150,7 @@ sealed partial class MainForm
         _preview.PaginaAtiva = _paginaAtual;
         AtualizarCelulasPreview();
         _preview.LimparSelecao();
+        if (_escolhidas.Count > 0 && EditandoPagina) _preview.Selecionar(EscolhidasNaFolha()); // escolhidas na lista continuam
         if (rolar) _preview.RolarAte(_paginaAtual);
         _preview.Invalidate();
         AtualizarBarraEdicao();
@@ -150,18 +164,18 @@ sealed partial class MainForm
         if (_modoPoster) return; // o pôster escreve o dele
         int total = Math.Max(1, _paginas.Count);
         int pagina = PaginaNaTela;
+        string nome = _montandoPoster ? "Pôster" : "Página";
         _rotuloPagina.Text = (_frenteVerso && _paginas.Count > 0, _paginaCurta) switch
         {
             (true, false) => $"Folha {pagina / 2 + 1} de {total / 2}  ·  {(pagina % 2 == 0 ? "FRENTE" : "VERSO")}",
             (true, true) => $"{pagina / 2 + 1} / {total / 2} · {(pagina % 2 == 0 ? "Frente" : "Verso")}",
-            (false, false) => $"Página {pagina + 1} de {total}",
+            (false, false) => $"{nome} {pagina + 1} de {total}",
             (false, true) => $"{pagina + 1} / {total}",
         };
         _btnAnterior.Enabled = pagina > 0;
         _btnProxima.Enabled = pagina < total - 1;
-        _btnNovaFolha.Visible = _btnDuplicarFolha.Visible = !_frenteVerso;
+        _btnNovaFolha.Visible = !_frenteVerso;
         _btnNovaFolha.Enabled = ModoLivreElementos || ProntoSimples;
-        _btnDuplicarFolha.Enabled = _paginas.Count > 0 && _itens.Count + _folhasEmBranco.Count > 0;
     }
 
     private void AtualizarResumo()
@@ -177,6 +191,7 @@ sealed partial class MainForm
                 var plano = PlanoPara(linha.Item.LarguraGirada, linha.Item.AlturaGirada);
                 double dpi = plano == null ? 0 : EncaixeImagem.DpiEfetivo(plano.Imagem);
                 linha.MostrarAlertaResolucao(EncaixeImagem.ResolucaoBaixa(dpi) ? dpi : null);
+                linha.MostrarMedida(null);
             }
             int baixasPoster = _listaImagens.Controls.OfType<LinhaImagem>().Count(l => l.AlertaResolucao);
             if (baixasPoster > 0) _resumoLista.Text += $"\n⚠ {baixasPoster} com resolução baixa para esse tamanho";
@@ -194,14 +209,14 @@ sealed partial class MainForm
         bool comMedida = livre || ProntoSimples;
         foreach (var l in linhas)
         {
-            l.DefinirModoLivre(comMedida, pronto: !livre);
-            l.MostrarCorte(_swCortar.Checked ? Encaixe.Preencher : Encaixe.Ajustar);
-            if (comMedida && _layout != null) { var (ml, ma) = TamanhoNaFolha(l.Item); l.MostrarMedida(ml, ma); }
+            if (comMedida && _layout != null && TamanhoNaFolha(l.Item) is { Largura: > 0 } m) l.MostrarMedida(m.Largura, m.Altura);
+            else l.MostrarMedida(null);
         }
-        _btnCompletar.Visible = !_modoPoster && !_soltas;
+        AtualizarRepetir();
 
         int pecas = _frenteVerso ? PecasFrente() : _paginas.Sum(p => p.Count);
         _resumoLista.Text = _itens.Count == 0 ? "Nenhuma imagem"
+            : _montandoPoster ? $"{pecas} foto(s) em {_paginas.Count} pôster(es) · {TotalFolhasDaMontagem} folha(s) A4"
             : _frenteVerso
                 ? $"{pecas} cartão(ões) · {_paginas.Count / 2} folha(s) frente e verso" +
                   (_itens.Count % 2 == 1 ? "\n⚠ A última foto está sem verso (fica de fora)" : _itens.Count < 2 ? "\nAdicione a foto do verso" : "")

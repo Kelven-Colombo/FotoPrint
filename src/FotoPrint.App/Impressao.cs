@@ -146,6 +146,39 @@ static class Impressao
         IReadOnlyList<(ItemImagem Item, PlanoPoster Plano, FolhaPoster Folha)> folhas,
         bool emendas, byte[]? devmode)
     {
+        ItemImagem? itemAtual = null;
+        Bitmap? imagem = null;
+        try
+        {
+            ImprimirFolhasDePoster(impressora, papel, folhas.Count, i => folhas[i].Plano.FolhaDeitada, devmode, (g, i) =>
+            {
+                var (item, plano, folha) = folhas[i];
+                if (!ReferenceEquals(item, itemAtual))
+                {
+                    // Foto na resolução original (uma por vez na memória).
+                    imagem?.Dispose();
+                    imagem = item.CarregarParaImprimir();
+                    if (item.Rotacao != 0) imagem.RotateFlip(ItemImagem.TipoRotacao(item.Rotacao));
+                    itemAtual = item;
+                }
+                RenderizadorPoster.DesenharFolha(g, plano, folha, imagem!, item.LarguraGirada, 0.1f, emendas);
+            });
+        }
+        finally { imagem?.Dispose(); }
+    }
+
+    /// <summary>Imprime as folhas de um pôster montado à mão (várias fotos por folha).</summary>
+    public static void ImprimirMontagem(string impressora, Papel papel, IReadOnlyList<FolhaMontada> folhas, bool emendas, byte[]? devmode)
+    {
+        using var fotos = new FotosDaMontagem(folhas, transparente: false, dpiMaximo: double.PositiveInfinity);
+        ImprimirFolhasDePoster(impressora, papel, folhas.Count, i => folhas[i].Grade.FolhaDeitada, devmode,
+            (g, i) => RenderizadorPoster.DesenharFolhaMontada(g, folhas[i], fotos.Da(i), 0.1f, emendas));
+    }
+
+    /// <summary>O documento de pôster (automático ou montado): papel sempre em retrato, folha deitada girada no desenho.</summary>
+    private static void ImprimirFolhasDePoster(string impressora, Papel papel, int total, Func<int, bool> deitada, byte[]? devmode,
+        Action<Graphics, int> desenhar)
+    {
         using var doc = new PrintDocument();
         doc.DocumentName = "FotoPrint - Pôster";
         doc.PrinterSettings.PrinterName = impressora;
@@ -156,40 +189,61 @@ static class Impressao
         doc.OriginAtMargins = false;
 
         int indice = 0;
-        ItemImagem? itemAtual = null;
-        Bitmap? imagem = null;
         doc.PrintPage += (_, e) =>
         {
-            var (item, plano, folha) = folhas[indice];
             var g = e.Graphics!;
             g.PageUnit = GraphicsUnit.Millimeter;
             g.TranslateTransform(
                 (float)-Medidas.CentesimosDePolegadaParaMm(e.PageSettings.HardMarginX),
                 (float)-Medidas.CentesimosDePolegadaParaMm(e.PageSettings.HardMarginY));
-            if (plano.FolhaDeitada)
+            if (deitada(indice))
             {
                 // Folha deitada desenhada girada 90° (horário) sobre o papel em retrato.
                 g.TranslateTransform((float)papel.LarguraMm, 0);
                 g.RotateTransform(90);
             }
-
-            if (!ReferenceEquals(item, itemAtual))
-            {
-                // Foto na resolução original (uma por vez na memória).
-                imagem?.Dispose();
-                imagem = item.CarregarParaImprimir();
-                if (item.Rotacao != 0) imagem.RotateFlip(ItemImagem.TipoRotacao(item.Rotacao));
-                itemAtual = item;
-            }
             g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-            RenderizadorPoster.DesenharFolha(g, plano, folha, imagem!, item.LarguraGirada, 0.1f, emendas);
+            desenhar(g, indice);
 
             indice++;
-            e.HasMorePages = indice < folhas.Count;
+            e.HasMorePages = indice < total;
         };
 
-        try { doc.Print(); }
-        finally { imagem?.Dispose(); }
+        doc.Print();
+    }
+
+    /// <summary>
+    /// Fotos de um pôster montado. Com uma ou duas fotos, elas ficam abertas o tempo todo (aparecem em várias folhas);
+    /// com mais, cada folha abre e fecha as dela, para não encher a memória.
+    /// </summary>
+    internal sealed class FotosDaMontagem : IDisposable
+    {
+        private const int MaximoAbertas = 2;
+        private readonly IReadOnlyList<FolhaMontada> _folhas;
+        private readonly Func<IEnumerable<ItemImagem>, FotosDaFolha> _abrir;
+        private readonly bool _todasAbertas;
+        private FotosDaFolha? _fotos;
+
+        public FotosDaMontagem(IReadOnlyList<FolhaMontada> folhas, bool transparente, double dpiMaximo)
+        {
+            _folhas = folhas;
+            _abrir = pecas => new FotosDaFolha(pecas, transparente, dpiMaximo);
+            _todasAbertas = folhas.SelectMany(f => f.Pecas).Distinct().Count() <= MaximoAbertas;
+            if (_todasAbertas) _fotos = _abrir(folhas.SelectMany(f => f.Pecas));
+        }
+
+        /// <summary>De onde a folha <paramref name="indice"/> tira as fotos (as folhas são pedidas em ordem).</summary>
+        public Func<ItemImagem, int, PosicaoImagem, Bitmap> Da(int indice)
+        {
+            if (!_todasAbertas)
+            {
+                _fotos?.Dispose();
+                _fotos = _abrir(_folhas[indice].Pecas);
+            }
+            return _fotos!.Obter;
+        }
+
+        public void Dispose() => _fotos?.Dispose();
     }
 
     /// <summary>

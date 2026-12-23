@@ -8,7 +8,7 @@ sealed partial class PreviewPagina
     // ---------------- Zoom e conversão tela ↔ mm ----------------
 
     /// <summary>Altura de uma folha + o espaço até a próxima (mm).</summary>
-    private double PassoFolhaMm => (TamanhoExibido?.A ?? 297) + EspacoFolhasMm;
+    private double PassoFolhaMm => (TamanhoExibido?.A ?? 297) + EspacoEntreFolhas;
 
     /// <summary>Transformação da folha ATIVA (é nela que se edita).</summary>
     private (float Escala, float Ox, float Oy) Transformacao() => TransformacaoDaFolha(N > 1 ? PaginaAtiva : 0);
@@ -23,19 +23,31 @@ sealed partial class PreviewPagina
     private (float Escala, float Ox, float Oy) TransformacaoDoc()
     {
         var (l, a) = TamanhoExibido ?? (210, 297);
+        var (baseEsc, folga, topo, base_, cobreZoom, reservaZoom) = EscalaBase();
+        float esc = Math.Max(0.01f, baseEsc * _zoom);
+        float lp = (float)(l * esc), ap = (float)(a * esc);
+        float oy = topo + (Height - topo - base_ - ap) / 2;
+        if (cobreZoom && _zoom <= 1.001f) oy = Math.Max(TemControlesDeFolha ? topo : folga / 2f, Math.Min(oy, Height - reservaZoom - ap));
+        return (esc, (Width - lp) / 2 + _pan.X, oy + _pan.Y);
+    }
+
+    /// <summary>Escala da folha inteira na tela (zoom 1) e as folgas em volta dela.</summary>
+    private (float Escala, int Folga, int Topo, int Base, bool CobreZoom, int ReservaZoom) EscalaBase()
+    {
+        var (l, a) = TamanhoExibido ?? (210, 297);
         int folga = Tema.E(24);
+        // Em cima, o número da folha e os botões dela; embaixo da última, "Adicionar página".
+        int topo = TemControlesDeFolha ? Tema.E(40) : folga, base_ = TemControlesDeFolha ? Tema.E(50) : folga;
         // Espaço embaixo para a barrinha de zoom (fica no canto inferior direito).
         int reservaZoom = Tema.E(72);
         int larguraZoom = LarguraFlutuantes > 0 ? LarguraFlutuantes : Tema.E(206);
-        float baseEsc = (float)Math.Min((Width - 2 * folga) / l, (Height - 2 * folga) / a);
+        // As barrinhas de baixo cobririam o "Adicionar página"? Ele fica acima delas.
+        if (TemControlesDeFolha && (Width - Tema.E(210)) / 2 < larguraZoom) base_ = reservaZoom = Tema.E(114);
+        float baseEsc = (float)Math.Min((Width - 2 * folga) / l, (Height - topo - base_) / a);
         // A folha chegaria no canto da barrinha de zoom (folha deitada, pôster)? Então deixa a faixa de baixo livre.
         bool cobreZoom = (Width - l * baseEsc) / 2 < larguraZoom;
-        if (cobreZoom) baseEsc = Math.Min(baseEsc, (float)((Height - folga - reservaZoom) / a));
-        float esc = Math.Max(0.01f, baseEsc * _zoom);
-        float lp = (float)(l * esc), ap = (float)(a * esc);
-        float oy = (Height - ap) / 2;
-        if (cobreZoom && _zoom <= 1.001f) oy = Math.Max(folga / 2f, Math.Min(oy, Height - reservaZoom - ap));
-        return (esc, (Width - lp) / 2 + _pan.X, oy + _pan.Y);
+        if (cobreZoom) baseEsc = Math.Min(baseEsc, (float)((Height - topo - reservaZoom) / a));
+        return (Math.Max(0.01f, baseEsc), folga, topo, base_, cobreZoom, reservaZoom);
     }
 
     private PointF ParaMm(Point p)

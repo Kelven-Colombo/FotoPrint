@@ -23,8 +23,22 @@ static class Renderizador
     /// Giro de cada peça NA FOLHA, em graus (horário, qualquer ângulo): a peça inteira (moldura + foto)
     /// gira em volta do próprio centro. Null = nenhuma girada.
     /// </param>
+    /// <param name="janela">
+    /// Só este pedaço da folha vai aparecer (folha A4 de um pôster montado): das fotos retas, manda só o trecho visível.
+    /// </param>
     /// <summary>Mostrar na tela a linha vermelha do traçado (corte do Silhouette). Nunca vai para a impressão.</summary>
     public static bool MostrarTracadoNaTela { get; set; } = true;
+
+    /// <summary>
+    /// Para o "obterImagem" da tela: a versão reduzida certa para o tamanho da foto INTEIRA na tela (pinta bem mais
+    /// rápido). <paramref name="escala"/> = pixels por mm.
+    /// </summary>
+    public static Func<ItemImagem, int, PosicaoImagem, Bitmap> PreviewNaEscala(double escala) => (item, rotacao, pos) =>
+    {
+        double larguraFoto = EncaixeImagem.Girado(item.LarguraPx, item.AlturaPx, rotacao).Largura;
+        double naTela = pos.Destino.Largura * escala * larguraFoto / Math.Max(1e-9, pos.Origem.Largura);
+        return item.ObterPreview(rotacao, naTela);
+    };
 
     public static void DesenharPagina(
         Graphics g,
@@ -40,7 +54,8 @@ static class Renderizador
         IReadOnlyDictionary<int, int>? esticando = null,
         bool esticandoCorta = false,
         bool tracar = true,
-        Func<int, Retangulo, (Bitmap Imagem, Retangulo Destino)?>? fotoFixa = null)
+        Func<int, Retangulo, (Bitmap Imagem, Retangulo Destino)?>? fotoFixa = null,
+        Retangulo? janela = null)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
@@ -90,11 +105,18 @@ static class Renderizador
                 d = destinoFixo;
                 origem = new RectangleF(0, 0, img.Width, img.Height);
             }
+            var visivel = d;
+            if (janela is Retangulo jan && giro == 0
+                && MontagemPoster.Recortar(new Retangulo(origem.X, origem.Y, origem.Width, origem.Height), d, jan) is var (o2, d2))
+            {
+                origem = new RectangleF((float)o2.X, (float)o2.Y, (float)o2.Largura, (float)o2.Altura);
+                visivel = d2;
+            }
             var pontos = new[]
             {
-                new PointF((float)d.X, (float)d.Y),
-                new PointF((float)d.Direita, (float)d.Y),
-                new PointF((float)d.X, (float)d.Inferior),
+                new PointF((float)visivel.X, (float)visivel.Y),
+                new PointF((float)visivel.Direita, (float)visivel.Y),
+                new PointF((float)visivel.X, (float)visivel.Inferior),
             };
 
             double cx = moldura.X + moldura.Largura / 2, cy = moldura.Y + moldura.Altura / 2;

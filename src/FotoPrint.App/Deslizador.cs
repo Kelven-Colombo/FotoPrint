@@ -239,6 +239,10 @@ sealed class DeslizadorComNumero : TableLayoutPanel
     public event Action<double>? Mudou;
     public event EventHandler? Concluiu;
 
+    // Já nasce na escala da tela: não escalar de novo com a janela.
+    protected override bool ScaleChildren => false;
+    protected override void ScaleControl(SizeF factor, BoundsSpecified specified) { }
+
     public DeslizadorComNumero(double minimo, double maximo, double passo, int casas, string? unidade = null)
     {
         _passo = passo;
@@ -246,7 +250,7 @@ sealed class DeslizadorComNumero : TableLayoutPanel
         RowCount = 1;
         // Largura fixa (quem cria define o Width): com AutoSize a coluna do deslizador encolhia até sumir.
         AutoSize = false;
-        Height = Tema.E(32);
+        Height = Tema.E(38); // o campo e a moldura dele, sem cortar embaixo
         Margin = Padding.Empty;
         ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));

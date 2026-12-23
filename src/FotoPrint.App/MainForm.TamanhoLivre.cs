@@ -10,10 +10,10 @@ sealed partial class MainForm
     private int _modoTamanho;
     /// <summary>Modo livre (padrão ao abrir): cada foto é um elemento com a sua medida, como no Canva.</summary>
     private const int ModoElementos = 3;
-    /// <summary>Posição dos botões na tela: Livre | Prontos | Medida | Quantidade.</summary>
-    private static int SegDoModo(int modo) => modo == ModoElementos ? 0 : modo + 1;
-    private static int ModoDoSeg(int seg) => seg == 0 ? ModoElementos : seg - 1;
-    private bool ModoLivreElementos => (_modoTamanho == ModoElementos || (_modoTamanho == 1 && !MedidaDefinida)) && !_frenteVerso && !_modoPoster;
+    /// <summary>Modos do Layout da folha: Livre | Por medida | Por Quantidade. Num tamanho pronto (cartão), nenhum aceso (-1).</summary>
+    private static int SegDoModo(int modo) => modo switch { ModoElementos => 0, 0 => -1, _ => modo };
+    private static int ModoDoSeg(int seg) => seg == 0 ? ModoElementos : seg;
+    private bool ModoLivreElementos => _montandoPoster || (_modoTamanho == ModoElementos || (_modoTamanho == 1 && !MedidaDefinida)) && !_frenteVerso && !_modoPoster;
     /// <summary>Modo livre: molduras de cada folha (vindas do <see cref="MotorLivre"/>, ou das peças fixas nas folhas manuais).</summary>
     private List<IReadOnlyList<Retangulo>> _moldurasLivres = [];
     /// <summary>Modo livre: folha manual (peças fixas, como no Canva) ou arrumada pelo motor.</summary>
@@ -38,7 +38,7 @@ sealed partial class MainForm
     /// Ao trocar de aba, as da aba que sai ficam guardadas e as da aba que entra voltam (pedido de 11/12/2026: cada aba
     /// guarda o que foi mexido nela, em vez de começar do zero).
     /// </summary>
-    private int ChaveFixas => ModoLivreElementos ? ModoElementos : _modoTamanho;
+    private int ChaveFixas => _montandoPoster ? FixasDaMontagem : ModoLivreElementos ? ModoElementos : _modoTamanho;
     private int _modoDasFixas = ModoElementos;
     private sealed record FixasGuardadas(Dictionary<ItemImagem, (int Folha, Retangulo Moldura, double Giro)> Pecas, HashSet<int> Brancas);
     private readonly Dictionary<int, FixasGuardadas> _fixasPorModo = [];
@@ -53,6 +53,7 @@ sealed partial class MainForm
         var atuais = FotografarFixas();
         if (atuais.Pecas.Count + atuais.Brancas.Count > 0) _fixasPorModo[_modoDasFixas] = atuais;
         else _fixasPorModo.Remove(_modoDasFixas);
+        if (chave == FixasDaMontagem || _modoDasFixas == FixasDaMontagem) TrocarLadoDasFotos(entrando: chave == FixasDaMontagem);
         foreach (var item in _itens) item.FolhaFixa = -1; // o Grupo fica: volta junto com a folha manual
         _folhasEmBranco = [];
         if (_fixasPorModo.Remove(chave, out var g))
@@ -73,6 +74,8 @@ sealed partial class MainForm
         if (_layout == null || _presetEfetivo == null) return;
         int origem = ChaveFixas;
         var preset = _presetEfetivo;
+        // Só guarda o arranjo do modelo se a pessoa mexeu nele; senão ele se arruma sozinho na volta.
+        bool mexido = _itens.Any(i => i.Fixa) || _folhasEmBranco.Count + _ajustes.Count + _girosPeca.Count > 0;
         _historicoSuspenso++;
         try
         {
@@ -88,7 +91,7 @@ sealed partial class MainForm
                 (it.LarguraMm, it.AlturaMm) = (m.Largura, m.Altura);
                 if (preset.Formato == Formato.Circulo) it.Arredondar = 1; // redondo continua redondo
             }
-            _fixasPorModo[origem] = doModelo;
+            if (mexido) _fixasPorModo[origem] = doModelo; else _fixasPorModo.Remove(origem);
             _fixasPorModo.Remove(ModoElementos);
             _carregando = true;
             _modoTamanho = ModoElementos;
@@ -106,7 +109,7 @@ sealed partial class MainForm
     /// <summary>Saindo de um modelo para o Livre: levar o layout do modelo ou voltar ao Livre como estava. 0 = cancelar.</summary>
     private int PerguntarVoltaAoLivre()
     {
-        string nome = _modoTamanho switch { 0 => $"\"{_presetAtual.Nome}\"", 1 => "da Medida", _ => "do Por Quantidade" };
+        string nome = _modoTamanho switch { 0 => $"\"{_presetAtual.Nome}\"", 1 => "da Medida", _ => "da quantidade por folha" };
         var levar = new TaskDialogCommandLinkButton("Levar este layout para o Livre",
             "Cada foto continua no lugar e no tamanho do modelo, e fica solta para mexer à vontade.");
         var voltar = new TaskDialogCommandLinkButton("Voltar ao Livre como estava",
@@ -148,6 +151,22 @@ sealed partial class MainForm
         RecriarLinhas();
         Recalcular();
         Avisar(livre ? "Livre restaurado: cada foto voltou à medida dela" : "Tamanho restaurado: as fotos voltaram ao molde", desfazer: true);
+    }
+
+    /// <summary>
+    /// Escolheu um tamanho pronto (ou outra quantidade por folha): todas as fotos vão para ele e se arrumam juntas, sem
+    /// posição, medida própria ou folha em branco de antes. O que foi arrumado no Livre fica guardado para a volta.
+    /// </summary>
+    private void ReagruparNoMolde(int molde = 0)
+    {
+        if (_montandoPoster) return;
+        _fixasPorModo.Remove(molde);
+        foreach (var it in _itens) it.ProntaLarguraMm = it.ProntaAlturaMm = 0;
+        if (ModoLivreElementos) return; // as posições do Livre são guardadas na troca (TrocarModoDasFixas)
+        foreach (var it in _itens) { it.FolhaFixa = -1; it.GiroFixo = 0; }
+        _folhasEmBranco = [];
+        _ajustes.Clear();
+        _girosPeca.Clear();
     }
 
     /// <summary>Tamanho pronto: a medida própria da foto, ou a peça do tamanho escolhido (como fica na folha).</summary>
@@ -302,7 +321,6 @@ sealed partial class MainForm
 
     private void MostrarModoTamanho()
     {
-        _painelPresets.Visible = _modoTamanho is 0 or ModoElementos;
         _painelLivre.Visible = _modoTamanho is 1 or 2;
         _dicaElementos.Visible = _modoTamanho == ModoElementos;
         _grupoMedida.Visible = _modoTamanho == 1;
@@ -340,8 +358,8 @@ sealed partial class MainForm
         MostrarModoTamanho();
         _paginaAtual = 0;
         Recalcular();
-        // Mostra o resultado ("Cada foto: ..."), que pode ter ficado abaixo da parte visível.
-        if (modo is 1 or 2 && _conteudoFotos is RolagemFina rolagem) rolagem.Conteudo.ScrollControlIntoView(_btnSalvarLivre);
+        // Os campos da medida ficam embaixo dos cartões: traz para a parte visível.
+        if (modo is 1 or 2 && _conteudoFotos is RolagemFina rolagem) rolagem.Conteudo.ScrollControlIntoView(_painelLivre);
     }
 
     /// <summary>Monta o preset do tamanho livre com o que está na tela (a quantidade depende da área útil e da 1ª foto).</summary>

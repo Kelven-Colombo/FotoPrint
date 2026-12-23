@@ -61,6 +61,28 @@ static class ExportarPdf
         doc.Save(arquivo);
     }
 
+    /// <summary>Folhas de um pôster montado à mão: cada página mostra a sua região do quadro.</summary>
+    public static void Montagem(string arquivo, IReadOnlyList<FolhaMontada> folhas, bool emendas)
+    {
+        using var imagens = new Imagens();
+        using var doc = NovoDocumento("FotoPrint - Pôster");
+        foreach (var f in folhas)
+        {
+            var pagina = NovaPagina(doc, f.Grade.PapelFolha.LarguraMm, f.Grade.PapelFolha.AlturaMm);
+            using var gfx = XGraphics.FromPdfPage(pagina, XGraphicsUnit.Millimeter);
+            var (area, regiao) = (f.Grade.AreaImpressao, f.Folha.Regiao);
+            var estado = gfx.Save();
+            gfx.IntersectClip(Rect(area));
+            gfx.TranslateTransform(area.X - regiao.X, area.Y - regiao.Y);
+            DesenharFolhaDeFotos(gfx, f.Quadro, f.Celulas, f.Preset, f.Pecas, f.Giros, linhasAteBorda: false, imagens);
+            gfx.Restore(estado);
+            if (!emendas) continue;
+            var caneta = new XPen(CorLinha, LinhaMm);
+            foreach (var (x1, y1, x2, y2) in f.Emendas()) gfx.DrawLine(caneta, x1, y1, x2, y2);
+        }
+        doc.Save(arquivo);
+    }
+
     /// <summary>Contornos do "Traçar" (mm relativos à peça) como caminho do PDF, na posição da peça reta.</summary>
     private static XGraphicsPath CaminhoTracado(List<PointF[]> contornos, Retangulo moldura)
     {

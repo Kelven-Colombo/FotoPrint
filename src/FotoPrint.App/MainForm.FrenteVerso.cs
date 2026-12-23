@@ -12,7 +12,7 @@ sealed partial class MainForm
     private bool _verso180Manual;
     /// <summary>Versos girados 180° (cópias da foto, uma por verso), reaproveitadas a cada recálculo.</summary>
     private readonly Dictionary<ItemImagem, ItemImagem> _versosGirados = [];
-    private FlowLayoutPanel _blocoFrenteVerso = null!;
+    private SecaoPainel _blocoFrenteVerso = null!;
     private Segmentado _segUniao = null!;
     private Interruptor _swVerso180 = null!;
     private Label _infoCalibracao = null!, _dicaDriverFV = null!;
@@ -20,11 +20,8 @@ sealed partial class MainForm
     private AjusteVerso? AjusteVersoAtual =>
         ImpressoraSelecionada is string imp ? _config.VersoDe(imp, _uniao) : null;
 
-    private FlowLayoutPanel MontarBlocoFrenteVerso()
+    private SecaoPainel MontarBlocoFrenteVerso()
     {
-        var bloco = Bloco(new Padding(16, 14, 16, 16));
-        bloco.Margin = new Padding(0, 0, 0, 10);
-        bloco.Visible = false;
         var dicas = new ToolTip();
         var explica = DicaBloco();
         explica.Text = "Na lista: 1ª foto = FRENTE, 2ª = VERSO (3ª = frente de outro cartão, e assim por diante). " +
@@ -37,10 +34,7 @@ sealed partial class MainForm
         _infoCalibracao = new Label { AutoSize = true, MaximumSize = new Size(330, 0), Font = Tema.Fonte(9.5f, FontStyle.Bold), Margin = new Padding(0, 8, 0, 4) };
         var btnCalibrar = new Botao { Text = "🎯  Calibrar esta impressora…", Width = 316, Height = 42 };
         dicas.SetToolTip(btnCalibrar, "Imprime uma folha de teste e guarda o deslocamento do verso desta impressora.");
-        bloco.Controls.AddRange([
-            new Label { Text = "Frente e verso", AutoSize = true, Font = Tema.Fonte(11, FontStyle.Bold), Margin = new Padding(0, 0, 0, 2) },
-            explica, _segUniao, _dicaDriverFV, _swVerso180, _infoCalibracao, btnCalibrar,
-        ]);
+        var bloco = new SecaoPainel("⇋", "Verso", aberta: true, explica, _segUniao, _dicaDriverFV, _swVerso180, _infoCalibracao, btnCalibrar, _btnAcaoEdicao) { Visible = false };
         _segUniao.Escolheu += (_, _) => { _uniao = _segUniao.Selecionado == 1 ? UniaoMargem.Curta : UniaoMargem.Longa; Recalcular(); };
         _swVerso180.CheckedChanged += (_, _) => { _verso180Manual = _swVerso180.Checked; if (!_carregando) Recalcular(); };
         btnCalibrar.Click += (_, _) => AbrirCalibracao();
@@ -127,10 +121,11 @@ sealed partial class MainForm
                 if (item.LarguraMm <= 0 || item.AlturaMm <= 0)
                     (item.LarguraMm, item.AlturaMm) = item.MedidaNatural(area);
         (double, double) Tamanho(ItemImagem i) => grade != null ? TamanhoPronto(i, grade) : i.Medida(area);
-        int mult = (int)_multiplicador.Value;
+        int mult = Multiplicador;
         // Peças fixas (folhas manuais) vêm primeiro, na ordem das folhas; o resto o motor arruma em folhas novas depois delas.
         // Uma foto fixa com mais cópias: a 1ª fica fixa e as outras são arrumadas sozinhas.
-        var fila = Fila.Montar(_itens.Select(i => (i, i.Fixa ? i.Copias - 1 : i.Copias)), mult);
+        // Montando um pôster, tudo já tem lugar (AcomodarNaMontagem); moldura vazia da folha de fotos não vai para o pôster.
+        var fila = _montandoPoster ? [] : Fila.Montar(_itens.Select(i => (i, i.Fixa ? i.Copias - 1 : i.Copias)), mult);
         bool juntar = _swJuntar.Checked || grade != null;
         var folhas = MotorLivre.Empacotar(fila.Select(Tamanho).ToList(), area, _presetEfetivo.EspacamentoMm,
             juntar ? null : fila.Select(i => i.PaginaPdf).ToList(), ZonasMarcas(papel));
@@ -179,7 +174,8 @@ sealed partial class MainForm
 
     private void AtualizarBotoesVisao()
     {
-        _segVisao.Visible = _modoPoster;
-        _segVisao.Selecionado = _visaoGeral ? 0 : 1;
+        _faixaVisao.Visible = AbaPoster && !_telaCheia;
+        _segVisao.Opcoes = _montandoPoster ? ["✎  Montar", "▦  Folhas separadas"] : ["Pôster inteiro", "Folhas separadas", "Folha a folha"];
+        _segVisao.Selecionado = _folhasSeparadas ? 1 : _visaoGeral ? 0 : 2;
     }
 }

@@ -88,7 +88,8 @@ sealed partial class MainForm
     {
         var antes = _itens.ToHashSet();
         int pagina = _paginaAtual;
-        bool tinhaFolhas = _paginas.Count > 0 && _itens.Count > 0 || _folhasEmBranco.Count > 0;
+        // No pôster vazio, a foto ocupa o pôster (não importa o ponto onde foi solta).
+        bool tinhaFolhas = !(_montandoPoster && antes.Count == 0) && (_paginas.Count > 0 && _itens.Count > 0 || _folhasEmBranco.Count > 0);
         _historicoSuspenso++;
         try
         {

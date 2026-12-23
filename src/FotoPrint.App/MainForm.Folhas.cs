@@ -48,7 +48,9 @@ sealed partial class MainForm
         if (_modoPoster || !PodeMexerEntreFolhas(avisar: true)) return;
         if (!ModoLivreElementos && !ProntoSimples) return;
         _preview.CancelarRecorte();
-        int nova = _paginas.Count == 0 ? 0 : FolhaAtivaValida + 1;
+        // Sem fotos, a folha 1 (vazia) já aparece na tela: ela também conta.
+        if (_paginas.Count == 0) _folhasEmBranco.Add(0);
+        int nova = FolhaAtivaValida + 1;
         FixarTodasAsFolhas();
         DeslocarFolhasManuais(nova - 1, +1);
         _folhasEmBranco.Add(nova);
@@ -92,6 +94,20 @@ sealed partial class MainForm
         RecriarLinhas();
         Recalcular();
         IrParaPagina(Math.Min(p + 1, _paginas.Count - 1), rolar: true);
+    }
+
+    /// <summary>Botões em cima de cada folha e "Adicionar página" embaixo da última.</summary>
+    private void AcaoDaFolha(string id, int folha)
+    {
+        if (folha != _paginaAtual) IrParaPagina(folha);
+        switch (id)
+        {
+            case "subir": ReordenarFolha(folha, folha - 1); break;
+            case "descer": ReordenarFolha(folha, folha + 1); break;
+            case "duplicar": DuplicarFolha(); break;
+            case "excluir": ExcluirFolha(); break;
+            default: NovaFolhaEmBranco(); break; // "nova" (abaixo desta) e "final" (depois da última)
+        }
     }
 
     /// <summary>Tira a folha ativa com as peças dela (o Ctrl+Z traz de volta).</summary>
@@ -185,28 +201,6 @@ sealed partial class MainForm
         AplicarOrdemDaFolha(ordem, nova, sel);
     }
 
-    /// <summary>
-    /// Painel Camadas: leva a peça <paramref name="indice"/> da folha ativa para a posição <paramref name="posicao"/>
-    /// da ordem de desenho (0 = fundo). Peças do mesmo grupo vão juntas.
-    /// </summary>
-    private void MoverCamadaPara(int indice, int posicao)
-    {
-        if (_modoPoster || _paginas.Count == 0 || !PodeMexerEntreFolhas(avisar: true)) return;
-        _preview.CancelarRecorte();
-        int p = FolhaAtivaValida;
-        if (_paginas[p].Count < 2 || indice < 0 || indice >= _paginas[p].Count) return;
-        var mapa = FixarTodasAsFolhas();
-        var ordem = mapa.Where(kv => kv.Key.Pagina == p).OrderBy(kv => kv.Key.Indice).Select(kv => kv.Value).ToList();
-        if (!mapa.TryGetValue((p, indice), out var alvo)) return;
-        var sel = alvo.Grupo != 0 ? ordem.Where(i => i.Grupo == alvo.Grupo).ToHashSet() : new HashSet<ItemImagem> { alvo };
-        // A posição é o lugar final da peça na ordem de desenho (0 = fundo); as outras andam para abrir espaço.
-        int antes = Math.Clamp(posicao, 0, ordem.Count - sel.Count);
-        var resto = ordem.Where(i => !sel.Contains(i)).ToList();
-        resto.InsertRange(antes, ordem.Where(sel.Contains));
-        if (resto.SequenceEqual(ordem)) { RecriarLinhas(); Recalcular(); return; }
-        AplicarOrdemDaFolha(ordem, resto, sel);
-    }
-
     private void AplicarOrdemDaFolha(List<ItemImagem> ordem, List<ItemImagem> nova, HashSet<ItemImagem> sel)
     {
         // Na lista, as peças desta folha ocupam os mesmos lugares, na ordem nova (a de baixo da lista fica por cima).
@@ -240,6 +234,7 @@ sealed partial class MainForm
     /// </summary>
     private void EspelharPecas(IReadOnlyList<int> indices, bool horizontal)
     {
+        if (EmVariasFolhas(indices, sel => EspelharPecas(sel, horizontal))) return;
         var celulas = CelulasDaPagina(_paginaAtual);
         var feitas = new HashSet<ItemImagem>();
         foreach (var i in indices)
@@ -372,14 +367,13 @@ sealed partial class MainForm
     // ---------------- Miniaturas das folhas (faixa embaixo da prévia) ----------------
 
     private MiniaturasFolhas _miniaturas = null!;
-    private Botao _btnMiniaturas = null!;
     private readonly System.Windows.Forms.Timer _timerMiniaturas = new() { Interval = 250 };
 
     private void MontarMiniaturas()
     {
         _miniaturas.Quantidade = () => _modoPoster ? _folhasPoster.Count : _paginas.Count;
-        _miniaturas.Tamanho = p => FontePreviaImpressao().Tamanho(p);
-        _miniaturas.Desenhar = (g, p, escala) => FontePreviaImpressao().Desenhar(g, p, escala);
+        _miniaturas.Tamanho = p => FonteDaTela().Tamanho(p);
+        _miniaturas.Desenhar = (g, p, escala) => FonteDaTela().Desenhar(g, p, escala);
         _miniaturas.PodeReordenar = () => !_modoPoster && PodeMexerEntreFolhas(avisar: false);
         _miniaturas.Escolheu += p => IrParaPagina(p, rolar: true);
         _miniaturas.Reordenou += ReordenarFolha;
@@ -388,7 +382,6 @@ sealed partial class MainForm
             _timerMiniaturas.Stop();
             if (_miniaturas.Visible) { _miniaturas.Atualizar(); _miniaturas.Ativa = _paginaAtual; }
         };
-        AtualizarBotaoMiniaturas();
     }
 
     /// <summary>As folhas mudaram: refaz as miniaturas logo depois (uma vez só, mesmo com várias mudanças seguidas).</summary>
@@ -405,12 +398,8 @@ sealed partial class MainForm
         _miniaturas.Visible = !_miniaturas.Visible;
         _config.MiniaturasAbertas = _miniaturas.Visible;
         SalvarConfig();
-        AtualizarBotaoMiniaturas();
         PedirMiniaturas();
     }
-
-    private void AtualizarBotaoMiniaturas() =>
-        _btnMiniaturas.Estilo = _miniaturas.Visible ? EstiloBotao.Ligado : EstiloBotao.Fantasma;
 
     /// <summary>
     /// Arrastou a miniatura da folha <paramref name="de"/> para a posição <paramref name="para"/>: as folhas ficam

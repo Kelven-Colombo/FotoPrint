@@ -15,7 +15,7 @@ sealed partial class MainForm
         Dictionary<(int Pagina, int Celula), Retangulo> Ajustes, Dictionary<(int Pagina, int Celula), double> Giros, string ChaveLayout,
         bool ModoPoster, decimal Colunas, decimal Linhas, bool PorTamanho, decimal LarguraFinal, bool PosterCortar, bool Emendas,
         ConfigLivre Livre, bool FrenteVersoLigado, bool MargemCurta, bool Verso180, int[]? Brancas = null,
-        List<FotoNaLista>? Fora = null);
+        List<FotoNaLista>? Fora = null, QuadroPoster? Montagem = null);
 
     private const int LimiteHistorico = 80;
     private readonly List<EstadoTela> _historico = [];
@@ -35,9 +35,10 @@ sealed partial class MainForm
         _swCortar.Checked, _swContorno.Checked, _swEspaco.Checked, _numEspaco.Value, _swLinhasBorda.Checked, _swMargem.Checked, _numMargem.Value,
         _multiplicador.Value,
         new Dictionary<(int, int), Retangulo>(_ajustes), new Dictionary<(int, int), double>(_girosPeca), _chaveLayout,
-        _modoPoster, _numColunas.Value, _numLinhas.Value, _posterPorTamanho, _numLarguraFinal.Value,
+        AbaPoster, _numColunas.Value, _numLinhas.Value, _posterPorTamanho, _numLarguraFinal.Value,
         _swPosterCortar.Checked, _swEmendas.Checked, LivreAtual(), _frenteVerso, _uniao == UniaoMargem.Curta, _verso180Manual,
-        [.. _folhasEmBranco.Order()], _foraDasFolhas.Select(FotoNaLista.De).ToList());
+        [.. _folhasEmBranco.Order()], _foraDasFolhas.Select(FotoNaLista.De).ToList(),
+        _montandoPoster ? _quadro : null);
 
     private static bool Iguais(EstadoTela a, EstadoTela b) =>
         a.Itens.SequenceEqual(b.Itens)
@@ -45,6 +46,7 @@ sealed partial class MainForm
         && (a.Fora ?? []).SequenceEqual(b.Fora ?? [])
         // Tamanho livre: o preset é refeito a cada mudança; vale comparar as opções dele.
         && a.Livre == b.Livre
+        && a.Montagem == b.Montagem
         && (a.FrenteVersoLigado, a.MargemCurta, a.Verso180) == (b.FrenteVersoLigado, b.MargemCurta, b.Verso180)
         && (a.Livre.Modo != 0 || ReferenceEquals(a.Preset, b.Preset))
         && (a.Cortar, a.Contorno, a.Espaco, a.EspacoCm, a.LinhasBorda, a.Margem, a.MargemCm, a.Multiplicador)
@@ -140,6 +142,8 @@ sealed partial class MainForm
             _segUniao.Selecionado = e.MargemCurta ? 1 : 0;
             _verso180Manual = e.Verso180;
             _swVerso180.Checked = e.Verso180;
+            if (e.ModoPoster) _posterMontagem = e.Montagem != null;
+            if (e.Montagem != null) (_quadro, _opcoesDoQuadro) = (e.Montagem, OpcoesDoPoster);
             AplicarModo(e.ModoPoster ? 2 : e.FrenteVersoLigado ? 1 : _modoRecorte ? 3 : 0); // a aba Recorte é só um jeito de ver
         }
         finally
@@ -181,6 +185,13 @@ sealed partial class MainForm
             }
         }
 
+        // Fotos escolhidas na lista, em mais de uma folha.
+        if (!digitando && !_modoPoster && !_preview.Recortando && _escolhidas.Count > 0)
+        {
+            if (keyData is Keys.Delete or Keys.Back && EscolhidasForaDaFolha) { RemoverEscolhidas(); return true; }
+            if (keyData == Keys.Escape && !_telaCheia) { _escolhidas.Clear(); _preview.LimparSelecao(); MarcarLinhasSelecionadas(); PedirAtualizarPosicao(); return true; }
+        }
+
         // Peças selecionadas na prévia ("Editar a página"): como no Canva, os atalhos valem para o que está selecionado,
         // esteja o foco onde estiver (menos digitando num campo). Delete/Backspace remove, Ctrl+D duplica.
         if (!digitando && !_modoPoster && !_preview.Recortando && _preview.Selecionadas.Count > 0)
@@ -220,6 +231,8 @@ sealed partial class MainForm
         switch (keyData)
         {
             case Keys.F11: AlternarTelaCheia(); return true;
+            case Keys.F9: AlternarLaterais(); return true;
+            case Keys.Control | Keys.K: Procurar(); return true;
             // Ctrl+/: tecla "/" do teclado americano (OemQuestion), do ABNT2 (0xC1, ao lado do Shift direito) ou do numérico.
             case Keys.F1: case Keys.Control | Keys.OemQuestion: case Keys.Control | (Keys)0xC1: case Keys.Control | Keys.Divide: MostrarAtalhos(); return true;
             case Keys.Escape when _telaCheia: AlternarTelaCheia(); return true;
@@ -267,6 +280,7 @@ sealed partial class MainForm
 
     private void AtualizarBarraEdicao()
     {
+        AtualizarBarraSelecao();
         // Desfazer/refazer valem para qualquer mudança: sempre à vista.
         _btnDesfazer.Visible = _btnRefazer.Visible = true;
         _btnDesfazer.Enabled = _posHistorico > 0;
@@ -274,17 +288,14 @@ sealed partial class MainForm
 
         if (EditandoPagina)
         {
-            // "Voltar a folha ao original" fica dentro do menu Alinhar (a barra não cabe em telas 1366).
+            // "Voltar a folha ao original" fica no "⋯" da folha.
             _btnAcaoEdicao.Visible = false;
         }
         else if (_preview.Modo == ModoEdicao.MoverFoto)
         {
-            _btnAcaoEdicao.Text = "⌖ Centralizar fotos";
-            _btnAcaoEdicao.Width = Tema.E(132);
             _btnAcaoEdicao.Visible = _itens.Any(i => i.DeslocX != 0 || i.DeslocY != 0);
         }
         else _btnAcaoEdicao.Visible = false;
-        AtualizarBarraSelecao();
     }
 
     private void DesfazerEdicao()

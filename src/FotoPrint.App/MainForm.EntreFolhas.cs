@@ -10,7 +10,7 @@ sealed partial class MainForm
     private bool PodeMexerEntreFolhas(bool avisar)
     {
         string? motivo = _frenteVerso ? "No frente e verso as peças ficam presas ao par (frente e verso)."
-            : _multiplicador.Value > 1 ? "Com o \"Multiplicar a lista\" acima de ×1, cada cópia vira várias peças.\nVolte para ×1 para levar peças de uma folha para outra."
+            : Multiplicador > 1 ? "Com o \"Multiplicar a lista\" acima de ×1, cada cópia vira várias peças.\nVolte para ×1 para levar peças de uma folha para outra."
             : null;
         if (motivo != null && avisar) Avisar(motivo.Replace('\n', ' '), ms: 6000);
         return motivo == null;
@@ -312,78 +312,6 @@ sealed partial class MainForm
         SelecionarItensNaFolha(itens);
     }
 
-    /// <summary>A linha da foto selecionada na folha fica à vista na lista.</summary>
-    private void MostrarLinhaSelecionada()
-    {
-        var linha = _listaImagens.Controls.OfType<LinhaImagem>().FirstOrDefault(l => l.Selecionada);
-        if (linha == null) return;
-        var visivel = _listaImagens.ClientRectangle;
-        if (linha.Top < 0 || linha.Bottom > visivel.Bottom) _listaImagens.ScrollControlIntoView(linha);
-    }
-
-    /// <summary>Clique numa foto da lista: vai até a folha dela e seleciona as peças dela ali (como as camadas do Canva).</summary>
-    private void SelecionarFotoNaFolha(ItemImagem item)
-    {
-        if (_modoPoster) return;
-        if (!EditandoPagina) _swEditar.Checked = true;
-        SelecionarItensNaFolha([item]);
-        _preview.Focus();
-    }
-
-    /// <summary>Última linha clicada sem Shift (ponto de partida do Shift + clique).</summary>
-    private ItemImagem? _ancoraLista;
-
-    /// <summary>
-    /// Clique numa linha da lista de imagens, como numa lista do Windows (11/12/2026): sozinho seleciona só ela;
-    /// Ctrl + clique soma/tira; Shift + clique pega da última clicada até esta. As peças são selecionadas na folha
-    /// da foto clicada (seleção de várias vale numa folha por vez, como no Canva).
-    /// </summary>
-    private void CliqueNaLinha(ItemImagem item)
-    {
-        if (_modoPoster) return;
-        if (!EditandoPagina) _swEditar.Checked = true;
-        var mod = ModifierKeys;
-        var pecas = _preview.Pecas;
-        var atuais = _preview.Selecionadas.Where(i => i < pecas.Count).Select(i => pecas[i]).ToHashSet();
-        HashSet<ItemImagem> alvo;
-        if ((mod & Keys.Shift) != 0 && _ancoraLista != null && _itens.Contains(_ancoraLista) && _itens.Contains(item))
-        {
-            int a = _itens.IndexOf(_ancoraLista), b = _itens.IndexOf(item);
-            alvo = _itens.Skip(Math.Min(a, b)).Take(Math.Abs(a - b) + 1).ToHashSet();
-            if ((mod & Keys.Control) != 0) alvo.UnionWith(atuais);
-        }
-        else if ((mod & Keys.Control) != 0)
-        {
-            alvo = atuais;
-            if (!alvo.Remove(item)) alvo.Add(item);
-            _ancoraLista = item;
-        }
-        else
-        {
-            alvo = [item];
-            _ancoraLista = item;
-        }
-        if (alvo.Count == 0) { _preview.LimparSelecao(); MarcarLinhasSelecionadas(); return; }
-        // Folha: a da foto clicada (se ela ficou na seleção), senão a que já estava.
-        int pagina = alvo.Contains(item) ? _paginas.FindIndex(pg => pg.Contains(item)) : -1;
-        if (pagina < 0) pagina = _paginas.FindIndex(pg => pg.Any(alvo.Contains));
-        if (pagina < 0) return;
-        if (pagina != _paginaAtual) IrParaPagina(pagina, rolar: true);
-        _preview.Selecionar(_paginas[pagina].Select((it, k) => (it, k)).Where(t => alvo.Contains(t.it)).Select(t => t.k));
-        MarcarLinhasSelecionadas();
-        if (alvo.Any(i => !_paginas[pagina].Contains(i) && _paginas.Any(pg => pg.Contains(i))))
-            Avisar("Só as fotos desta folha entram juntas na seleção (como no Canva)", ms: 3500);
-        _preview.Focus();
-    }
-
-    /// <summary>A lista acende as fotos que têm peça selecionada na folha.</summary>
-    private void MarcarLinhasSelecionadas()
-    {
-        var pecas = _preview.Pecas;
-        var selecionadas = _preview.Selecionadas.Where(i => i < pecas.Count).Select(i => pecas[i]).ToHashSet();
-        foreach (var l in _listaImagens.Controls.OfType<LinhaImagem>()) l.Selecionada = selecionadas.Contains(l.Item);
-    }
-
     /// <summary>Seleciona na prévia as peças destas entradas (na folha da primeira), indo até ela.</summary>
     private void SelecionarItensNaFolha(IReadOnlyCollection<ItemImagem> itens)
     {
@@ -403,6 +331,8 @@ sealed partial class MainForm
     /// </summary>
     private void DuplicarSelecao(IReadOnlyList<int> indices)
     {
+        if (!_soltas && EscolhidasForaDaFolha) { DuplicarPecas(_itens.Where(_escolhidas.Contains).Select(i => (i, i.Copias)).ToList()); return; }
+        if (EmVariasFolhas(indices, DuplicarSelecao)) return;
         if (!_soltas || _modoPoster || !PodeMexerEntreFolhas(avisar: false)) { DuplicarPecas(PecasPorFoto(indices)); return; }
         _preview.CancelarRecorte();
         int p = FolhaAtivaValida;
@@ -495,6 +425,7 @@ sealed partial class MainForm
     /// </summary>
     private void AlternarTrava(IReadOnlyList<int> indices)
     {
+        if (EmVariasFolhas(indices, AlternarTrava)) return;
         if (_modoPoster || indices.Count == 0) return;
         bool destravar = TemTravada(indices);
         if (!destravar && !ModoLivreElementos) { Avisar("Travar só vale no modo livre (sem tamanho pronto escolhido)."); return; }
@@ -538,6 +469,7 @@ sealed partial class MainForm
     /// </summary>
     private void RemoverSelecao(IReadOnlyList<int> indices)
     {
+        if (EscolhidasForaDaFolha) { RemoverEscolhidas(); return; }
         if (ImpedidoPelaTrava(indices)) return;
         if (EsvaziarMolduras(indices)) return; // foto numa moldura: sai só a foto (como no Canva)
         if (!_soltas || _modoPoster || !PodeMexerEntreFolhas(avisar: false)) { RemoverPecas(PecasPorFoto(indices)); return; }
@@ -613,53 +545,40 @@ sealed partial class MainForm
     private void AdicionarLinha(ItemImagem item)
     {
         var linha = new LinhaImagem(item);
-        linha.CopiasAlteradas += (_, _) => Recalcular();
-        linha.CorteAlterado += (_, _) => Recalcular();
-        linha.Clicada += (_, _) => CliqueNaLinha(item);
+        linha.CopiasAlteradas += (_, _) => RecalcularComSelecao();
+        linha.Clicada += teclas => CliqueNaLinha(item, teclas);
         linha.ArrasteComecou += ComecarArrasteLinha;
         linha.ArrasteMoveu += tela => MoverArrasteLinha(linha, tela);
         linha.ArrasteTerminou += SoltarArrasteLinha;
-        linha.MenuPedido += (l, ponto) =>
-        {
-            // Seleciona as peças desta foto na folha e abre o mesmo menu da peça ali na linha.
-            SelecionarFotoNaFolha(item);
-            var sel = _preview.Selecionadas;
-            if (sel.Count > 0) MostrarMenu(MontarMenuPeca(sel), l, ponto);
-        };
-        linha.MedidaAlterada += (_, _) =>
-        {
-            // Peça fixa numa folha manual: muda a moldura dela (o canto de cima fica no lugar).
-            if (item.Fixa && ModoLivreElementos)
-                item.MolduraFixa = item.MolduraFixa with { Largura = item.LarguraMm, Altura = item.AlturaMm };
-            Recalcular();
-        };
-        linha.GirarClicado += (_, _) =>
-        {
-            item.Rotacao = (item.Rotacao + 90) % 360;
-            // Modo livre: a moldura acompanha a foto (deitada ↔ em pé).
-            if (ModoLivreElementos && item.LarguraMm > 0)
-            {
-                (item.LarguraMm, item.AlturaMm) = (item.AlturaMm, item.LarguraMm);
-                if (item.Fixa) item.MolduraFixa = item.MolduraFixa with { Largura = item.LarguraMm, Altura = item.AlturaMm };
-            }
-            item.DeslocX = item.DeslocY = 0; // o enquadramento antigo não vale para a foto girada
-            linha.AtualizarMiniatura();
-            Recalcular(); // redesenha e entra no Ctrl+Z
-        };
-        linha.RemoverClicado += (_, _) =>
-        {
-            _itens.Remove(item);
-            _listaImagens.Controls.Remove(linha);
-            linha.Dispose();
-            // A foto não é descartada aqui: o Ctrl+Z pode trazê-la de volta (descarta ao fechar o programa).
-            _dicaVazia.Visible = _itens.Count == 0;
-            Recalcular();
-        };
+        linha.EditarMedida += l => EditarMedidaNaLista(l, l.AreaDaMedida, item);
+        linha.MenuPedido += (l, ponto) => MostrarMenuDaLinha(item, l, ponto);
         _todasAsFotos.Add(item);
         _dicaVazia.Visible = false;
         _listaImagens.Controls.Add(linha);
         Tema.Aplicar(linha);
         AjustarLarguraLinhas();
+    }
+
+    /// <summary>Tira a foto (todas as cópias) do trabalho. Continua guardada para o Ctrl+Z.</summary>
+    private void RemoverDaLista(ItemImagem item)
+    {
+        _itens.Remove(item);
+        RecriarLinhas();
+        Recalcular();
+    }
+
+    /// <summary>Gira a foto 90° (todas as cópias). No Livre a moldura acompanha: deitada ↔ em pé.</summary>
+    private void GirarFoto(ItemImagem item)
+    {
+        item.Rotacao = (item.Rotacao + 90) % 360;
+        if (ModoLivreElementos && item.LarguraMm > 0)
+        {
+            (item.LarguraMm, item.AlturaMm) = (item.AlturaMm, item.LarguraMm);
+            if (item.Fixa) item.MolduraFixa = item.MolduraFixa with { Largura = item.LarguraMm, Altura = item.AlturaMm };
+        }
+        item.DeslocX = item.DeslocY = 0; // o enquadramento antigo não vale para a foto girada
+        RecriarLinhas();
+        RecalcularComSelecao();
     }
 
     private void AjustarLarguraLinhas()

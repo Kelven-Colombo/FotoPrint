@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FotoPrint: modelo da interface nova</title>
+<style>
+:root{--fundo:#F5F6F8;--barra:#fff;--sup:#fff;--int:#fff;--hover:#EBEEF3;--borda:#D5DAE2;--texto:#14171D;--t2:#4B5565;--lig:#EFF4FF;--ligb:#8FB0F5;--ligt:#1F4296;--prev:#E9ECF0;--foco:#5B86E5;--perigo:#B91C1C;--az1:#3668D6;--az2:#2753B8}
+.dark{--fundo:#0B0E13;--barra:#0B0E13;--sup:#141921;--int:#1E2530;--hover:#2A323F;--borda:#353F4E;--texto:#EDF0F4;--t2:#A9B2C0;--lig:#12262E;--ligb:#2B7B94;--ligt:#BFEAF8;--prev:#10141A;--foco:#4CC9F0;--perigo:#FF8A8A}
+:root{color-scheme:light}.dark{color-scheme:dark}*{box-sizing:border-box}html,body{height:100%}html{overflow:auto hidden}body{margin:0;background:var(--fundo);color:var(--texto);font:14px/1.4 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;display:grid;grid-template-rows:58px 1fr;min-width:1100px;overflow:hidden}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;background:none;border:1px solid transparent;border-radius:12px;height:38px;padding:0 10px;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+button:hover{background:var(--hover)}button:disabled{opacity:.4;cursor:default;background:none}:focus-visible{outline:2px solid var(--foco);outline-offset:1px}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+header{display:flex;align-items:center;gap:4px;padding:0 14px;background:var(--barra);border-bottom:1px solid var(--borda)}header b{font-size:18px;margin:0 10px 0 6px}
+.meio{flex:1;display:flex;justify-content:center}.busca{width:min(380px,90%);border-color:var(--borda);background:var(--sup);color:var(--t2);justify-content:flex-start}.busca kbd{margin-left:auto}
+kbd{font:12px 'Segoe UI';color:var(--t2);border:1px solid var(--borda);border-radius:6px;padding:0 6px}
+.corpo{display:grid;grid-template-columns:84px 252px minmax(0,1fr) 360px;min-height:0}
+.trilho{border-right:1px solid var(--borda);padding:12px 8px;display:flex;flex-direction:column;gap:6px}
+.trilho button{height:62px;padding:0 2px;flex-direction:column;justify-content:center;gap:4px;font-size:12px;color:var(--t2);white-space:normal;line-height:1.1}
+.trilho svg{width:21px;height:21px}.on{background:var(--lig)!important;border-color:var(--ligb)!important;color:var(--ligt)!important}
+.lista{padding:14px 10px 12px 14px;display:flex;flex-direction:column;gap:8px;min-height:0}.neutro{background:var(--int);border-color:var(--borda)}
+.cheio{width:100%;justify-content:center;font-weight:600}.itens{overflow:auto;flex:1;display:flex;flex-direction:column;gap:4px}
+.item{display:grid;grid-template-columns:44px 1fr auto auto;gap:8px;align-items:center;padding:6px;border:1px solid transparent;border-radius:12px;cursor:pointer}.item:hover{background:var(--hover)}
+.mini{width:44px;height:44px;border-radius:8px}.item small,.t2{color:var(--t2)}.item strong{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.item small{font-size:12px;white-space:nowrap}
+.cop{width:46px;height:32px;text-align:center}.item button{height:32px;padding:0 6px}
+input,select{background:var(--fundo);border:1px solid var(--borda);border-radius:10px;height:36px;padding:0 8px}
+.centro{position:relative;background:var(--prev);border-radius:20px;margin:10px 4px;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:0}
+.folha{height:calc(100% - 128px);margin-bottom:44px;aspect-ratio:210/297;background:#fff;position:relative;box-shadow:3px 4px 0 #0004;color:#333}
+.folha:before{content:'';position:absolute;inset:0;border:5px solid #dfe2e8;pointer-events:none}
+.f{position:absolute;cursor:pointer}.f:hover{outline:2px solid #5B86E5}.f.sel{outline:3px solid #2f7be0}.f.sel:after{content:'';position:absolute;inset:-8px;pointer-events:none;--b:radial-gradient(circle,#fff 4px,#2f7be0 5px 6px,#0000 7px);background:var(--b) 0 0/14px 14px no-repeat,var(--b) 100% 0/14px 14px no-repeat,var(--b) 0 100%/14px 14px no-repeat,var(--b) 100% 100%/14px 14px no-repeat}
+.g1{background:linear-gradient(160deg,#7fb2d9,#2f5f8f 60%,#24476b)}.g2{background:linear-gradient(200deg,#f0b77d,#c65f55)}.g3{background:linear-gradient(150deg,#a5cf9b,#3f7f5b)}.g4{background:linear-gradient(170deg,#c9b1e2,#6a4f9a)}
+.pil{position:absolute;bottom:14px;display:flex;align-items:center;background:var(--sup);border:1px solid var(--borda);border-radius:16px;padding:4px;gap:2px}.pil button{height:34px}
+.flut{position:absolute;z-index:3;display:flex;background:#141921;color:#EDF0F4;border:1px solid #353F4E;border-radius:14px;padding:4px;transform:translate(-50%,-56px)}.flut button:hover{background:#2A323F}
+.painel{padding:12px 12px 12px 8px;display:flex;flex-direction:column;gap:10px;min-height:0}.abas{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--borda);border-radius:14px;padding:3px;background:var(--sup)}.abas button{justify-content:center;font-weight:600}
+.rol{overflow:auto;flex:1;display:flex;flex-direction:column;gap:8px;scrollbar-width:thin}
+.sec{background:var(--sup);border:1px solid var(--borda);border-radius:14px;flex:none}.sec>button{width:100%;height:auto;min-height:48px;padding:7px 14px;text-align:left}.sec>button span{flex:1;min-width:0;white-space:normal}.sec>button strong{display:block}.sec>button small{color:var(--t2)}
+.sec>button svg:last-child{transition:transform .15s;color:var(--t2)}.sec.ab>button svg:last-child{transform:rotate(90deg)}.dentro{display:none;padding:4px 14px 14px;flex-direction:column;gap:10px}.sec.ab .dentro{display:flex}
+.lin{display:flex;align-items:center;gap:8px}.lin>span:first-child{flex:1}.lin input{width:76px}
+.sw{width:42px;height:24px;border-radius:99px;background:var(--borda);padding:0;position:relative}.sw:after{content:'';position:absolute;width:18px;height:18px;border-radius:50%;background:#fff;left:2px;top:2px;transition:left .15s}.sw[aria-checked=true]{background:var(--foco)}.sw[aria-checked=true]:after{left:20px}
+.seg{display:flex;border:1px solid var(--borda);border-radius:12px;padding:3px}.seg button{flex:1;justify-content:center;height:32px;padding:0 6px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cards button{height:58px;border-color:var(--borda);background:var(--int);text-align:left}.cards small{display:block;color:var(--t2);font-size:12px}.cards i{width:26px;height:36px;border:1px solid #9aa3b2;background:#fff;display:grid;gap:1px;padding:1px}.cards i u{background:#9aa6b8}
+.icos{display:flex;gap:6px;flex-wrap:wrap}.icos button{border-color:var(--borda);background:var(--int);width:42px;justify-content:center;padding:0}
+.pe{background:var(--sup);border:1px solid var(--borda);border-radius:16px;padding:12px;display:grid;gap:8px}.pri{background:linear-gradient(var(--az1),var(--az2));color:#fff;height:48px;font-size:16px;font-weight:700;justify-content:center}.pri:hover{background:linear-gradient(#4274e2,#2f5dc6)}
+.menu{position:fixed;width:max-content;max-width:340px;z-index:20;background:var(--sup);border:1px solid var(--borda);border-radius:14px;padding:6px;min-width:270px;box-shadow:0 12px 32px #0006;display:none}.menu.v{display:block}.menu button{width:100%;height:36px}.menu button kbd{margin-left:auto;border:0}.menu hr{border:0;border-top:1px solid var(--borda);margin:6px}.menu p{margin:6px 10px 2px;font-size:12px;color:var(--t2)}
+.veu{position:fixed;inset:0;background:#0007;z-index:30;display:none;justify-content:center;align-items:flex-start;padding-top:11vh}.veu.v{display:flex}.cx{width:580px;background:var(--sup);border:1px solid var(--borda);border-radius:20px;padding:12px}.cx input{width:100%;height:46px;font-size:16px}.res{max-height:380px;overflow:auto;margin-top:8px}.res button{width:100%;height:46px}.res small{margin-left:auto;color:var(--t2)}
+.aviso{position:fixed;bottom:86px;left:50%;transform:translateX(-50%);background:var(--sup);border:1px solid var(--borda);border-radius:99px;padding:8px 18px;z-index:40;opacity:0;pointer-events:none;transition:opacity .15s}.aviso.v{opacity:1}
+.dv{position:absolute;background:repeating-linear-gradient(var(--d,90deg),#e1141e 0 9px,#fff 9px 14px)}.et{position:absolute;background:#e1141e;color:#fff;font:700 11px 'Segoe UI';padding:0 4px}
+input[type=range]{padding:0;border:0;flex:1;height:24px;accent-color:var(--foco);min-width:0}
+@media (max-width:1300px){.corpo{grid-template-columns:76px 224px minmax(0,1fr) 336px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<header><b>FotoPrint</b><button id="bArq" data-i="pasta">Arquivo</button><button data-i="desfaz" title="Desfazer (Ctrl+Z)" aria-label="Desfazer"></button><button data-i="refaz" title="Refazer (Ctrl+Y)" aria-label="Refazer"></button>
+<div class="meio"><button class="busca" id="bBusca" data-i="lupa">Procurar uma ferramenta<kbd>Ctrl+K</kbd></button></div>
+<button id="bExp" data-i="baixar">Exportar</button><button id="bMais" data-i="mais" title="Mais: tema, tela cheia, atalhos, configurações" aria-label="Mais"></button></header>
+<div class="corpo"><nav class="trilho" id="trilho" aria-label="Tipo de trabalho"></nav>
+<section class="lista" aria-label="Fotos"><button class="neutro cheio" style="height:44px" data-i="soma">Adicionar fotos</button><div class="itens" id="itens"></div>
+<div class="t2" id="resumo"></div><button class="neutro cheio" id="bRep" data-i="copia">Repetir fotos</button></section>
+<main class="centro" id="centro"></main>
+<aside class="painel"><div class="abas" role="tablist"><button id="aFolha" role="tab"></button><button id="aFoto" role="tab"></button></div><div class="rol" id="rol"></div>
+<div class="pe"><select aria-label="Impressora"><option>EPSON L3250 Series</option><option>EPSON L6170 Series</option></select><button class="pri" data-i="imp" id="bImp">Imprimir</button></div></aside></div>
+<div class="menu" id="menu"></div><div class="veu" id="veu"><div class="cx" role="dialog" aria-label="Procurar ferramenta"><input id="q" placeholder="O que você quer fazer? Ex.: girar, margem, polaroid"><div class="res" id="res"></div></div></div><div class="aviso" id="aviso" role="status"></div>
+<script>
+const P={pasta:'M3 6h6l2 2h10v11H3z',desfaz:'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3',refaz:'m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3',lupa:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5',baixar:'M12 4v11m-4-4 4 4 4-4M5 20h14',mais:'M5 12h.01M12 12h.01M19 12h.01',soma:'M12 5v14M5 12h14',copia:'M8 8h12v12H8zM4 16V4h12',fotos:'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5',fv:'M4 4h10v13H4zM10 20h10V7',poster:'M3 3h18v18H3zM12 3v18M3 12h18',silh:'M6 4a2 2 0 1 0 0 .1M6 20a2 2 0 1 0 0-.1M8 6l12 12M8 18 20 6',seta:'m9 6 6 6-6 6',imp:'M7 8V3h10v5M5 17H3V8h18v9h-2M7 14h10v7H7z',crop:'M7 2v15h15M2 7h15v15',giro:'M20 11a8 8 0 1 0-2 6M20 4v7h-7',lixo:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',trava:'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3',eh:'M12 3v18M9 7 3 17h6zM15 7l6 10h-6z',ev:'M3 12h18M7 9 17 3v6zM7 15l10 6v-6z',regua:'M3 8h18v8H3zM7 8v3M11 8v4M15 8v3',quadro:'M4 4h16v16H4zM8 8h8v8H8z',camada:'m12 3 9 5-9 5-9-5zM3 13l9 5 9-5',linha:'M8 3v18M16 3v18M3 8h18M3 16h18',margem:'M3 3h18v18H3zM6 6h12v12H6z',lua:'M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10',tela:'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',ajuda:'M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2M12 18h.01',eng:'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M6 15v4',ae:'M4 3v18M8 7h12M8 15h7',ac:'M12 3v18M5 7h14M8 15h8',ad:'M20 3v18M4 7h12M9 15h7',esq:'m15 6-6 6 6 6',fr:'M4 4h10v10H4zM10 14v6h10V10h-6',menos:'M5 12h14',folha:'M6 3h9l4 4v14H6z'};
+const ic=n=>`<svg ${n=='mais'?'style="stroke-width:3"':''} viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`,$=s=>document.querySelector(s);
+document.querySelectorAll('[data-i]').forEach(b=>b.insertAdjacentHTML('afterbegin',ic(b.dataset.i)));
+const TIPOS=[['fotos','Fotos'],['fv','Frente e verso'],['poster','Pôster'],['silh','Silhouette']];
+const FOTOS=[['Praia.jpg','g1',1],['Aniversário.jpg','g2',1],['Formatura.jpg','g3',1],['Bebê.png','g4',1]];
+const CARDS=[['10×15','2 por folha',2],['3×4','20 por folha',12],['9×13','4 por folha',4],['A4 inteira','1 por folha',1],['Polaroid','6 por folha',6],['Passaporte','12 por folha',9]];
+let tipo='fotos',sel=null,aba='folha',tam='9×13',abertas={},vista='inteiro',montar=true;
+const linha=(t,x)=>`<div class="lin"><span>${t}</span>${x}</div>`,sw=(on=false)=>`<button class="sw" role="switch" aria-checked="${on}" aria-label="Ligar"></button>`,num=(v,u='cm')=>`<input value="${v}" aria-label="valor"><span class="t2">${u}</span>`;
+const seg=(o,a=0,g='')=>`<div class="seg" data-g="${g}">${o.map((x,i)=>`<button class="${i==a?'on':''}">${x}</button>`).join('')}</div>`;
+const icos=l=>`<div class="icos">${l.map(([i,t])=>`<button title="${t}" aria-label="${t}" data-faz="${t}">${ic(i)}</button>`).join('')}</div>`;
+const des=(v,u,m=100)=>`<div class="lin"><input type="range" max="${m}" step="${m/20}" value="${v}" oninput="this.nextElementSibling.value=this.value" aria-label="Ajustar"><input value="${v}" style="width:56px"><span class="t2">${u}</span></div>`;
+const T=()=>['tam','quadro','Tamanho das fotos',tam,`<input placeholder="Procurar tamanho: 3×4, polaroid..." aria-label="Procurar tamanho"><div class="cards">${CARDS.map(([n,d,q])=>`<button data-tam="${n}" class="${n==tam?'on':''}"><i style="grid-template-columns:repeat(${q>6?3:q>1?2:1},1fr)">${'<u></u>'.repeat(q)}</i><span><b>${n}</b><small>${d}</small></span></button>`).join('')}</div><button class="neutro cheio">Ver todos os tamanhos</button><div class="t2">Ou do seu jeito:</div>${seg(['Livre','Medida em cm','Quantas por folha'],tam=='Livre'?0:-1,'livre')}`,1];
+const S={
+ margem:['margem','margem','Margem e espaço','margem 0,3 cm',linha('Margem de segurança',num('0,3')+sw(true))+linha('Espaço entre as fotos',num('0,2')+sw())],
+ preen:['preen','fotos','Foto no quadro','foto inteira, sem cortes',seg(['Foto inteira','Preencher'],0)+'<small class="t2">Vale para todas. Para mudar uma só, clique nela.</small>'],
+ linhas:['linhas','linha','Linhas para cortar à mão','desligadas',linha('Contorno das fotos',sw())+linha('Guias para a refiladora',sw())+linha('Espessura','')+des(0.1,'mm',1)]};
+const SECOES={
+ fotos:()=>[T(),S.preen,S.margem,S.linhas],
+ fv:()=>[['v','fv','Verso','margem longa','<small class="t2">1ª foto = frente, 2ª = verso.</small>'+seg(['Margem longa','Margem curta'])+linha('Girar o verso 180°',sw())+'<button class="neutro cheio" data-faz="Calibrar a impressora">Calibrar esta impressora</button>',1],T(),S.margem,S.linhas],
+ poster:()=>[['pm','poster','Como montar',montar?'fotos livres no pôster':'um pôster por foto',seg(['Um por foto','Montar livre'],montar?1:0,'pm'),1],['pt','regua','Tamanho do pôster','2 × 2 folhas · 40,8 × 58,2 cm',seg(['Nº de folhas','Largura em cm'])+linha('Na largura',num(2,'folhas'))+linha('Na altura',num(2,'folhas')),1],['pe','linha','Emendas','com linha de corte',linha('Linhas de corte nas emendas',sw(true))]],
+ silh:()=>[['st','silh','Linha de corte da máquina','distância 0,2 cm','<div class="t2">Distância até a figura</div>'+des(0.2,'cm',1)+linha('Borda branca (adesivo)',sw(true)),1],['sm','margem','Marcas de registro','ligadas',seg(['Marcas do Silhouette','Normal'])],T(),['se','baixar','Enviar para a máquina','Silhouette Studio','<button class="neutro cheio" data-faz="Exportar para o Studio">Exportar para o Studio</button><small class="t2">DXF e SVG ficam em Exportar.</small>',1]]};
+const FOTO=()=>[['fm','regua','Medida','9 × 13 cm',linha('Largura',num('9,0'))+linha('Altura',num('13,0'))+linha('Manter a proporção',sw(true)),1],
+ ['fe','crop','Enquadrar','foto inteira',seg(['Inteira','Preencher','Esticar'])+`<button class="neutro cheio" data-faz="Recortar a foto">${ic('crop')}Recortar a foto</button>`,1],
+ ['fg','giro','Girar e espelhar','',icos([['giro','Girar 90°'],['eh','Espelhar na horizontal'],['ev','Espelhar na vertical']]),1],
+ ['fq','quadro','Moldura e cantos','sem moldura','<button class="neutro cheio" data-faz="Escolher moldura">Escolher moldura</button><div class="t2">Cantos arredondados</div>'+des(0,'%')],
+ ['fp','camada','Posição e camadas','solta',icos([['ae','Alinhar à esquerda'],['ac','Centralizar'],['ad','Alinhar à direita'],['fr','Trazer para a frente'],['trava','Travar no lugar']])+'<button class="neutro cheio" data-faz="Ver todas as camadas">Ver todas as camadas</button>'],
+ ['fl','linha','Contorno desta foto','igual ao da folha',linha('Contorno para cortar à mão',sw())]];
+function avisar(t){const a=$('#aviso');a.textContent=t;a.classList.add('v');clearTimeout(avisar.t);avisar.t=setTimeout(()=>a.classList.remove('v'),1800)}
+function desenhar(){
+ $('#trilho').innerHTML=TIPOS.map(([k,n])=>`<button data-tipo="${k}" class="${k==tipo?'on':''}" ${k==tipo?'aria-current="page"':''}>${ic(k)}${n}</button>`).join('');
+ $('#itens').innerHTML=FOTOS.map(([n,g,c],i)=>`<div class="item ${sel===i?'on':''}" data-sel="${i}"><span class="mini ${g}"></span><span style="min-width:0"><strong>${n}</strong><small>${tipo=='fv'?(i%2?'verso':'frente'):tipo=='poster'?'no pôster':tam=='Livre'?'10 × 13 cm':tam}</small></span><input class="cop" value="${c}" title="Cópias" aria-label="Cópias"><button data-op="foto" title="Mais opções" aria-label="Mais opções">${ic('mais')}</button></div>`).join('');
+ $('#resumo').textContent=tipo=='poster'?'4 fotos · 1 pôster · 4 folhas A4':'4 fotos · 1 folha';
+ const pos=tipo=='poster'?[[0,0,100,58,0],[52,48,40,24,1],[8,62,36,30,2],[56,76,36,20,3]]:tam=='A4 inteira'?[[3,2,94,96,0]]:[[5,4,43,44,0],[52,4,43,44,1],[5,51,43,44,2],[52,51,43,44,3]];
+ let h=pos.map(([x,y,l,a,i])=>`<div class="f ${FOTOS[i][1]} ${sel===i?'sel':''}" data-sel="${i}" style="left:${x}%;top:${y}%;width:${l}%;height:${a}%"></div>`).join('');
+ if(tipo=='poster')h+=`${vista=='sep'?['left:calc(50% - 11px);top:0;width:22px;height:100%;border-width:0 5px','top:calc(50% - 11px);left:0;height:22px;width:100%;border-width:5px 0'].map(s=>`<div style="position:absolute;${s};background:var(--prev);border-style:solid;border-color:#dfe2e8"></div>`).join(''):'<div class="dv" style="--d:180deg;left:50%;top:0;width:3px;height:100%"></div><div class="dv" style="top:50%;left:0;height:3px;width:100%"></div>'}`+[['A1',1,1],['A2',52,1],['B1',1,51],['B2',52,51]].map(([t,x,y])=>`<span class="et" style="left:${x}%;top:${y}%">${t}</span>`).join('');
+ if(sel!=null){const p=pos.find(p=>p[4]==sel);if(p)h+=`<div class="flut" style="left:${p[0]+p[2]/2}%;top:${Math.max(p[1],9)}%">${[['crop','Recortar a foto'],['giro','Girar 90°'],['copia','Duplicar'],['lixo','Excluir']].map(([i,t])=>`<button title="${t}" aria-label="${t}" data-faz="${t}">${ic(i)}</button>`).join('')}<button data-op="foto" title="Mais" aria-label="Mais">${ic('mais')}</button></div>`}
+ $('#centro').innerHTML=`<div class="folha">${h}</div><div class="pil" style="left:14px"><button disabled aria-label="Anterior">${ic('esq')}</button><span style="padding:0 6px">${tipo=='poster'?'Pôster':'Folha'} 1 de 1</span><button disabled aria-label="Próxima">${ic('seta')}</button><button data-op="folha" title="Folhas: nova, duplicar, excluir, miniaturas" aria-label="Opções da folha">${ic('folha')}</button></div>
+ <div class="pil" style="right:14px">${tipo=='poster'?['Inteiro','Folhas separadas'].map((t,i)=>`<button data-v="${i}" class="${(vista=='inteiro')==(i==0)?'on':''}">${t}</button>`).join(''):''}<button aria-label="Afastar">${ic('menos')}</button><span>100%</span><button aria-label="Aproximar">${ic('soma')}</button><button title="Ver a folha inteira" aria-label="Ver a folha inteira">${ic('tela')}</button></div>`;
+ $('#aFolha').textContent=tipo=='poster'?'Pôster':'Folha';$('#aFoto').textContent=sel!=null?'Foto: '+FOTOS[sel][0].split('.')[0]:'Foto';
+ $('#aFolha').className=aba=='folha'?'on':'';$('#aFoto').className=aba=='foto'?'on':'';
+ const L=aba=='folha'?SECOES[tipo]():FOTO();
+ $('#rol').innerHTML=aba=='foto'&&sel==null?'<div class="sec" style="padding:22px;text-align:center"><strong>Nenhuma foto selecionada</strong><div class="t2">Clique numa foto da folha ou da lista para mexer nela.</div></div>':L.map(([k,i,t,r,c,ab])=>`<div class="sec ${(abertas[k]??!!ab)?'ab':''}" data-k="${k}"><button aria-expanded="${!!(abertas[k]??ab)}">${ic(i)}<span><strong>${t}</strong>${r?`<small>${r}</small>`:''}</span>${ic('seta')}</button><div class="dentro">${c}</div></div>`).join('')}
+const MENUS={arq:[['Novo trabalho','Ctrl+N'],['Abrir projeto','Ctrl+O'],['Salvar projeto','Ctrl+S'],['Salvar como','Ctrl+Shift+S'],['Salvar como modelo',''],0,['Página inicial','']],
+ exp:['Para guardar ou enviar',['PDF','Ctrl+E'],['PNG, fundo transparente','Ctrl+Shift+E'],['JPEG','Ctrl+Shift+J'],['Só as fotos selecionadas','Ctrl+Alt+E'],0,'Para a Silhouette',['PNG na medida, para o Studio',''],['DXF com as linhas de corte',''],['SVG','']],
+ mais:[['Gerenciar tamanhos',''],['Configurações',''],['Atalhos do teclado','F1'],['Tela cheia','F11'],0,['Trocar tema claro / escuro','']],
+ rep:[['Completar a folha com a última foto',''],['Fazer a lista toda 2 vezes',''],['Escolher quantas vezes...','']],
+ folha:[['Nova folha em branco','Ctrl+Enter'],['Duplicar esta folha','Ctrl+Shift+D'],['Excluir esta folha',''],0,['Ver miniaturas','']],
+ foto:[['Copiar','Ctrl+C'],['Colar','Ctrl+V'],['Copiar o estilo','Ctrl+Alt+C'],['Enviar para outra folha',''],['Agrupar','Ctrl+G'],['Travar no lugar','Alt+Shift+L'],0,['Baixar esta foto','Ctrl+Alt+E'],['Tirar da lista','Delete']]};
+function abrirMenu(k,el){const m=$('#menu');m.innerHTML=MENUS[k].map(x=>!x?'<hr>':typeof x=='string'?`<p>${x}</p>`:`<button data-faz="${x[0]}">${x[0]}<kbd>${x[1]}</kbd></button>`).join('');m.classList.add('v');const r=el.getBoundingClientRect(),h=m.offsetHeight,w=m.offsetWidth;m.style.left=Math.max(8,Math.min(r.left,innerWidth-w-10))+'px';m.style.top=(r.bottom+h+6>innerHeight?Math.max(8,r.top-h-6):r.bottom+6)+'px'}
+const ACOES=[['crop','Recortar a foto','Foto › Enquadrar','fe'],['giro','Girar 90°','Foto › Girar e espelhar','fg'],['eh','Espelhar','Foto › Girar e espelhar','fg'],['quadro','Molduras e cantos arredondados','Foto › Moldura e cantos','fq'],['camada','Alinhar, camadas e travar','Foto › Posição','fp'],['regua','Mudar a medida da foto','Foto › Medida','fm'],['margem','Margem e espaço entre fotos','Folha › Margem e espaço','margem'],['linha','Linhas de corte para a refiladora','Folha › Linhas para cortar à mão','linhas'],['quadro','Tamanho 10×15, 3×4, polaroid','Folha › Tamanho','tam'],['poster','Pôster em várias folhas','Tipo de trabalho','#poster'],['fv','Frente e verso, calibrar','Tipo de trabalho','#fv'],['silh','Corte na Silhouette, adesivo','Tipo de trabalho','#silh']];
+function busca(){const n=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/×/g,'x'),q=n($('#q').value);$('#res').innerHTML=ACOES.map((a,i)=>[a,i]).filter(([a])=>n(a[1]+a[2]).includes(q)).map(([a,i])=>`<button data-ac="${i}">${ic(a[0])}${a[1]}<small>${a[2]}</small></button>`).join('')||'<p class="t2" style="padding:10px">Nada com esse nome. Tente outra palavra.</p>'}
+function abrirBusca(){$('#veu').classList.add('v');$('#q').value='';busca();$('#q').focus()}
+function irPara(i){const [, , onde,k]=ACOES[i];$('#veu').classList.remove('v');if(k[0]=='#'){tipo=k.slice(1);sel=null;aba='folha'}else{if(onde.startsWith('Foto')){sel??=0;aba='foto'}else{aba='folha';if(!SECOES[tipo]().some(s=>s[0]==k))tipo='fotos'}abertas[k]=true}desenhar();const s=document.querySelector(`[data-k="${k}"]`);if(s){s.scrollIntoView({block:'nearest'});s.style.outline='2px solid var(--foco)';setTimeout(()=>s.style.outline='',1400)}}
+$('#q').oninput=busca;
+document.onclick=e=>{const c=s=>e.target.closest(s);let b;const noMenu=c('#menu');$('#menu').classList.remove('v');
+ if(b=c('#bArq'))return abrirMenu('arq',b);if(b=c('#bExp'))return abrirMenu('exp',b);if(b=c('#bMais'))return abrirMenu('mais',b);if(b=c('#bRep'))return abrirMenu('rep',b);
+ if(c('#bBusca'))return abrirBusca();if(e.target.id=='veu')return $('#veu').classList.remove('v');
+ if(b=c('[data-ac]'))return irPara(+b.dataset.ac);if(b=c('[data-op]')){const i=c('[data-sel]');if(i){sel=+i.dataset.sel;aba='foto';desenhar();b=document.querySelector('.item.on [data-op]')||b}return abrirMenu(b.dataset.op,b)}
+ if(b=c('[data-faz]')){if(b.dataset.faz.startsWith('Trocar tema'))document.documentElement.classList.toggle('dark');else avisar(b.dataset.faz);return}
+ if(c('#bImp'))return avisar('Abre a conferência da impressão, como hoje');
+ if(b=c('.sw')){b.setAttribute('aria-checked',b.getAttribute('aria-checked')!='true');return}
+ if(b=c('[data-tipo]')){tipo=b.dataset.tipo;sel=null;aba='folha';return desenhar()}
+ if(b=c('[data-tam]')){tam=b.dataset.tam;return desenhar()}
+ if(b=c('[data-v]')){vista=b.dataset.v=='0'?'inteiro':'sep';return desenhar()}
+ if(b=c('.seg button')){const g=b.parentNode.dataset.g;if(g=='pm'){montar=b.textContent!='Um por foto';return desenhar()}if(g=='livre'){tam=b.textContent=='Livre'?'Livre':tam;if(tam=='Livre')return desenhar()}[...b.parentNode.children].forEach(x=>x.className=x==b?'on':'');return}
+ if(b=c('.sec>button')){const s=b.parentNode;s.classList.toggle('ab');abertas[s.dataset.k]=s.classList.contains('ab');b.setAttribute('aria-expanded',s.classList.contains('ab'));return}
+ if(c('#aFolha')){aba='folha';return desenhar()}if(c('#aFoto')){aba='foto';return desenhar()}
+ if(c('.cop'))return;if(b=c('[data-sel]')){sel=+b.dataset.sel;aba='foto';return desenhar()}
+ if(c('#centro')&&!c('.pil')&&!noMenu){sel=null;aba='folha';desenhar()}};
+document.onkeydown=e=>{if(e.ctrlKey&&e.key.toLowerCase()=='k'){e.preventDefault();abrirBusca()}if(e.key=='Escape'){$('#veu').classList.remove('v');$('#menu').classList.remove('v')}if(e.key=='Enter'&&e.target.id=='q')$('#res button')?.click()};
+desenhar();
+</script></body></html>

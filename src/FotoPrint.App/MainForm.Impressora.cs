@@ -15,12 +15,6 @@ sealed partial class MainForm
         else ReaplicarTema();
     }
 
-    private void AtualizarTextoTema()
-    {
-        _btnTema.Text = Tema.Atual.Escuro ? "☀" : "🌙";
-        _dicaTema.SetToolTip(_btnTema, Tema.Atual.Escuro ? "Mudar para o tema claro" : "Mudar para o tema escuro");
-    }
-
     private void SalvarConfig()
     {
         try { _arm.SalvarConfig(_config); }
@@ -219,7 +213,7 @@ sealed partial class MainForm
         RecalcularMantendoPecas(); // margens podem mudar (ex.: "sem margens"), sem mexer no que foi arrumado
 
         // O tamanho do papel quem manda é o preset; avisa se o driver ficou com outro.
-        var papel = _layout.Papel;
+        var papel = AbaPoster ? Papel.A4 : _layout.Papel;
         if (Driver.PapelEscolhido(impressora, novo) is var (nome, l, a)
             && (Math.Abs(l - papel.LarguraMm) >= 1 || Math.Abs(a - papel.AlturaMm) >= 1))
         {

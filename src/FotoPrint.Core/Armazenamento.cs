@@ -72,6 +72,10 @@ public sealed class ConfigApp
     public List<EstiloMoldura> MinhasMolduras { get; set; } = [];
     /// <summary>Ordem dos presets na lateral (nomes). Os que não estão na lista vão para o fim, na ordem de sempre.</summary>
     public List<string> OrdemPresets { get; set; } = [];
+    /// <summary>Últimos tamanhos prontos usados (nomes), o mais novo primeiro: aparecem no painel sem abrir a lista toda.</summary>
+    public List<string> TamanhosUsados { get; set; } = [];
+    /// <summary>"Repetir fotos" (completar folha e multiplicar) aberto, embaixo da lista.</summary>
+    public bool RepetirAberto { get; set; }
 
     public static string ChaveVerso(string impressora, UniaoMargem uniao) => $"{impressora}|{uniao}";
 

@@ -87,9 +87,13 @@ sealed partial class MainForm
                 finally { limite.Release(); }
             })
             : null).ToList();
+        bool posterVazio = _montandoPoster && !_itens.Any(i => i.Fixa);
+        int fotosAntes = _itens.Count;
         _historicoSuspenso++; // várias fotos de uma vez = um passo só no Ctrl+Z
         try
         {
+            // Antes das fotos entrarem, para o lote inteiro (PDF e imagens) já nascer em folha inteira.
+            if (paginasPdf.Count > 0 && PdfComecaEmFolhaInteira()) ComecarEmFolhaInteira();
             for (int i = 0; i < arquivos.Count; i++)
             {
                 var caminho = arquivos[i];
@@ -119,6 +123,7 @@ sealed partial class MainForm
                     falhas.Add(Path.GetFileName(caminho));
                 }
             }
+            PerguntarSeChegaramVarias(_itens.Count - fotosAntes, posterVazio);
         }
         finally
         {
@@ -134,5 +139,32 @@ sealed partial class MainForm
                 string.Join("\n", falhas.Take(15)) + (falhas.Count > 15 ? $"\n... e mais {falhas.Count - 15}" : ""),
                 "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
+    }
+
+    /// <summary>
+    /// PDF abre em folha inteira (pedido de 22/12/2026): a página vira uma folha, sem ser arrumada no Livre. Só quando
+    /// chega o primeiro PDF e a aba Fotos ainda está no Livre intocado (é o modo em que o programa abre). Tamanho já
+    /// escolhido, folha já arrumada à mão ou volta ao Livre com o PDF na lista: vale a escolha da pessoa.
+    /// </summary>
+    private bool PdfComecaEmFolhaInteira() =>
+        ModoAtual == 0 && _modoTamanho == ModoElementos && !_itens.Any(i => i.PaginaPdf) && !LivreArrumadoAMao();
+
+    /// <summary>Alguma coisa do Livre foi mexida pela pessoa: posição, giro, folha em branco ou medida de uma foto.</summary>
+    private bool LivreArrumadoAMao()
+    {
+        if (_folhasEmBranco.Count > 0 || _ajustes.Count > 0 || _girosPeca.Count > 0) return true;
+        return _itens.Any(i =>
+        {
+            if (i.Fixa) return true;
+            var (l, a) = i.MedidaNatural(_layout.AreaUtil);
+            return i.LarguraMm > 0 && (Math.Abs(i.LarguraMm - l) > 0.01 || Math.Abs(i.AlturaMm - a) > 0.01);
+        });
+    }
+
+    private void ComecarEmFolhaInteira()
+    {
+        if (_presets.FirstOrDefault(p => p.Protegido && p.Nome == PresetsFabrica.Inicial) is not { } folhaInteira) return;
+        SelecionarPreset(folhaInteira);
+        Avisar("PDF em folha inteira. Para juntar na mesma folha: Layout da folha → Livre.", ms: 7000);
     }
 }

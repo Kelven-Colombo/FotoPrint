@@ -68,7 +68,7 @@ Recalcula ao trocar de tamanho e ao ligar/desligar "Cortar".
 - **Confirmar impressão** (`ConfirmarImpressaoForm`): resumo (impressora, tamanho, papel, folhas, peças, opções) + avisos
   (margem desligada, resolução baixa, folhas ajustadas à mão, última folha incompleta) + botão "Preferências da impressora"
   (o resumo é recalculado depois). Enter = Imprimir, Esc = Cancelar.
-  **Ctrl+P** abre (01/12/2026). A **impressora pode ser trocada ali** (lista suspensa; é a mesma escolha do cartão de impressão e continua
+  **Ctrl+P** abre (01/12/2026). A **impressora pode ser trocada ali** (lista suspensa; é o único lugar de trocar, e continua
   valendo se cancelar). Se a margem da outra impressora mudar a grade, os ajustes à mão somem com aviso e voltam ao escolher
   de novo uma com a mesma grade (`MainForm.ConfirmarImpressao`); se não couber, o Imprimir fica apagado.
 - **Zoom na prévia** (convenção do Canva): **Ctrl + rodinha** = zoom no cursor (até 8×); rodinha = rolar
@@ -223,7 +223,9 @@ o verso sai deslocado alguns mm. Cada impressora e cada modo têm o seu deslocam
 - Ctrl+Z e projeto guardam o modo, a margem (longa/curta) e o "girar verso".
 
 ## Modo Pôster (aba "Pôster" na lateral direita) — feito
-- Uma foto ampliada e dividida em várias folhas A4. **Cada foto da lista vira um pôster** (cópias × multiplicador valem).
+- **Dois jeitos** ("Fotos do pôster", no alto da lateral): **Um por foto** = automático, só ver, cada foto da lista vira um
+  pôster (cópias × multiplicador valem); **Montar** = as fotos ficam soltas no pôster, para mexer (ver abaixo).
+  Entrando na aba com uma foto, abre em Montar (a foto começa igual ao automático); com mais de uma, pergunta.
 - **Padrão do pôster da própria Epson**: cada folha com a sua margem normal da impressora, **sem sobreposição e sem
   sangria**. Depois de imprimir, a loja corta a borda branca e emenda as folhas lado a lado.
   (O motor ainda aceita sobreposição, mas a tela sempre passa 0. Não reintroduzir sem o usuário pedir.)
@@ -235,52 +237,77 @@ o verso sai deslocado alguns mm. Cada impressora e cada modo têm o seu deslocam
 - Opções: cortar para preencher (só em Nº de folhas; padrão: foto inteira) e **linhas de corte nas emendas**
   (padrão ligado): linha fina na borda da foto em cada lado onde a folha encontra outra. Na tela a linha é mais grossa
   (1,5 px) para ser vista em "Folha a folha". Não há nomes impressos nas folhas (a visão geral mostra A1, A2, B1…).
-- Prévia: "Pôster inteiro" (foto + grade + folha atual em destaque) ou "Folha a folha" (igual à impressão).
-  Edição de página/mover foto ficam escondidas nessa aba.
+- Prévia: "Pôster inteiro" (foto + grade + folha atual em destaque, com a margem das folhas da ponta hachurada em volta),
+  "Folhas separadas" (todas as folhas lado a lado, cada uma com a sua margem, como saem da impressora) ou "Folha a folha".
+  Na montagem, "Ver as folhas separadas" fica na lateral (só ver; o mesmo botão volta a editar). A margem não aparece nas
+  emendas do pôster inteiro de propósito: ali a foto continua na folha vizinha.
+  Edição de página/mover foto ficam escondidas no automático.
 - Impressão: papel sempre em retrato; folha deitada é desenhada girada 90° (margens giradas com `MotorPoster.Girar`).
   Uma foto por vez na memória, reduzida a ~360 DPI no tamanho do pôster.
 - Lógica em `MotorPoster` (Core, com testes); desenho em `RenderizadorPoster`.
 
+### Pôster montado à mão (22/12/2026) — `MainForm.MontagemPoster.cs`, contas em `MontagemPoster` (Core, com testes)
+- O pôster inteiro é UMA folha na tela, do tamanho das folhas A4 emendadas (`QuadroPoster`, só a parte que imprime), com
+  todas as ferramentas do Livre: mover, cortar, esticar, girar, camadas, duplicar, colar, várias fotos, vários pôsteres.
+  As divisas das folhas A4 aparecem por cima, só na tela, em tracejado vermelho com faixa branca (também no automático). Na impressão, PDF, PNG e JPEG ela é cortada em folhas A4
+  (`FolhasDaMontagem`); escolher folhas na confirmação vale para as folhas A4.
+- Foto nova entra no pôster que está na tela, sem mexer nas outras; em pôster vazio, ocupa o pôster. Cópias viram peças.
+- "Mexer nas fotos" (no automático) leva os mesmos pôsteres, um por foto, para a montagem. "Virar as folhas" troca em pé ↔
+  deitadas. "Arrumar as fotos de novo" junta todas no primeiro pôster.
+- Mudou o tamanho do pôster: foto que ninguém mexeu vai para o lugar automático novo; o arranjo feito à mão cresce ou
+  diminui inteiro, e voltar ao tamanho de antes devolve exatamente o que era.
+- Com uma foto a grade se vira sozinha, como no automático; com várias, vale exatamente a largura × altura escolhida.
+- Posição, medida, corte e moldura da montagem são só dela: a aba Fotos continua como estava (`TrocarLadoDasFotos`).
+- **Entrar no Pôster vindo das Fotos** (`EscolherTipoDePoster`): com folha arrumada ou mais de uma foto, pergunta; a primeira opção é "Usar a folha
+  como está montada": cada folha vira um pôster, com o mesmo arranjo (lugar, giro, corte, moldura e cantos), aumentado para o tamanho do pôster
+  (`MontagemPoster.DaFolha`). Uma foto só, sem mexer, entra direto. Com pôster já começado, só pergunta se a folha mudou desde então.
+- "Multiplicar a lista" não vale na montagem. Silhouette (SVG/DXF) continua bloqueado na aba Pôster.
+- Projeto: `ProjetoDados.Montagem`; projeto antigo de pôster abre no automático, como sempre.
+
 ## Tamanho livre na aba Fotos — feito (09/11/2026)
-O mesmo esquema do pôster: "Tamanho" com três botões **Prontos | Medida | Quantidade**.
-- **Prontos:** os cards (tamanhos de fábrica e do usuário).
-- **Medida:** largura × altura em cm (⇄ troca; "Altura pela proporção da foto" usa a 1ª foto) → mostra "N por folha".
-- **Quantidade:** "Fotos por folha" → o programa acha o MAIOR tamanho que cabe, na proporção da 1ª foto da lista
+Seção "Layout da folha" da aba Folha: em cima, **Livre | Por medida | Por Quantidade**; embaixo, os tamanhos prontos (com busca).
+Escolher outro cartão, ou vir de um desses modos, reagrupa todas as fotos na ordem da lista (`ReagruparNoMolde`). Com um cartão escolhido, nenhum dos três fica aceso.
+- **Por medida:** largura × altura em cm (⇄ troca; "Altura pela proporção da foto" usa a 1ª foto) → mostra "N por folha".
+- **Por Quantidade:** "Fotos por folha" → o programa acha o MAIOR tamanho que cabe, na proporção da 1ª foto da lista
   (3 × 4 em pé se a lista estiver vazia; redondo = 1:1), testando todas as grades e a peça em pé/deitada
   (`TamanhoLivre.PorQuantidade`, Core, com testes; medida arredondada PARA BAIXO em 0,1 mm). Se couber mais que o pedido, avisa.
-- Formato Retangular | Redondo nos dois. Ao trocar de Prontos para Medida/Quantidade, começa do tamanho que estava escolhido.
+- Formato Retangular | Redondo nos dois. Ao trocar de um cartão para Por medida/Por Quantidade, começa do tamanho que estava escolhido.
 - O preset livre é refeito a cada `Recalcular` (`MontarPresetLivre`), no papel do último tamanho pronto, com as opções da tela.
   Entra no Ctrl+Z (`ConfigLivre` no `EstadoTela`) e no projeto (`LivreModo/Largura/Altura/Quantidade/Redondo`).
 - "💾 Salvar nos tamanhos prontos" cria um preset do usuário na categoria "Meus tamanhos".
 
-## Interface (tela principal) — repaginada em 09/11/2026
-Inspirada no "Imprimir Imagens" do Windows. Prioridade: o funcionário consegue imprimir com 2 cliques e a prévia é grande.
-- **Mais espaço para a folha (03/12/2026, pedido do usuário: "2 camadas de cabeçalho + rodapé"):** uma faixa só em cima
-  e SEM rodapé. Na 1920 a prévia passou de ~795 para ~883 px de altura.
-- **Cabeçalho (62 px, faixa única):** marca, "📁 Arquivo ▾", ↶ ↷ | no meio (`_barraCentro`) « , Mover foto / Editar página /
-  Alinhar (ou Pôster inteiro | Folha a folha), » | Gerenciar presets, Configurações, tela cheia, tema e "Imprimir"
-  (`_btnImprimirTopo`, só quando a lateral direita está recolhida). `ConferirCabecalho` mede o que os textos inteiros
-  precisam; sem espaço (1366), presets/configurações viram só ícone e "MC Serviços" some.
-- **Esquerda (304 px):** lista das imagens (miniatura, nome, cópias, girar, remover, arrastar para reordenar, alerta de DPI).
-  "Adicionar imagens" e drag-and-drop de arquivos; resumo e "Completar folha" embaixo.
-- **Centro:** só a prévia, com as folhas uma embaixo da outra. Flutuando embaixo (`BarraFlutuante`): **◀ Página X de Y ▶ à esquerda** (`_barraPaginas`) e o
-  **zoom à direita**. Prévia estreita (`_paginaCurta`): "1 / 3" e zoom sem o "100%". `PreviewPagina.LarguraFlutuantes`
-  diz quanto as pílulas ocupam; quando a folha chegaria nelas (folha deitada, pôster), a prévia deixa a faixa de baixo livre.
-- **Direita (384 px):** `Segmentado` Fotos | Pôster. Cada aba é UMA coluna com uma só barra de rolagem (`ColunaRolavel`,
-  sem barra horizontal). Fotos: "Opções da impressão" que abre e fecha (`CabecalhoSecao`; fechada mostra um resumo, em
-  amarelo se a margem estiver desligada; sempre abre recolhida desde 08/12/2026; `ConfigApp.OpcoesAbertas` ficou sem uso) e "Tamanho" (Prontos | Medida |
-  Quantidade). Cards compactos em **duas colunas** (80 px; nome, medida se diferente do nome, nº por folha; dica com a medida).
-  Pôster: "Tamanho do pôster" (Nº de folhas | Tamanho em cm), opções e atalhos em duas colunas.
-- **Cartão de impressão** (embaixo da lateral direita, fixo, fora da rolagem): **só a impressora e o Imprimir** (pedido do
-  usuário, 03/12/2026). "⚙ Preferências" (• quando alteradas) e ↺ padrão ficam na **confirmação da impressão**; o papel
-  aparece no resumo dela. **"Multiplicar a lista ×"** fica embaixo da lista de fotos (esquerda), acima do Completar folha.
+## Interface (tela principal) — reformulada em 22/12/2026
+Da esquerda para a direita, na ordem do trabalho: **o que vou fazer** (trilho) → **com quais fotos** (lista) → **conferir e mexer**
+(folha) → **ajustar e imprimir** (painel). O porquê e a regra de onde entra função nova: `docs/interface-nova/PLANO.md`.
+(Trechos mais antigos deste arquivo que citam "aba Recorte", "Organizar" ou "barra de cima" valem com os nomes daqui.)
+- **Barra de cima (62 px):** Início, "Arquivo ▾", ↶ ↷ | ferramentas da foto | "Exportar ▾", Tela cheia, "…" e **Imprimir**, sempre à vista
+  (a dica dele diz a impressora). Ferramentas: recortar, espelhar, cantos, traçado, molduras | alinhar, travar, posição | contorno
+  (`AtualizarBarraSelecao`; faltando espaço, saem as menos usadas). Não ganha botão novo sem o dono pedir.
+- **Trilho (86 px):** Fotos, Frente e verso, Pôster, Silhouette (`_segModo`, mesmos números de modo de antes: 0 a 3).
+- **Painel Camadas (304 px):** abas **Camadas** (a lista) e **Posição**. No frente e verso, só a lista.
+  - *Posição* (`MainForm.Posicao.cs`): ordem, alinhar à página, espaço igual (2+), medida, X e Y, girar, travar. Sem foto escolhida, apagada.
+  - *Camadas:* miniatura, nome, medida (clique para mudar), cópias, "…" e o ⚠ de resolução; arrastar muda a ordem (no Livre, só quem fica por cima: a de baixo da lista). As fotos fora das folhas ficam no pé (`ListaFora`). Ctrl e Shift + clique
+  escolhem várias, mesmo de folhas diferentes (`_escolhidas`). Embaixo, o resumo e "Repetir fotos" (Completar folha e "Tudo da lista ×N"; aceso e com o número quando N > 1, para ninguém imprimir a mais sem ver).
+- **Folha:** uma embaixo da outra. Em cima de cada uma: ↑ ↓ duplicar, excluir e +; embaixo da última, "+ Adicionar página" (não no
+  pôster nem no frente e verso). Só a peça selecionada e a sob o mouse têm marca em volta. Flutuando: páginas, nova folha e "…" da folha (esquerda), zoom (direita). Prévia estreita: "1 / 3",
+  depois saem − e + e por fim a barra do zoom (Ctrl + rodinha continua). No pôster, a faixa de cima escolhe como ver.
+- **Painel (384 px):** abas **Folha** (Pôster, no pôster) e **Foto**, cada uma uma coluna de `SecaoPainel` com uma rolagem só.
+  - *Folha:* Layout da folha, Foto no quadro, Margem e espaço (título em amarelo sem margem), Contorno e linhas de corte. Frente e
+    verso acrescenta "Verso"; Silhouette, "Linha de corte da máquina" e "Marcas de registro".
+  - *Pôster:* Como montar, Tamanho do pôster (com os atalhos), Emendas.
+  - *Foto:* Medida, Enquadrar, Girar e espelhar, Moldura e cantos, Contorno. Vale para as fotos
+    selecionadas ou, onde não há seleção (frente e verso, pôster um por foto), para a última clicada (`AlvoDoPainel`).
+    Mudar algo não tira a seleção (`ComSelecao`).
+- **Procurar (Ctrl+K, ou no "…"):** lê o catálogo `Acoes` e os tamanhos prontos. Faz a ação ou abre a seção e pisca o título (`IrParaSecao`). O que
+  não dá para usar agora diz por quê (`Acao.Falta`). Busca sem acento, em `BuscaDeAcoes` (Core, com testes).
+- **Impressora, "⚙ Preferências" e ↺ padrão** ficam na **confirmação da impressão**, com o papel no resumo. O painel não tem mais o cartão
+  de impressão no pé (23/12/2026).
 - **Largura das laterais (07/12/2026):** puxar o vão entre a prévia e a lista (ou a lateral) muda a largura (cursor ↔;
   duplo clique volta ao padrão). Lista 240–560, lateral 330–640 (a 100%); lembradas em `ConfigApp.LarguraLista/LarguraLateral`
   (0 = padrão). `PrepararDivisorasLaterais` no `_raiz`.
-- **Recolher laterais:** botões « » nas pontas da barra de cima da prévia escondem a lista de imagens e/ou a lateral de
-  tamanhos (coluna vai a 0). Cada janela tem o seu estado; `ConfigApp.ListaRecolhida/LateralRecolhida` guarda como a
-  próxima janela abre. Com as duas recolhidas a prévia vai de ~730 para ~1340 px de largura (1366).
-- **Tela cheia:** F11 ou botão ⛶ no cabeçalho. Mostra SÓ a folha (pedido do usuário): esconde cabeçalho, cartão de impressão,
+- **Esconder laterais:** F9 (ou "…") esconde a lista e o painel; as abas « » na beirada da folha trazem cada uma de volta. Cada janela tem
+  o seu estado; `ConfigApp.ListaRecolhida/LateralRecolhida` guarda como a próxima abre.
+- **Tela cheia:** F11 ou "…" da barra de cima. Mostra SÓ a folha (pedido do usuário): esconde cabeçalho, cartão de impressão,
   laterais, barra de cima e zoom; sem borda, por cima da barra de tarefas. Aviso "F11 ou Esc para sair" por 2,5 s.
   F11 ou Esc volta (para o mesmo tamanho/posição). Rodinha troca de folha, Ctrl + rodinha dá zoom.
 - Controles próprios em `Controles.cs`: `Botao`, `Interruptor`, `Segmentado`, `CabecalhoSecao`, `BarraFlutuante`, cards.
@@ -324,7 +351,7 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - O DEVMODE pode ser salvo no preset (base64) e reaplicado ao selecioná-lo, se for a mesma impressora. (pendente)
 - Margens físicas (HardMarginX/Y) sempre lidas do driver atual, **com o DEVMODE escolhido aplicado**
   (assim "sem margens" na Epson zera a margem física e a chave de margem de segurança passa a importar).
-- Feito (`Driver.cs`): botão "Preferências da impressora" no cartão de impressão; o DEVMODE fica lembrado **por impressora**
+- Feito (`Driver.cs`): botão "Preferências" na confirmação da impressão; o DEVMODE fica lembrado **por impressora**
   em config.json (`DriverPorImpressora`); botão "↺ Padrão" volta ao padrão do driver.
 - Papel: se o papel escolhido no driver tem as medidas do papel do preset (±1 mm, ex.: "A4 sem margens"),
   ele é mantido; senão o FotoPrint usa o papel do preset e avisa. Orientação sempre retrato (o motor gira as peças).
@@ -393,13 +420,16 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - Entra no Ctrl+Z (`FotoNaLista.Recorte`) e no projeto (`FotoProjeto.Recorte` = [x, y, l, a]).
 
 ### PDF (03/12/2026)
+- **Abre em folha inteira** (22/12/2026): chegando o primeiro PDF, sozinho ou junto com fotos, a aba Fotos vai para "Folha A4
+  inteira" (`ComecarEmFolhaInteira`), cada página numa folha, sem cortar. Quem quiser troca para o Livre. Não muda nada se já
+  há PDF na lista, se a pessoa já arrumou peças à mão ou fora do Livre. A margem de segurança (0,3 cm) continua valendo.
 - Abrir PDF pelo "Adicionar imagens", arrastar, colar, "Enviar para" e **botão direito no PDF** ("Imprimir com
   FotoPrint", chave `SystemFileAssociations\.pdf\shell\FotoPrint2`, instalada/removida junto com a das imagens; quem
   já tinha o item das imagens ganha o do PDF ao abrir a versão nova). Pastas incluem os PDFs.
 - **Cada página vira uma foto na lista** (nome "arquivo.pdf · pág. N"), com todas as opções de foto. No modo livre cada
-  página fica **numa folha só dela** (`ItemImagem.PaginaPdf`; fotos soltas continuam juntas), a não ser com a chave
-  "Juntar tudo na mesma folha" (grupo "Folhas" das opções, só no livre; no Ctrl+Z e no projeto: `ConfigLivre.Juntar`,
-  `LivreJuntar`). Motor: `MotorLivre.Empacotar(..., sozinha)`. Leitura pelo leitor
+  página fica **numa folha só dela** (`ItemImagem.PaginaPdf`; fotos soltas continuam juntas). O botão "Juntar tudo na
+  mesma folha" (Livre, `MainForm.Juntar.cs`) traz tudo para uma folha, fotos e páginas; se não couber, pergunta entre diminuir e manter os
+  tamanhos. (`ConfigLivre.Juntar`/`LivreJuntar` ficaram só para abrir projetos antigos.) Motor: `MotorLivre.Empacotar(..., sozinha)`. Leitura pelo leitor
   de PDF do Windows (`Windows.Data.Pdf`, TFM `net8.0-windows10.0.19041.0`, Windows 10 1809+), em `PaginasPdf`:
   PNG a **400 DPI** (lado máximo 9000 px) em `%TEMP%\FotoPrint\pdf\{guid}`; pastas com mais de 1 dia são apagadas
   ao abrir (só a 1ª instância). Atenção: o Windows informa o tamanho da página em 1/96 pol.
@@ -429,7 +459,7 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   logo depois da última peça dela; folha manual = no mesmo lugar de onde veio (ou no livre mais perto).
 
 ### Tamanho pronto com medida por foto e folha em branco (07/12/2026, pedido da loja)
-- Nos tamanhos prontos (Prontos, Medida, Por folha; fora do frente e verso e do pôster) cada linha da lista também mostra
+- Nos tamanhos prontos (Prontos, Medida, Por folha; fora do frente e verso e do pôster) a aba Foto (antes, a linha da lista) também mostra
   "[L] × [A] cm 🔒", com a medida do tamanho escolhido. Digitar muda **só aquela foto** (`ItemImagem.ProntaLarguraMm/
   ProntaAlturaMm`, separada da medida do modo livre); **↺** volta ao tamanho escolhido. Trocar de tamanho pronto não mexe
   na medida própria. No Ctrl+Z (`FotoNaLista.ProntaL/A`) e no projeto (`FotoProjeto.ProntaLarguraMm/AlturaMm`).
@@ -489,6 +519,8 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   `FixarTodasAsFolhas` usa `GravarMolduraFixa`, então peça redimensionada no pronto não volta ao tamanho da grade.
 
 ### Menus, barra da peça, grupos e painel Posição, como no Canva (08/12/2026, pedido do usuário)
+(O painel "Organizar" descrito aqui virou, em 23/12/2026, as abas Camadas e Posição do painel da esquerda: ver "Interface". A lista de
+camadas separada, `MoverCamadaPara`, não existe mais.)
 - **Menu da peça** (`MontarMenuPeca`, montado com `MenuCanva`: ícone, texto e atalho em "etiqueta" à direita;
   `RenderizadorMenu` desenha cantos arredondados e ✔ à direita): Copiar, Recortar, Colar, Duplicar, Excluir | Camada ▸,
   Alinhar à página ▸ (ou "Alinhar entre si ▸" com várias soltas), Agrupar/Desagrupar, Posição e camadas… | girar, espelhar, recortar a foto | Foto no quadro ▸
@@ -548,10 +580,10 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   `ArrasteLista` cobre a lista enquanto arrasta (desenha uma "foto" de cada linha; rola sozinho perto das bordas).
   A rodinha do mouse rola a lista com a linha na mão (`FiltroRodinha`: o mouse fica preso na linha e a rodinha iria
   para o controle com foco).
-- **Ordem da aba Imagens = ordem das fotos no trabalho:** nas folhas automáticas o motor segue a lista; nas folhas
+- **Ordem da lista = ordem das fotos no trabalho** (no Livre, desde 23/12/2026, arrastar muda só quem fica por cima; o que segue vale nos tamanhos prontos)**:** nas folhas automáticas o motor segue a lista; nas folhas
   arrumadas à mão os LUGARES ficam e as fotos trocam de lugar pela ordem nova (`TrocarLugaresPelaOrdem`: a k-ésima foto
   fixa vai para o centro do lugar que era da k-ésima, com a medida e o giro dela). Antes só mudava qual ficava por cima
-  e parecia que nada acontecia. Para mudar só a sobreposição, usar a aba Camadas.
+  e parecia que nada acontecia.
 - **Fora da folha:** as peças não ficam mais presas à margem nem ao papel (`EdicaoPagina.SemLimite` em mover,
   redimensionar, esticar, girar, setas e painel Posição; alinhar continua na área útil). O que passa do papel não
   aparece (recorte no papel) e não sai na impressão; a parte de fora da peça selecionada/levada aparece apagada

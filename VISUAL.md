@@ -20,7 +20,7 @@ Azul cheio só no botão principal (Imprimir). Ciano (escuro) ou azul claro (cla
 | FundoPreview | `#E9ECF0` | `#10141A` |
 
 ## Medidas (em 100%; a escala da tela multiplica)
-Cabeçalho 62 com botões de 40; rodapé 76 com botões de 42; lista 304; lateral 384; barra da prévia 52; cards 80;
+Cabeçalho 62 com botões de 40; rodapé 76 com botões de 42; lista 304; lateral 384; trilho 86; barra da prévia 52; cards 80;
 campos com 7 de folga em cima e embaixo. Cantos: cartão 14, botão 12, campo 10.
 
 ## Ícones

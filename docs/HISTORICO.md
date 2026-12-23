@@ -4,6 +4,65 @@ Pedidos do dono e como foram feitos, por versão. Versão nova: seção nova no 
 
 ## Por versão
 
+### Versão 1.10.0: ajustes depois do segundo teste (23/12/2026)
+Onde este trecho e os seguintes discordarem, vale este.
+- **"Juntar tudo na mesma folha" não fazia nada** (bug): era uma chave que só decidia se páginas de PDF entravam na arrumação
+  automática; com folhas já mexidas à mão, nem isso. Virou botão (`MainForm.Juntar.cs`, conta em `MotorLivre.JuntarNumaFolha`): traz tudo para
+  uma folha; se não couber, pergunta entre diminuir todas igual e manter os tamanhos em menos folhas. Grupos continuam juntos.
+- **Entrar no Pôster descartava a arrumação** (bug): `TrocarLadoDasFotos` começava sempre do zero. A pergunta da entrada ganhou, como primeira
+  opção, "Usar a folha como está montada" (`FotografarFolhas`, `ComecarDaFolha`): cada folha vira um pôster, com lugar, giro, corte, moldura e
+  cantos. Com pôster já começado, só pergunta se a folha de fotos mudou desde então (`AssinaturaDaFolha`).
+- **Painel "Camadas"** (era "Fotos"), à esquerda, com as abas **Camadas** (a lista) e **Posição** (botões em duas colunas, com ícone e nome,
+  como no Canva; medida, lugar e giro embaixo). Saiu a segunda lista de camadas (`ListaCamadas`); as fotos fora das folhas ficam no pé da lista
+  (`ListaFora`). À direita ficam só Folha e Foto.
+- **Arrastar na lista, no Livre, muda só quem fica por cima.** Nos tamanhos prontos as fotos continuam trocando de lugar.
+- **Imprimir sempre na barra de cima**, com ou sem os painéis; saiu o cartão do pé do painel. A impressora se troca na confirmação.
+- **Barra de cima:** saíram "FotoPrint" e "MC Serviços"; Tela cheia sempre à vista (na própria tela cheia, no canto da folha); as ferramentas
+  são centralizadas pela tabela, não mais por conta própria, que às vezes usava a altura errada e as deixava fora da linha.
+
+### Versão 1.10.0: ajustes depois do primeiro teste da interface nova (22/12/2026)
+Onde este trecho e o seguinte discordarem, vale este.
+- **Várias fotos escolhidas na lista** (`MainForm.SelecaoLista.cs`): valia só dentro da folha da foto clicada e se perdia ao mudar de
+  folha ou recalcular. Agora `_escolhidas` guarda as fotos, de qualquer folha; painel, girar, espelhar, contorno, travar, duplicar e
+  Delete valem para todas (um Ctrl+Z só). Ctrl/Shift são lidos ao apertar o botão; tremer a mão não vira arraste.
+- **Tamanho pronto depois do Livre reagrupa tudo** (`ReagruparNoMolde`): voltavam os lugares guardados do A4 inteiro, um por folha.
+- **Aba Posição** separada (alinhar, lugar, travar, camadas). Escolher outra foto continua nela.
+- **Medida editável nas duas listas** (`EditarMedidaNaLista`): clique na medida; Enter, Esc ou clicar fora fecha.
+- **Contorno:** espessura e cor de volta, na aba Foto e na aba Folha (a mesma para todos). Saiu o tracejado em volta de todas as peças:
+  só a selecionada e a que está sob o mouse têm marca na tela.
+- **"Layout da folha"** (era "Tamanho das fotos"): Livre | Por medida | Por Quantidade em cima; tamanhos prontos embaixo.
+- **Páginas como no Canva** (`PreviewPagina.Folhas.cs`): em cima de cada uma, mover, duplicar, excluir e adicionar; embaixo da última,
+  "+ Adicionar página".
+- **Ferramentas da foto de volta na barra de cima** (`MainForm.Ferramentas.cs`), no lugar do Procurar, que ficou no "…" e no Ctrl+K.
+
+### Versão 1.10.0: interface nova (22/12/2026, pedido do usuário: "a tela está abarrotada")
+Proposta, tabela do "para onde foi cada coisa" e critérios em `docs/interface-nova/PLANO.md`. Nenhuma função saiu; os atalhos
+de antes continuam. Impressão, exportação e projeto não mudaram (só a tela).
+- **Trilho à esquerda** com os tipos de trabalho (Fotos, Frente e verso, Pôster, Silhouette, que era a aba "Recorte"): `Trilho`.
+- **Barra de cima curta:** Início, Arquivo, desfazer/refazer, Procurar, Exportar e "…". As ferramentas da foto saíram dela
+  (`MontarBarraSelecao` e `MontarMenuAlinhar` não existem mais).
+- **Painel Folha | Foto** (`MainForm.Painel.cs`), em seções que abrem e fecham (`SecaoPainel`) e mostram fechadas o que está
+  valendo. Clicar numa foto (folha ou lista) abre Foto; clicar no vazio volta a Folha. O painel "Organizar" virou a seção
+  "Posição e camadas" da aba Foto.
+- **Medida da foto no painel** (`MedidaFoto`), não mais na lista. Com cópias, a chave "Mudar todas as cópias" escolhe entre a foto
+  toda e só a peça clicada (antes havia dois campos, um em cada lugar, com efeitos diferentes).
+- **Lista enxuta:** foto, nome, medida para ler, cópias e "…". Completar folha e multiplicar ficam em "Repetir fotos".
+- **Tamanhos:** busca, os 6 da vez (os últimos usados primeiro) e "Ver todos"; embaixo, "do seu jeito" (Livre, Medida em cm, Por folha).
+- **Procurar (Ctrl+K)** e **F9** (esconde a lista e o painel). Catálogo único de ações em `MainForm.Acoes.cs`.
+- **Botão direito curto:** o de todo dia na frente e o resto em "Mais". As ações da folha (duplicar, excluir, miniaturas, moldura
+  vazia, arrumar) ficam no "…" ao lado do número da folha.
+
+### Versão 1.10.0: pôster montado à mão e PDF em folha inteira (22/12/2026, pedidos do usuário)
+- **Mexer nas fotos dentro do pôster** (mover, cortar, esticar, juntar mais fotos): a aba Pôster ganhou "Um por foto |
+  Montar". O automático ficou como era; com mais de uma foto, a entrada na aba pergunta qual dos dois. O pôster montado é uma
+  folha única do tamanho das A4 emendadas, então as ferramentas do Livre servem sem versão própria (`_montandoPoster`,
+  `MainForm.MontagemPoster.cs`, `MontagemPoster` no Core).
+- **Divisas em vermelho e margem das folhas à vista:** tracejado vermelho com faixa branca (aparece em qualquer foto), margem
+  listrada em volta do pôster e a visão "Folhas separadas", com cada folha e a sua margem, como sai da impressora.
+- **PDF abre em folha A4 inteira**, mesmo junto com fotos (antes caía no Livre, reduzido). Regras em ESPECIFICACAO.md, "PDF".
+- **Organização:** o desenho reduzido da prévia estava copiado em três telas e virou `Renderizador.PreviewNaEscala`; o corte da
+  foto por folha é um só (`MontagemPoster.Recortar`); impressão do pôster automático e do montado usam o mesmo laço.
+
 ### Novidades de 07/12/2026 (pedidos da loja)
 - **Espelhar** (menu da peça: "⇋ na horizontal" / "⇅ na vertical"): `ItemImagem.EspelharH/V`, vale para todas as cópias.
   A foto é espelhada ANTES do recorte e do giro, como se o arquivo fosse assim (`PreviewBase`, `CarregarParaImprimir`), então

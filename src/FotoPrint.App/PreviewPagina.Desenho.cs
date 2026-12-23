@@ -50,14 +50,16 @@ sealed partial class PreviewPagina
             var dados = ativa || DadosDaPagina == null ? (Pecas, CelulasAtuais, GiroDasPecas) : DadosDaPagina(p);
             DesenharFolha(g, tema, papel, ep, oxp, oyp, dados.Item1, dados.Item2, dados.Item3,
                 ativa && _acao == Acao.Esticar ? _esticando : null, esticarCorta: _esticarCorta);
-            if (N > 1)
+            if (!ativa) DesenharEscolhidas(g, tema, ep, oxp, oyp, dados.Item1, dados.Item2, dados.Item3);
+            if (N > 1 || TemControlesDeFolha)
             {
                 // Número da folha no espaço de cima e a ativa contornada (como no Canva).
-                float espaco = (float)(EspacoFolhasMm * ep);
-                if (espaco >= 16)
-                    TextRenderer.DrawText(g, $"Folha {p + 1}", Font, new Point((int)oxp, (int)(oyp - espaco / 2 - Font.Height / 2f)),
+                float espaco = AlturaCabecalhoFolha(ep);
+                if (espaco >= 16 && CabeNomeDaFolha(p))
+                    TextRenderer.DrawText(g, NomeDaFolha(p), Font, new Point((int)oxp, (int)(oyp - espaco / 2 - Font.Height / 2f)),
                         ativa ? tema.TextoDestaque : tema.TextoSecundario);
-                if (ativa)
+                DesenharControlesDaFolha(g, tema, p);
+                if (ativa && N > 1)
                     using (var borda = new Pen(Color.FromArgb(160, tema.Destaque), 2))
                         g.DrawRectangle(borda, oxp - 3, oyp - 3, (float)(papel.LarguraMm * ep) + 6, alt + 6);
             }
@@ -94,6 +96,7 @@ sealed partial class PreviewPagina
         var estado = g.Save();
         g.TranslateTransform(ox, oy);
         g.ScaleTransform(escala, escala);
+        if (!soPecas && GradeMontagem != null) RenderizadorPoster.DesenharMargemExterna(g, GradeMontagem);
         // O que passa do papel não aparece (nem sai na impressão); a parte de fora da peça selecionada é
         // desenhada apagada depois (DesenharForaDoPapel).
         if (!soPecas) g.IntersectClip(new RectangleF(0, 0, (float)papel.LarguraMm, (float)papel.AlturaMm));
@@ -110,17 +113,11 @@ sealed partial class PreviewPagina
         if (!soPecas && MarcasSilhouette is { } marcas) DesenharMarcasSilhouette(g, papel, marcas, escala);
 
         g.InterpolationMode = _zoom > 1.5f ? InterpolationMode.HighQualityBicubic : InterpolationMode.HighQualityBilinear;
-        Renderizador.DesenharPagina(g, papel, celulas, Preset!, pecas,
-            (item, rotacao, pos) =>
-            {
-                // Largura que a foto INTEIRA teria na tela: escolhe a versão reduzida certa (pinta bem mais rápido).
-                double larguraFoto = EncaixeImagem.Girado(item.LarguraPx, item.AlturaPx, rotacao).Largura;
-                double naTela = pos.Destino.Largura * escala * larguraFoto / Math.Max(1e-9, pos.Origem.Largura);
-                return item.ObterPreview(rotacao, naTela);
-            },
+        Renderizador.DesenharPagina(g, papel, celulas, Preset!, pecas, Renderizador.PreviewNaEscala(escala),
             larguraLinhaCorteMm: 1f / escala, linhasAteBorda: LinhasAteBorda, mostrarCelulasVazias: true,
             giros: giros, esticando: esticando, esticandoCorta: esticarCorta,
             fotoFixa: esticando != null && _secoIndice >= 0 ? FotoFixaDoCorteSeco : null);
+        if (!soPecas && GradeMontagem != null) RenderizadorPoster.DesenharGradeDaMontagem(g, GradeMontagem, 1f / escala);
         g.Restore(estado);
     }
 
@@ -169,6 +166,16 @@ sealed partial class PreviewPagina
         float lp = (float)(l * escala), ap = (float)(a * escala);
         using (var clipFundo = Tema.Arredondado(new RectangleF(0, 0, Width - 1, Height - 1), 20))
             g.SetClip(clipFundo);
+        if (vp.Separadas != null)
+        {
+            var antes = g.Save();
+            g.TranslateTransform(ox, oy);
+            g.ScaleTransform(escala, escala);
+            g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+            RenderizadorPoster.DesenharSeparadas(g, vp.Plano, 1f / escala, tema.Escuro, f => vp.Separadas(g, f, escala));
+            g.Restore(antes);
+            return;
+        }
         using (var sombra = new SolidBrush(Color.FromArgb(tema.Escuro ? 120 : 45, 0, 0, 0)))
             g.FillRectangle(sombra, ox + 3, oy + 4, lp, ap);
         g.FillRectangle(Brushes.White, ox, oy, lp, ap);
@@ -180,6 +187,7 @@ sealed partial class PreviewPagina
         var img = vp.Item.ObterPreview(vp.Item.Rotacao);
         if (vp.VisaoGeral)
         {
+            RenderizadorPoster.DesenharMargemExterna(g, vp.Plano);
             RenderizadorPoster.DesenharVisaoGeral(g, vp.Plano, vp.Folha, img, vp.Item.LarguraGirada, 1f / escala, tema.Destaque);
         }
         else
@@ -227,16 +235,18 @@ sealed partial class PreviewPagina
             return;
         }
 
-        using (var contorno = new Pen(Color.FromArgb(90, tema.Destaque), 1) { DashStyle = DashStyle.Dash })
-        // Como no Canva: contorno grosso e bem visível na peça sob o mouse e mais ainda na selecionada.
+        // Como no Canva: contorno só na peça sob o mouse e, mais forte, na selecionada. As outras ficam limpas
+        // (22/12/2026: o tracejado em volta de todas parecia um contorno já aplicado).
         using (var sobMouse = new Pen(tema.Destaque, 2.5f) { LineJoin = LineJoin.Round })
         using (var selecionada = new Pen(tema.Destaque, 3) { LineJoin = LineJoin.Round })
         {
             var sobGrupo = _sobMouse >= 0 && _acao == Acao.Nenhuma ? ComGrupo(_sobMouse).ToHashSet() : [];
             for (int i = 0; i < Ocupadas; i++)
             {
+                bool sel1 = _selecao.Contains(i);
+                if (!sel1 && !sobGrupo.Contains(i)) continue;
                 using var forma = ContornoNaTela(i); // segue cantos arredondados/forma e o giro
-                g.DrawPath(_selecao.Contains(i) ? selecionada : sobGrupo.Contains(i) ? sobMouse : contorno, forma);
+                g.DrawPath(sel1 ? selecionada : sobMouse, forma);
             }
         }
 

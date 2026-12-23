@@ -28,6 +28,7 @@ sealed class AtalhosForm : Form
             ("Ctrl+C · Ctrl+X · Ctrl+V", "Copiar · recortar · colar"),
             ("Ctrl+Alt+C · Ctrl+Alt+V", "Copiar estilo · colar estilo"),
             ("Ctrl+Z · Ctrl+Y", "Desfazer · refazer"),
+            ("Ctrl+K", "Procurar uma ferramenta"),
         ]),
         ("Folhas",
         [
@@ -36,7 +37,7 @@ sealed class AtalhosForm : Form
             ("Rodinha · Shift + rodinha", "Rolar · rolar para o lado"),
             ("Ctrl + rodinha · Ctrl+ − 0", "Zoom · ver a folha inteira"),
             ("Botão do meio", "Arrastar a visão"),
-            ("F11", "Tela cheia"),
+            ("F9 · F11", "Esconder a lista e o painel · tela cheia"),
         ]),
         ("Arquivo",
         [

@@ -16,7 +16,7 @@ sealed partial class MainForm
     private ContextMenuStrip MontarMenuArquivo()
     {
         var menu = new ContextMenuStrip { ShowImageMargin = false, Font = Tema.Fonte(10) };
-        void Item(string texto, string atalho, Action acao)
+        void Item(string texto, string? atalho, Action acao)
         {
             var mi = new ToolStripMenuItem(texto) { ShortcutKeyDisplayString = atalho };
             mi.Click += (_, _) => acao();
@@ -31,14 +31,6 @@ sealed partial class MainForm
         Item("💾  Salvar projeto", "Ctrl+S", () => SalvarProjeto(comoNovo: false));
         Item("💾  Salvar projeto como…", "Ctrl+Shift+S", () => SalvarProjeto(comoNovo: true));
         Item("✦  Salvar como modelo…", null, SalvarComoModelo);
-        menu.Items.Add(new ToolStripSeparator());
-        Item("📄  Exportar PDF (qualidade máxima)…", "Ctrl+E", ExportarPdfDialogo);
-        Item("🖼  Exportar PNG (fundo transparente)…", "Ctrl+Shift+E", () => ExportarImagemDialogo(jpeg: false));
-        Item("🖼  Exportar JPEG (alta qualidade)…", "Ctrl+Shift+J", () => ExportarImagemDialogo(jpeg: true));
-        Item("✂  Exportar para o Silhouette Studio (PNG na medida)…", null, () => ExportarImagemDialogo(jpeg: false, studio: true));
-        Item("✂  Exportar para o Silhouette Studio com linhas de corte (DXF + PNG)…", null, () => ExportarImagemDialogo(jpeg: false, dxf: true));
-        Item("✂  Exportar SVG (Silhouette Designer, Inkscape)…", null, () => ExportarImagemDialogo(jpeg: false, svg: true));
-        Item("⭳  Baixar só o que está selecionado…", "Ctrl+Alt+E", ExportarSelecaoDialogo);
         menu.Opening += (_, _) =>
         {
             var p = Tema.Atual;
@@ -174,7 +166,8 @@ sealed partial class MainForm
             Altura = kv.Value.Altura,
             Giro = _girosPeca.TryGetValue(kv.Key, out var g) ? g : 0,
         }).ToList(),
-        ModoPoster = _modoPoster,
+        ModoPoster = AbaPoster,
+        Montagem = _montandoPoster ? _quadro : null,
         Colunas = _numColunas.Value,
         Linhas = _numLinhas.Value,
         PorTamanho = _posterPorTamanho,
@@ -308,7 +301,7 @@ sealed partial class MainForm
                 dados.ModoPoster, Limitar(_numColunas, dados.Colunas), Limitar(_numLinhas, dados.Linhas), dados.PorTamanho,
                 Limitar(_numLarguraFinal, dados.LarguraFinal), dados.PosterCortar, dados.Emendas,
                 new ConfigLivre(Math.Clamp(dados.LivreModo, 0, 3), dados.LivreLargura, dados.LivreAltura, dados.LivreQuantidade, dados.LivreRedondo, dados.LivreTravada, dados.LivreJuntar),
-                dados.FrenteVerso, dados.MargemCurta, dados.Verso180, dados.FolhasEmBranco);
+                dados.FrenteVerso, dados.MargemCurta, dados.Verso180, dados.FolhasEmBranco, Montagem: dados.ModoPoster ? dados.Montagem : null);
             Restaurar(estado);
             // O Restaurar recalcula a grade (pode ter apagado os ajustes): devolve as peças para onde estavam.
             foreach (var (chave, r) in ajustes) _ajustes[chave] = r;
@@ -332,7 +325,7 @@ sealed partial class MainForm
             MessageBox.Show(this, "Adicione imagens antes de exportar.", "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        if (_modoPoster ? _folhasPoster.Count == 0 : _layout.PorFolha == 0) return;
+        if (!TemFolhaParaSair) return;
         if (!EscolherFolhas("Exportar PDF", out var escolhidas)) return;
         var nomeBase = _arquivoProjeto != null ? Path.GetFileNameWithoutExtension(_arquivoProjeto) : $"FotoPrint {DateTime.Now:dd-MM-yyyy HHmm}";
         using var dlg = new SaveFileDialog
@@ -349,7 +342,13 @@ sealed partial class MainForm
         int paginas;
         try
         {
-            if (_modoPoster)
+            if (_montandoPoster)
+            {
+                var folhas = FolhasDaMontagem().Where((_, i) => escolhidas == null || escolhidas.Contains(i)).ToList();
+                ExportarPdf.Montagem(dlg.FileName, folhas, _swEmendas.Checked);
+                paginas = folhas.Count;
+            }
+            else if (_modoPoster)
             {
                 var folhas = _folhasPoster.Where((_, i) => escolhidas == null || escolhidas.Contains(i)).ToList();
                 ExportarPdf.Poster(dlg.FileName, folhas, _swEmendas.Checked);
@@ -432,8 +431,8 @@ sealed partial class MainForm
             MessageBox.Show(this, "Adicione imagens antes de exportar.", "FotoPrint", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        if (_modoPoster ? _folhasPoster.Count == 0 : _layout.PorFolha == 0) return;
-        if ((svg || dxf || studio) && _modoPoster)
+        if (!TemFolhaParaSair) return;
+        if ((svg || dxf || studio) && AbaPoster)
         {
             Avisar("A exportação para o Silhouette é só para as folhas de fotos (não para o pôster).");
             return;
@@ -442,7 +441,7 @@ sealed partial class MainForm
         if (!EscolherFolhas("Exportar " + formato, out var escolhidas)) return;
         // Números das folhas (a partir de 0) como aparecem na tela: o arquivo leva o número dela ("folha 03").
         var numeros = escolhidas ?? Enumerable.Range(0, TotalFolhasParaEscolher).ToList();
-        int folhas = _modoPoster ? numeros.Count : PaginasDasFolhas(escolhidas).Count;
+        int folhas = AbaPoster ? numeros.Count : PaginasDasFolhas(escolhidas).Count;
         var nomeBase = _arquivoProjeto != null ? Path.GetFileNameWithoutExtension(_arquivoProjeto) : $"FotoPrint {DateTime.Now:dd-MM-yyyy HHmm}";
         using var dlg = new SaveFileDialog
         {
@@ -458,16 +457,17 @@ sealed partial class MainForm
         var arquivo = dlg.FileName;
         bool emendas = _swEmendas.Checked, linhasBorda = _swLinhasBorda.Checked;
         var folhasPoster = _folhasPoster.Where((_, i) => numeros.Contains(i)).ToList();
+        var folhasMontadas = FolhasDaMontagem().Where((_, i) => numeros.Contains(i)).ToList();
         var papel = _layout.Papel;
         var preset = _presetEfetivo;
-        var idx = _modoPoster ? [] : PaginasDasFolhas(escolhidas);
+        var idx = AbaPoster ? [] : PaginasDasFolhas(escolhidas);
         var paginas = idx.Select(i => _paginas[i].ToList()).ToList();
         var celulas = idx.Select(CelulasDaPagina).ToList();
         var giros = idx.Select(GiroDasPecas).ToList();
-        bool poster = _modoPoster;
+        bool poster = _modoPoster, montado = _montandoPoster;
         // Nome de cada arquivo com o número da folha na tela (no frente e verso, a página: frente 1 = 1, verso 1 = 2...).
-        var numerosArquivo = poster ? numeros : idx;
-        int totalNumeros = poster ? _folhasPoster.Count : _paginas.Count;
+        var numerosArquivo = poster || montado ? numeros : idx;
+        int totalNumeros = poster || montado ? TotalFolhasParaEscolher : _paginas.Count;
 
         Cursor = Cursors.WaitCursor;
         _resumoLista.Text = $"Exportando {folhas} folha(s) em {formato}...";
@@ -478,6 +478,8 @@ sealed partial class MainForm
                 ? ExportarPng.Silhouette(arquivo, papel, preset, paginas, celulas, giros, numerosArquivo, totalNumeros, comDxf: dxf)
                 : svg
                 ? ExportarPng.Svg(arquivo, papel, preset, paginas, celulas, giros, numerosArquivo, totalNumeros)
+                : montado
+                ? ExportarPng.Montagem(arquivo, folhasMontadas, emendas, jpeg, numerosArquivo, totalNumeros)
                 : poster
                 ? ExportarPng.Poster(arquivo, folhasPoster, emendas, jpeg, numerosArquivo, totalNumeros)
                 : ExportarPng.Fotos(arquivo, papel, preset, paginas, celulas, giros, linhasBorda, jpeg, numerosArquivo, totalNumeros));

@@ -317,7 +317,7 @@ sealed partial class MainForm
     {
         try
         {
-            var fonte = FontePreviaImpressao();
+            var fonte = FonteDaTela();
             if (_modoPoster ? _folhasPoster.Count == 0 : _paginas.Count == 0) return null;
             var (l, a) = fonte.Tamanho(0);
             if (l <= 0 || a <= 0) return null;
@@ -331,14 +331,8 @@ sealed partial class MainForm
             g.ScaleTransform(escala, escala);
             if (_modoPoster) fonte.Desenhar(g, 0, escala);
             else
-                Renderizador.DesenharPagina(g, _layout.Papel, CelulasDaPagina(0), _presetEfetivo, _paginas[0],
-                    (item, rotacao, pos) =>
-                    {
-                        double larguraFoto = EncaixeImagem.Girado(item.LarguraPx, item.AlturaPx, rotacao).Largura;
-                        double naTela = pos.Destino.Largura * escala * larguraFoto / Math.Max(1e-9, pos.Origem.Largura);
-                        return item.ObterPreview(rotacao, naTela);
-                    },
-                    larguraLinhaCorteMm: Math.Max(0.1f, 1f / escala), linhasAteBorda: _swLinhasBorda.Checked, mostrarCelulasVazias: true,
+                Renderizador.DesenharPagina(g, _layout.Papel, CelulasDaPagina(0), _presetEfetivo, _paginas[0], Renderizador.PreviewNaEscala(escala),
+                    larguraLinhaCorteMm: Math.Max(0.1f, 1f / escala), linhasAteBorda: GuiasAteBorda, mostrarCelulasVazias: true,
                     giros: GiroDasPecas(0));
             return bmp;
         }

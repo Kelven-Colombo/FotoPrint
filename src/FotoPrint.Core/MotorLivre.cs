@@ -108,6 +108,44 @@ public static class MotorLivre
     }
 
     /// <summary>
+    /// "Juntar tudo na mesma folha": todas as peças numa folha só, na ordem da lista ou, se só assim couber, das mais altas
+    /// para as mais baixas. A escala é 1 quando cabem no tamanho que têm; senão, a maior com que todas cabem (a mesma para
+    /// todas; o espaço entre elas acompanha). Os índices da folha são os da lista. Null se nem pequenas elas cabem.
+    /// </summary>
+    public static (double Escala, FolhaLivre Folha)? JuntarNumaFolha(IReadOnlyList<(double Largura, double Altura)> pecas, Retangulo area,
+        double espacamentoMm, IReadOnlyList<Retangulo>? zonasProibidas = null)
+    {
+        if (pecas.Count == 0 || area.Largura <= 0 || area.Altura <= 0) return null;
+        var naOrdem = Enumerable.Range(0, pecas.Count).ToList();
+        var porAltura = naOrdem.OrderByDescending(i => pecas[i].Altura).ToList();
+
+        FolhaLivre? Tentar(double escala)
+        {
+            foreach (var ordem in new[] { naOrdem, porAltura })
+            {
+                var folhas = Empacotar(ordem.Select(i => (pecas[i].Largura * escala, pecas[i].Altura * escala)).ToList(), area, espacamentoMm * escala, null, zonasProibidas);
+                if (folhas.Count != 1 || folhas[0].Indices.Count != pecas.Count) continue;
+                var folha = new FolhaLivre();
+                folha.Indices.AddRange(folhas[0].Indices.Select(k => ordem[k]));
+                folha.Molduras.AddRange(folhas[0].Molduras);
+                return folha;
+            }
+            return null;
+        }
+
+        if (Tentar(1) is { } inteira) return (1, inteira);
+        (double Escala, FolhaLivre Folha)? melhor = null;
+        double cabe = 0, naoCabe = 1;
+        for (int k = 0; k < 24; k++)
+        {
+            double meio = (cabe + naoCabe) / 2;
+            if (Tentar(meio) is { } folha) { melhor = (meio, folha); cabe = meio; }
+            else naoCabe = meio;
+        }
+        return melhor;
+    }
+
+    /// <summary>
     /// Como o <see cref="Empacotar"/>, mas desviando das zonas proibidas (cantos das marcas do Silhouette): cada peça
     /// vai no primeiro lugar livre da linha (pulando a zona), linhas de cima para baixo. No fim, cada linha e o bloco são
     /// centralizados só se isso não puser nenhuma peça numa zona.

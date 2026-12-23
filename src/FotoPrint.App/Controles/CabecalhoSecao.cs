@@ -13,6 +13,11 @@ sealed class CabecalhoSecao : Control
     private string _resumo = "";
 
     public event EventHandler? Alternou;
+    /// <summary>Ícone de traço à esquerda do título (vazio = sem ícone).</summary>
+    public string Icone { get; init; } = "";
+    private bool _destacado;
+    /// <summary>Contorno aceso por um instante (o "Procurar" trouxe a pessoa até aqui).</summary>
+    public bool Destacado { get => _destacado; set { _destacado = value; Invalidate(); } }
     public bool Aberta { get => _aberta; set { _aberta = value; Height = Tema.E(value || _resumo.Length == 0 ? 48 : 64); Invalidate(); } }
     public string Resumo { get => _resumo; set { _resumo = value; Aberta = _aberta; } }
     /// <summary>Resumo em amarelo (ex.: margem de segurança desligada).</summary>
@@ -51,12 +56,18 @@ sealed class CabecalhoSecao : Control
         g.Clear(_sobre ? p.SuperficieHover : p.Superficie);
         var linha = TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter;
         bool comResumo = !_aberta && _resumo.Length > 0;
-        int x = Tema.E(16);
-        TextRenderer.DrawText(g, Text, Tema.Fonte(11, FontStyle.Bold), new Rectangle(x, comResumo ? Tema.E(6) : 0, Width - Tema.E(60), comResumo ? Tema.E(30) : Height),
+        int x = Tema.E(14);
+        if (Icone.Length > 0)
+        {
+            int lado = Tema.E(18);
+            Icones.Desenhar(g, Icone, new RectangleF(x, (Height - lado) / 2f, lado, lado), _aberta ? p.TextoDestaque : p.TextoSecundario);
+            x += Tema.E(28);
+        }
+        TextRenderer.DrawText(g, Text, Tema.Fonte(10.5f, FontStyle.Bold), new Rectangle(x, comResumo ? Tema.E(6) : 0, Width - x - Tema.E(42), comResumo ? Tema.E(30) : Height),
             p.Texto, linha | TextFormatFlags.NoPadding);
         Icones.Desenhar(g, _aberta ? "▾" : "▸", new RectangleF(Width - Tema.E(36), (Height - Tema.E(18)) / 2f, Tema.E(18), Tema.E(18)), p.TextoSecundario);
         if (comResumo)
-            TextRenderer.DrawText(g, _resumo, Tema.Fonte(8.75f), new Rectangle(x, Tema.E(34), Width - Tema.E(60), Tema.E(20)),
+            TextRenderer.DrawText(g, _resumo, Tema.Fonte(8.75f), new Rectangle(x, Tema.E(33), Width - x - Tema.E(42), Tema.E(20)),
                 ResumoAlerta ? p.AvisoTexto : p.TextoSecundario, linha | TextFormatFlags.NoPadding);
         if (Focused && ShowFocusCues)
             using (var pen = new Pen(p.Foco))
@@ -66,5 +77,10 @@ sealed class CabecalhoSecao : Control
                 g.DrawPath(pen, pf);
             }
         Tema.PintarContorno(g, this, emCima: true, embaixo: !_aberta);
+        if (!_destacado) return;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using var aceso = new Pen(p.Foco, 2);
+        using var forma = Tema.Arredondado(new RectangleF(1, 1, Width - 3, Height - 3), Tema.RaioCartao);
+        g.DrawPath(aceso, forma);
     }
 }

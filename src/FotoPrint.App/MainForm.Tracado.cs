@@ -214,20 +214,14 @@ public partial class MainForm
 
     /// <summary>Aba Recorte: igual à de Fotos (mesma folha e tamanhos), com o bloco do traçado em cima.</summary>
     private bool _modoRecorte;
-    private FlowLayoutPanel _blocoRecorte = null!;
+    private SecaoPainel _blocoRecorte = null!;
     private Interruptor? _swTracar, _swTracarBranco, _swTracarLinha;
     private DeslizadorComNumero? _distTracar;
     private Label? _alvoTracar, _avisoTracar;
     private bool _atualizandoRecorte;
 
     /// <summary>O bloco nasce vazio (com a janela, antes da escala) e é preenchido na primeira vez que a aba abre.</summary>
-    private FlowLayoutPanel MontarBlocoRecorte()
-    {
-        var bloco = Bloco(new Padding(16, 14, 16, 16));
-        bloco.Margin = new Padding(0, 0, 0, 10);
-        bloco.Visible = false;
-        return bloco;
-    }
+    private static SecaoPainel MontarBlocoRecorte() => new("✂", "Linha de corte da máquina", aberta: true) { Visible = false };
 
     private void PreencherBlocoRecorte()
     {
@@ -260,16 +254,9 @@ public partial class MainForm
             Text = "⚠ Estas fotos não têm fundo transparente: o traçado fica no formato da peça. Use PNG sem fundo.",
             Margin = new Padding(0, Tema.E(4), 0, Tema.E(4)),
         };
-        var btnStudio = new Botao { Text = "✂  Exportar para o Silhouette Studio", Estilo = EstiloBotao.Primario, Width = largura, Height = Tema.E(42), Margin = new Padding(0, Tema.E(10), 0, Tema.E(4)) };
+        var btnStudio = new Botao { Text = "✂  Exportar para o Silhouette Studio", Estilo = EstiloBotao.Secundario, Width = largura, Height = Tema.E(42), Margin = new Padding(0, Tema.E(10), 0, Tema.E(4)) };
         dicas.SetToolTip(btnStudio, "Um PNG por folha, no tamanho exato da folha (300 DPI, sem fundo).\nNo Studio ele entra em X 0 / Y 0 com as fotos no mesmo lugar do FotoPrint.");
         btnStudio.Click += (_, _) => ExportarImagemDialogo(jpeg: false, studio: true);
-        var btnDxf = new Botao { Text = "⭳  PNG + linhas de corte prontas (DXF)", Estilo = EstiloBotao.Fantasma, Width = largura, Height = Tema.E(36) };
-        dicas.SetToolTip(btnDxf, "O mesmo PNG e um .dxf com o corte feito aqui (sem traçar no Studio).\nNo Studio: abrir DXF \"Como está\" e mesclar o PNG.");
-        btnDxf.Click += (_, _) => ExportarImagemDialogo(jpeg: false, dxf: true);
-        var btnSvg = new Botao { Text = "⭳  SVG (Silhouette Designer, Inkscape)", Estilo = EstiloBotao.Fantasma, Width = largura, Height = Tema.E(36) };
-        dicas.SetToolTip(btnSvg, "Um arquivo só por folha, com as fotos e as linhas de corte. O Silhouette Studio só abre SVG na Designer Edition.");
-        btnSvg.Click += (_, _) => ExportarImagemDialogo(jpeg: false, svg: true);
-
         // Margem da folha: a das marcas do Print & Cut do Studio (padrão) ou a normal (retângulo).
         var segMargem = new Segmentado { Opcoes = ["Marcas do Silhouette", "Normal"], Width = largura, Height = Tema.E(34),
             Selecionado = _config.RecorteMargemNormal ? 1 : 0, Font = Tema.Fonte(9.5f), Margin = new Padding(0, Tema.E(2), 0, Tema.E(6)) };
@@ -295,10 +282,8 @@ public partial class MainForm
         distInset.Concluiu += (_, _) => SalvarConfig();
         distComp.Concluiu += (_, _) => SalvarConfig();
 
-        _blocoRecorte.Controls.AddRange([
-            Texto("Margem da folha", forte: true),
-            segMargem, rotInset, distInset, rotComp, distComp,
-            Texto("Corte da Silhouette", forte: true),
+        _secMarcas.Preencher(segMargem, rotInset, distInset, rotComp, distComp);
+        _blocoRecorte.Preencher([
             Texto("O corte da máquina, como o \"Traçar\" do Studio: acompanha a borda das figuras de PNG sem fundo. Não sai na impressão."),
             _alvoTracar,
             Linha("Traçar a figura", _swTracar, "Ligado: o corte segue a figura (a parte transparente do PNG fica de fora).\nDesligado: o corte é a peça."),
@@ -307,7 +292,7 @@ public partial class MainForm
             Linha("Borda branca (adesivo)", _swTracarBranco, DicaBranco),
             .. ControlesLinhaAdesivo(largura, dicas),
             Linha("Ver o corte na tela (vermelho)", _swTracarLinha, DicaLinhaVermelha),
-            _avisoTracar, btnStudio, btnDxf, btnSvg,
+            _avisoTracar, btnStudio, Texto("DXF com as linhas prontas e SVG: botão Exportar, em cima."),
         ]);
 
         _swTracar.CheckedChanged += (_, _) =>
@@ -340,6 +325,8 @@ public partial class MainForm
             _preview.Invalidate();
         };
         Tema.Aplicar(_blocoRecorte);
+        Tema.Aplicar(_secMarcas);
+        AtualizarResumoOpcoes();
         AtualizarBlocoRecorte();
     }
 

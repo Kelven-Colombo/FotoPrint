@@ -8,9 +8,12 @@ sealed partial class MainForm
 
     private TableLayoutPanel _raiz = null!;
     private Panel _painelEsquerdo = null!, _painelDireito = null!;
+    /// <summary>Na beirada da folha, trazem de volta a lateral escondida.</summary>
     private Botao _btnLista = null!, _btnLateral = null!;
-    private ToolTip _dicasLaterais = null!;
-    private const int LarguraLista = 304, LarguraLateral = 384, AlturaCabecalho = 62;
+    private Control _abaLista = null!, _abaLateral = null!;
+    /// <summary>Encolhe os textos da barra de cima quando falta espaço.</summary>
+    private Action? _conferirCabecalho;
+    private const int LarguraLista = 304, LarguraLateral = 384, AlturaCabecalho = 62, LarguraTrilho = 86;
     /// <summary>Larguras (a 100%) das laterais, puxadas com o mouse na divisa com a prévia; lembradas no config.</summary>
     private int _larguraLista = LarguraLista, _larguraLateral = LarguraLateral;
     private const int ListaMin = 240, ListaMax = 560, LateralMin = 330, LateralMax = 640;
@@ -24,7 +27,6 @@ sealed partial class MainForm
         int arrastando = -1, inicioX = 0, inicioLargura = 0;
         int Divisa(Point p)
         {
-            if (p.Y < _raiz.GetRowHeights()[0]) return -1;
             var colunas = _raiz.GetColumnWidths();
             int folga = Tema.E(10);
             if (_listaAberta && Math.Abs(p.X - colunas[0]) <= folga) return 0;
@@ -91,19 +93,47 @@ sealed partial class MainForm
         _painelEsquerdo.Visible = lista;
         _painelDireito.Visible = lateral;
         _raiz.ResumeLayout();
-        _btnLista.Text = lista ? "«" : "»";
-        _btnLateral.Text = lateral ? "»" : "«";
-        _btnImprimirTopo.Visible = !lateral && !_telaCheia; // o Imprimir da lateral sumiu junto: aparece em cima
-        _dicasLaterais.SetToolTip(_btnLista, lista ? "Esconder a lista de imagens (prévia maior)" : "Mostrar a lista de imagens");
-        _dicasLaterais.SetToolTip(_btnLateral, lateral ? "Esconder tamanhos e opções (prévia maior)" : "Mostrar tamanhos e opções");
+        _abaLista.Visible = !lista && !_telaCheia;
+        _abaLateral.Visible = !lateral && !_telaCheia;
+        _conferirCabecalho?.Invoke();
+        PedirAtualizarPosicao();
+    }
+
+    private void MostrarLaterais(bool lista, bool painel)
+    {
+        (_listaAberta, _lateralAberta) = (lista, painel);
+        (_config.ListaRecolhida, _config.LateralRecolhida) = (!lista, !painel);
+        AplicarLaterais();
+        SalvarConfig();
+    }
+
+    /// <summary>F9: esconde a lista e o painel (folha maior) ou traz os dois de volta.</summary>
+    private void AlternarLaterais()
+    {
+        if (_telaCheia) return;
+        bool mostrar = !_listaAberta && !_lateralAberta;
+        MostrarLaterais(mostrar, mostrar);
+    }
+
+    /// <summary>"Repetir fotos", embaixo da lista: abre e fecha Completar folha e a multiplicação da lista.</summary>
+    private void AtualizarRepetir()
+    {
+        if (_btnRepetir == null || _btnCompletar == null) return; // ainda montando a tela
+        bool multiplicar = !_montandoPoster, completar = !AbaPoster && !_soltas;
+        _linhaMultiplicador.Visible = multiplicar;
+        _btnCompletar.Visible = completar;
+        _btnRepetir.Visible = multiplicar || completar;
+        bool aberto = _config.RepetirAberto;
+        _painelRepetir.Height = !aberto ? 0 : (multiplicar ? _linhaMultiplicador.Height : 0) + (completar ? _btnCompletar.Height : 0);
+        _btnRepetir.Estilo = aberto || Multiplicador > 1 ? EstiloBotao.Ligado : EstiloBotao.Fantasma;
+        _btnRepetir.Text = Multiplicador > 1 ? $"⧉  Repetir fotos: ×{Multiplicador}  ▾" : "⧉  Repetir fotos  ▾";
     }
 
     private bool _telaCheia;
     private FormWindowState _estadoAntesTelaCheia;
     private Rectangle _limitesAntesTelaCheia;
     private Panel _cabecalho = null!, _centro = null!, _barraCentro = null!;
-    private Control _barraZoom = null!, _barraPaginas = null!;
-    private Botao _btnImprimirTopo = null!;
+    private Control _barraZoom = null!, _barraPaginas = null!, _barraSairCheia = null!;
     private Label? _avisoTelaCheia;
     private System.Windows.Forms.Timer? _timerAviso;
 
@@ -136,16 +166,17 @@ sealed partial class MainForm
             else WindowState = FormWindowState.Maximized;
         }
         bool menus = !_telaCheia;
-        _raiz.RowStyles[0].Height = menus ? Med(AlturaCabecalho) : 0;
-        _cabecalho.Visible = _barraZoom.Visible = _barraPaginas.Visible = _abas.Visible = menus;
+        _barraSairCheia.Visible = _telaCheia;
+        _cabecalho.Visible = _segModo.Visible = _barraZoom.Visible = _barraPaginas.Visible = _abas.Visible = menus;
         _miniaturas.Visible = menus && _config.MiniaturasAbertas;
         _centro.Margin = menus ? Tema.E(new Padding(6, 10, 6, 10)) : Padding.Empty;
         if (menus) AplicarLaterais();
         else
         {
             _raiz.ColumnStyles[0].Width = _raiz.ColumnStyles[2].Width = 0;
-            _painelEsquerdo.Visible = _painelDireito.Visible = false;
+            _painelEsquerdo.Visible = _painelDireito.Visible = _abaLista.Visible = _abaLateral.Visible = false;
         }
+        _faixaVisao.Visible = menus && AbaPoster;
         _raiz.ResumeLayout();
         ResumeLayout();
         _preview.DefinirZoom(1f);
@@ -209,7 +240,6 @@ sealed partial class MainForm
 
     public void ReaplicarTema()
     {
-        AtualizarTextoTema();
         Tema.Aplicar(this);
     }
 
@@ -295,7 +325,8 @@ sealed partial class MainForm
             {
                 var antes = linhas.Select(l => ((LinhaImagem)l).Item).ToList();
                 var itens = ordem.Select(j => antes[j]).ToList();
-                TrocarLugaresPelaOrdem(antes, itens);
+                // No Livre a lista são as camadas: muda só quem fica por cima. Nos tamanhos prontos, as fotos trocam de lugar.
+                if (!ModoLivreElementos) TrocarLugaresPelaOrdem(antes, itens);
                 _itens.Clear();
                 _itens.AddRange(itens);
                 RecriarLinhas();

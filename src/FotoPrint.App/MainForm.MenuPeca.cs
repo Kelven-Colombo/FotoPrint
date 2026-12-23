@@ -12,7 +12,7 @@ sealed partial class MainForm
     /// </summary>
     private List<(ItemImagem Item, int Copias)> PecasPorFoto(IReadOnlyList<int> indices)
     {
-        int mult = (int)_multiplicador.Value;
+        int mult = Multiplicador;
         var pecas = _preview.Pecas;
         return indices.Where(i => i >= 0 && i < pecas.Count)
             .GroupBy(i => pecas[i])
@@ -24,30 +24,40 @@ sealed partial class MainForm
         MostrarMenu(MontarMenuPeca(indices), _preview, ponto);
 
     /// <summary>
-    /// Menu da peça, organizado como o do Canva: editar (copiar, colar, duplicar, excluir) · organizar (camada,
-    /// alinhar à página, agrupar, posição) · a foto (girar, espelhar, recortar, encaixe) · folha.
-    /// Também usado no botão direito das linhas da lista e no ⋯ da barra flutuante.
+    /// Menu da peça: o de todo dia na frente (ajustar, girar, duplicar, excluir, copiar e colar) e o resto em "Mais".
+    /// Tudo daqui também está na aba Foto do painel. Usado no botão direito, no "⋯" da barra flutuante, na lista e nas camadas.
     /// </summary>
-    private ContextMenuStrip MontarMenuPeca(IReadOnlyList<int> indices)
+    private ContextMenuStrip MontarMenuPeca(IReadOnlyList<int> indices) => MontarMenuPeca(indices, daLista: false).Pronto();
+
+    private MenuCanva MontarMenuPeca(IReadOnlyList<int> indices, bool daLista)
     {
         var alvo = PecasPorFoto(indices);
         var m = new MenuCanva();
-        if (alvo.Count == 0) return m.Pronto();
+        if (alvo.Count == 0) return m;
         int pecas = indices.Count;
+        var fotos = alvo.Select(a => a.Item).ToList();
         bool temOutrasCopias = alvo.Any(a => a.Item.Copias > a.Copias);
         string qual = pecas == 1 ? "esta foto" : $"estas {pecas} peças";
-        string mais = pecas == 1 ? "" : $" {pecas} peças";
+        string quantas = pecas == 1 ? "" : $" {pecas} peças";
         bool entreFolhas = !_modoPoster && PodeMexerEntreFolhas(avisar: false);
-
-        // Editar
-        m.Item("⎘", "Copiar" + mais, () => CopiarPecas(alvo, indices), "Ctrl+C");
-        m.Item("⇄", "Recortar" + mais, () => RecortarPecas(indices), "Ctrl+X", dica: "Tira da folha para colar em outra (Ctrl+V)");
-        m.Item("📋", "Colar", () => Colar(), "Ctrl+V", PodeColar());
-        m.Item("⧉", "Duplicar" + mais, () => DuplicarSelecao(indices), "Ctrl+D");
         bool naMoldura = indices.Any(i => i >= 0 && i < _preview.Pecas.Count && _preview.Pecas[i].NaMoldura);
-        m.Item("🗑", naMoldura ? (pecas == 1 ? "Tirar a foto da moldura" : "Excluir (as molduras ficam vazias)") : "Excluir" + mais,
+
+        // O de todo dia
+        if (pecas == 1)
+            m.Item("⬚", "Recortar / ajustar a foto", () => _preview.IniciarAjusteNaMoldura(indices[0]), "Duplo clique",
+                dica: "Arraste a foto e puxe os cantos para aumentar (Shift estica). \"Recortar\" na barra corta as bordas com proporções prontas.");
+        m.Item("↻", pecas == 1 ? "Girar a peça 90°" : "Girar as peças 90°", () => GirarPecasNaFolha(indices), "Ctrl+R");
+        m.Item("⧉", "Duplicar" + quantas, () => DuplicarSelecao(indices), "Ctrl+D");
+        m.Item("🗑", naMoldura ? (pecas == 1 ? "Tirar a foto da moldura" : "Excluir (as molduras ficam vazias)") : "Excluir" + quantas + (daLista ? " da folha" : ""),
             () => RemoverSelecao(indices), "Delete",
             dica: naMoldura ? "A moldura fica vazia no lugar. Delete de novo exclui a moldura." : null);
+        m.Linha();
+        m.Item("⎘", "Copiar" + quantas, () => CopiarPecas(alvo, indices), "Ctrl+C");
+        m.Item("⇄", "Recortar" + quantas, () => RecortarPecas(indices), "Ctrl+X", dica: "Tira da folha para colar em outra (Ctrl+V)");
+        m.Item("📋", "Colar", () => Colar(), "Ctrl+V", PodeColar());
+        m.Linha();
+
+        // Só quando faz sentido: molduras vazias por perto
         if (naMoldura && pecas == 1 && !_modoPoster)
             m.Item("◫", "Desanexar a foto da moldura", () => DesanexarDaMoldura(indices[0]),
                 dica: "A foto vira uma peça solta por cima e a moldura fica vazia embaixo");
@@ -59,14 +69,23 @@ sealed partial class MainForm
                 dica: fotosSel == 1 ? "Copia esta foto para todas as molduras vazias desta folha"
                     : "Uma foto em cada moldura vazia desta folha, na ordem de leitura (de cima para baixo, da esquerda para a direita)");
         }
-        m.Item("⭳", "Baixar" + (pecas == 1 ? " esta foto" : mais) + "…", ExportarSelecaoDialogo, "Ctrl+Alt+E",
-            dica: "Salva só o que está selecionado, em PNG, JPEG ou PDF, no tamanho das peças");
-        m.Item("🖌", "Copiar estilo", () => CopiarEstilo(indices), "Ctrl+Alt+C",
-            dica: "Guarda a moldura, os cantos e o jeito da foto no quadro para colar em outras fotos");
-        m.Item("🖌", "Colar estilo" + mais, () => ColarEstilo(indices), "Ctrl+Alt+V", _estiloCopiado != null);
+
+        // A foto no quadro e a moldura
+        var quadro = m.Sub("🖼", "Foto no quadro");
+        var geral = _swCortar.Checked ? Encaixe.Preencher : Encaixe.Ajustar;
+        bool cortadas = alvo.All(a => a.Item.EncaixeCom(geral) == Encaixe.Preencher);
+        bool esticadas = indices.Where(i => i < _preview.Pecas.Count).All(i => _preview.Pecas[i].EncaixeProprio == Encaixe.Esticar);
+        m.Item("◯", "Foto inteira (sem cortes)", () => DefinirCorteDasFotos(fotos, false), marcado: !cortadas && !esticadas, em: quadro);
+        m.Item("✂", "Preencher o quadro (corta as sobras)", () => DefinirCorteDasFotos(fotos, true), marcado: cortadas, em: quadro);
+        if (esticadas || _preview.PermitirEsticar)
+            m.Item("⤢", "Esticar (deformar)", () => { if (!esticadas) EsticarPecas(indices); }, marcado: esticadas, em: quadro,
+                dica: "Puxe as alças dos lados (ou Shift + canto) para esticar à vontade.");
+        if (pecas == 1 && fotos[0].Recorte != null) m.Item("↺", "Tirar o recorte", () => TirarRecorte(fotos[0]), em: quadro);
+        string? nomeMoldura = fotos[0].MolduraEstilo is { } mol ? (mol.Nome.Length > 0 ? mol.Nome : "Personalizada") : null;
+        m.Item("◙", "Moldura…", () => MostrarPopupMolduras(fotos), nomeMoldura, dica: "Polaroid, bordas, coração, estrela... e as suas");
         m.Linha();
 
-        // Organizar
+        // Na folha
         if (entreFolhas && _preview.Pecas.Count > 1)
         {
             var camada = m.Sub("🗂", "Camada");
@@ -75,10 +94,33 @@ sealed partial class MainForm
             m.Item("↓", "Recuar uma camada", () => MudarCamada(indices, -1), "Ctrl+PgDn", em: camada);
             m.Item("⇊", "Enviar para o fundo", () => MudarCamada(indices, -2), "Ctrl+Shift+PgDn", em: camada);
         }
+        if (entreFolhas && pecas >= 2) m.Item("▣", "Agrupar", () => AgruparSelecao(indices), "Ctrl+G");
+        if (TemGrupo(indices)) m.Item("◫", "Desagrupar", () => DesagruparSelecao(indices), "Ctrl+Shift+G");
+        if (TemTravada(indices) || PodeTravar)
+        {
+            bool travada = TemTravada(indices);
+            m.Item(travada ? "🔓" : "🔒", travada ? "Destravar" : "Travar", () => AlternarTrava(indices), "Alt+Shift+L",
+                dica: travada ? null : "A peça não sai do lugar, não muda de tamanho nem gira sem querer");
+        }
+        if (entreFolhas && (_paginas.Count > 1 || _soltas))
+        {
+            var enviar = m.Sub("➜", pecas == 1 ? "Enviar para a folha" : $"Enviar {pecas} peças para a folha");
+            for (int f = 0; f < _paginas.Count; f++)
+            {
+                if (f == _paginaAtual) continue;
+                int destino = f;
+                m.Item("📄", $"Folha {f + 1}", () => EnviarParaFolha(indices, destino), em: enviar);
+            }
+            if (_soltas) m.Item("+", "Nova folha (no fim)", () => EnviarParaFolha(indices, _paginas.Count), em: enviar);
+            if (enviar.DropDownItems.Count == 0) m.Menu.Items.Remove(enviar);
+        }
+
+        // O resto
+        var mais = m.Sub("…", "Mais");
         if (EditandoPagina)
         {
             // Como no Canva: uma peça (ou um grupo) alinha à folha; várias soltas, entre si.
-            var alinhar = m.Sub("⊟", _preview.AlinharEntreSi ? "Alinhar entre si" : "Alinhar à página");
+            var alinhar = m.Sub("⊟", _preview.AlinharEntreSi ? "Alinhar entre si" : "Alinhar à página", em: mais);
             void Alinhar(string ic, string texto, Alinhamento modo) => m.Item(ic, texto, () => AlinharSelecao(modo), em: alinhar);
             Alinhar("↔", "Ao centro", Alinhamento.CentroHorizontal);
             Alinhar("↕", "No meio", Alinhamento.Meio);
@@ -99,84 +141,30 @@ sealed partial class MainForm
                 Alinhar("▦", "Espaçar igual (fileiras e colunas)", Alinhamento.Equidistante);
             }
         }
-        if (entreFolhas && pecas >= 2) m.Item("▣", "Agrupar", () => AgruparSelecao(indices), "Ctrl+G");
-        if (TemGrupo(indices)) m.Item("◫", "Desagrupar", () => DesagruparSelecao(indices), "Ctrl+Shift+G");
-        if (TemTravada(indices) || PodeTravar)
-        {
-            bool travada = TemTravada(indices);
-            m.Item(travada ? "🔓" : "🔒", travada ? "Destravar" : "Travar", () => AlternarTrava(indices), "Alt+Shift+L",
-                dica: travada ? null : "A peça não sai do lugar, não muda de tamanho nem gira sem querer");
-        }
-        if (EditandoPagina) m.Item("📐", "Organizar e camadas…", () => AbrirPainelPosicao(), dica: "Medidas, posição, giro e a ordem das camadas");
-        m.Linha();
-
-        // A foto
-        m.Item("↻", pecas == 1 ? "Girar a peça 90°" : "Girar as peças 90°", () => GirarPecasNaFolha(indices), "Ctrl+R");
         m.Item("⟳", temOutrasCopias ? $"Girar a foto no quadro (só {qual})" : "Girar a foto no quadro", () =>
         {
-            if (indices.Count == 1 && temOutrasCopias && _multiplicador.Value == 1) GirarUmaPeca(indices[0]);
+            if (indices.Count == 1 && temOutrasCopias && Multiplicador == 1) GirarUmaPeca(indices[0]);
             else GirarPecas(alvo, todasAsCopias: false);
-        });
-        if (temOutrasCopias) m.Item("⟳", "Girar a foto no quadro (todas as cópias)", () => GirarPecas(alvo, todasAsCopias: true));
-        var espelhar = m.Sub("⇋", "Espelhar");
-        m.Item("⇋", "Na horizontal", () => EspelharPecas(indices, horizontal: true), em: espelhar);
-        m.Item("⇅", "Na vertical", () => EspelharPecas(indices, horizontal: false), em: espelhar);
-        if (pecas == 1)
-        {
-            m.Item("⬚", "Recortar / ajustar a foto", () => _preview.IniciarAjusteNaMoldura(indices[0]), "Duplo clique",
-                dica: "Arraste a foto e puxe os cantos para aumentar (Shift estica). \"Recortar\" na barra corta as bordas com proporções prontas.");
-            if (alvo[0].Item.Recorte != null) m.Item("↺", "Tirar o recorte", () => TirarRecorte(alvo[0].Item));
-        }
-        // Como a foto ocupa a peça: cortar para preencher (só destas fotos) ou esticar (deformar).
-        var quadro = m.Sub("🖼", "Foto no quadro");
-        var geral = _swCortar.Checked ? Encaixe.Preencher : Encaixe.Ajustar;
-        bool cortadas = alvo.All(a => a.Item.EncaixeCom(geral) == Encaixe.Preencher);
-        bool esticadas = indices.Where(i => i < _preview.Pecas.Count).All(i => _preview.Pecas[i].EncaixeProprio == Encaixe.Esticar);
-        m.Item("✂", "Cortar para preencher", () => DefinirCorteDasFotos(alvo.Select(a => a.Item), true), marcado: cortadas, em: quadro);
-        m.Item("◯", "Foto inteira (sem cortes)", () => DefinirCorteDasFotos(alvo.Select(a => a.Item), false),
-            marcado: !cortadas && !esticadas, em: quadro);
-        if (esticadas || _preview.PermitirEsticar)
-            m.Item("⤢", "Esticar (deformar)", () => { if (!esticadas) EsticarPecas(indices); }, marcado: esticadas, em: quadro,
-                dica: "Puxe as alças dos lados (ou Shift + canto) para esticar à vontade.");
-        // Linha de corte em volta só destas fotos (a chave dos Ajustes vale para todas).
-        {
-            var fotosLinha = alvo.Select(a => a.Item).Distinct().ToList();
-            bool comLinha = fotosLinha.All(i => i.ContornoCom(_swContorno.Checked));
-            m.Item("⌗", "Contorno da peça (impresso)", () => DefinirContornoDasPecas(indices, !comLinha), marcado: comLinha,
-                dica: "Liga ou desliga a linha impressa (para cortar à mão) só nesta(s) peça(s)");
-        }
+        }, em: mais);
+        if (temOutrasCopias) m.Item("⟳", "Girar a foto no quadro (todas as cópias)", () => GirarPecas(alvo, todasAsCopias: true), em: mais);
+        m.Item("⇋", "Espelhar na horizontal", () => EspelharPecas(indices, horizontal: true), em: mais);
+        m.Item("⇅", "Espelhar na vertical", () => EspelharPecas(indices, horizontal: false), em: mais);
+        m.Linha(mais);
         // Cantos arredondados, como no Canva: um deslizador com o valor (até ficar totalmente redondo).
         if (_presetEfetivo?.Formato != Formato.Circulo)
-        {
-            var fotos = alvo.Select(a => a.Item).ToList();
-            double atual = fotos.Count > 0 ? fotos[0].Arredondar : 0;
-            m.Item("▢", "Arredondar os cantos…", () => MostrarPopupCantos(fotos), atual > 0 ? $"{atual * 100:0}" : null,
-                dica: "Deslizador de 0 (retos) a 100 (totalmente redondo)");
-        }
-        {
-            var fotos = alvo.Select(a => a.Item).ToList();
-            string? nomeMoldura = fotos.Count > 0 ? fotos[0].MolduraEstilo is { } mol ? (mol.Nome.Length > 0 ? mol.Nome : "Personalizada") : null : null;
-            m.Item("✂", "Traçado da figura (Silhouette)…", () => MostrarPopupTracado(fotos, null),
-                fotos.Any(f => f.TracadoMm != null) ? "ligado" : null);
-            m.Item("◙", "Moldura…", () => MostrarPopupMolduras(fotos), nomeMoldura,
-                dica: "Polaroid, bordas, coração, estrela... e as suas (como no Canva)");
-        }
-        m.Linha();
-
-        // Folha
-        if (entreFolhas && (_paginas.Count > 1 || _soltas))
-        {
-            var enviar = m.Sub("➜", pecas == 1 ? "Enviar para a folha" : $"Enviar {pecas} peças para a folha");
-            for (int f = 0; f < _paginas.Count; f++)
-            {
-                if (f == _paginaAtual) continue;
-                int destino = f;
-                m.Item("📄", $"Folha {f + 1}", () => EnviarParaFolha(indices, destino), em: enviar);
-            }
-            if (_soltas) m.Item("+", "Nova folha (no fim)", () => EnviarParaFolha(indices, _paginas.Count), em: enviar);
-            if (enviar.DropDownItems.Count == 0) m.Menu.Items.Remove(enviar);
-        }
-        return m.Pronto();
+            m.Item("▢", "Arredondar os cantos…", () => MostrarPopupCantos(fotos), fotos[0].Arredondar > 0 ? $"{fotos[0].Arredondar * 100:0}" : null,
+                em: mais, dica: "Deslizador de 0 (retos) a 100 (totalmente redondo)");
+        bool comLinha = fotos.All(i => i.ContornoCom(_swContorno.Checked));
+        m.Item("⌗", "Contorno da peça (impresso)", () => DefinirContornoDasPecas(indices, !comLinha), marcado: comLinha, em: mais,
+            dica: "Liga ou desliga a linha impressa (para cortar à mão) só nesta(s) peça(s)");
+        m.Item("✂", "Traçado da figura (Silhouette)…", () => MostrarPopupTracado(fotos, null), fotos.Any(f => f.TracadoMm != null) ? "ligado" : null, em: mais);
+        m.Linha(mais);
+        m.Item("🖌", "Copiar estilo", () => CopiarEstilo(indices), "Ctrl+Alt+C", em: mais,
+            dica: "Guarda a moldura, os cantos e o jeito da foto no quadro para colar em outras fotos");
+        m.Item("🖌", "Colar estilo" + quantas, () => ColarEstilo(indices), "Ctrl+Alt+V", _estiloCopiado != null, em: mais);
+        m.Item("⭳", "Baixar" + (pecas == 1 ? " esta foto" : quantas) + "…", ExportarSelecaoDialogo, "Ctrl+Alt+E", em: mais,
+            dica: "Salva só o que está selecionado, em PNG, JPEG ou PDF, no tamanho das peças");
+        return m;
     }
 
     /// <summary>
@@ -224,12 +212,15 @@ sealed partial class MainForm
     {
         var p = Tema.Atual;
         menu.BackColor = p.Superficie;
-        foreach (ToolStripItem i in menu.Items) { i.BackColor = p.Superficie; i.ForeColor = p.Texto; }
-        foreach (var sub in menu.Items.OfType<ToolStripMenuItem>().SelectMany(m => m.DropDownItems.Cast<ToolStripItem>()))
+        void Pintar(ToolStripItemCollection itens)
         {
-            sub.BackColor = p.Superficie;
-            sub.ForeColor = p.Texto;
+            foreach (ToolStripItem i in itens)
+            {
+                (i.BackColor, i.ForeColor) = (p.Superficie, p.Texto);
+                if (i is ToolStripMenuItem { HasDropDownItems: true } sub) Pintar(sub.DropDownItems);
+            }
         }
+        Pintar(menu.Items);
         // Um menu só por vez: abrir outro (ou trocar de janela) fecha o anterior. Antes, ao voltar de outra janela,
         // o menu antigo podia ficar congelado na tela e o botão direito abria um segundo por cima.
         FecharMenuAberto();
@@ -251,7 +242,6 @@ sealed partial class MainForm
         _menuAberto = null;
     }
 
-    /// <summary>Botão direito no papel (fora das peças): colar e mexer na folha (nova, duplicar, excluir).</summary>
     /// <summary>
     /// Proporções do recorte (botão "Proporção ▾" da barra do recorte), como a "Taxa de proporção" do Fotos do
     /// Windows: forma livre, a da foto, a da peça (nos tamanhos prontos) e tamanhos de foto/documento.
@@ -287,21 +277,10 @@ sealed partial class MainForm
         MostrarMenu(m.Pronto(), _preview, ponto);
     }
 
+    /// <summary>Botão direito no papel (fora das peças): colar e mexer na folha.</summary>
     private void MostrarMenuFolha(Point ponto)
     {
         if (_modoPoster) return;
-        var m = new MenuCanva();
-        m.Item("📋", "Colar aqui", () => Colar(ponto), "Ctrl+V", PodeColar());
-        if (EditandoPagina && _preview.Pecas.Count > 0) m.Item("⛶", "Selecionar tudo", () => _preview.SelecionarTudo(), "Ctrl+A");
-        m.Linha();
-        m.Item("+", "Nova folha em branco abaixo", NovaFolhaEmBranco, "Ctrl+Enter", ModoLivreElementos || ProntoSimples);
-        m.Item("⧉", "Duplicar esta folha", DuplicarFolha, "Ctrl+Shift+D", _paginas.Count > 0);
-        m.Item("🗑", "Excluir esta folha", ExcluirFolha, null, _paginas.Count > 0);
-        m.Linha();
-        var vazias = m.Sub("◙", "Adicionar moldura vazia aqui");
-        foreach (var (nome, estilo, l, a) in ModelosVazios)
-            m.Item("◙", nome, () => AdicionarMolduraVazia(estilo, l, a, ponto), em: vazias);
-        if (_paginas.Count > 0 && !_modoPoster) m.Item("🗂", "Camadas desta folha…", () => AbrirPainelPosicao(camadas: true));
-        MostrarMenu(m.Pronto(), _preview, ponto);
+        MostrarMenuDaFolha(_preview, ponto);
     }
 }

@@ -6,7 +6,6 @@ sealed partial class MainForm
 
     private BarraAbas _abas = null!;
     /// <summary>A aba está sendo fechada pelo ✕/Ctrl+W/Fechar todas (não é o X da janela).</summary>
-    private bool _fechandoAba;
 
     /// <summary>Aba sem nenhum trabalho (é a "página inicial").</summary>
     internal bool AbaVazia => Vazia;

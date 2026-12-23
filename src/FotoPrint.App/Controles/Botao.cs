@@ -12,6 +12,8 @@ sealed class Botao : Button
     private EstiloBotao _estilo = EstiloBotao.Secundario;
 
     public EstiloBotao Estilo { get => _estilo; set { _estilo = value; Invalidate(); } }
+    /// <summary>Ícone e texto encostados à esquerda (botões em colunas, para os ícones ficarem alinhados).</summary>
+    public bool AEsquerda { get; init; }
     /// <summary>Cor fixa do texto (ex.: vermelho no "remover").</summary>
     public Func<Paleta, Color>? CorTexto { get; set; }
 
@@ -114,7 +116,7 @@ sealed class Botao : Button
         // Ícone, texto e seta, centralizados juntos.
         var (icone, rotulo, seta) = _partes;
         float total = Math.Min(LarguraConteudo(), faceR.Width - Tema.E(8));
-        float x = faceR.X + (faceR.Width - total) / 2, meio = faceR.Y + faceR.Height / 2;
+        float x = AEsquerda ? faceR.X + Math.Min(Tema.E(12f), Math.Max(0, faceR.Width - total)) : faceR.X + (faceR.Width - total) / 2, meio = faceR.Y + faceR.Height / 2;
         float fimTexto = x + total - (seta ? Tema.E(20) : 0);
         if (icone != null)
         {

@@ -4,7 +4,11 @@ using FotoPrint.Core;
 namespace FotoPrint.App;
 
 /// <summary>O que mostrar no modo pôster: a folha atual ou o pôster inteiro com a grade.</summary>
-sealed record VisaoPoster(PlanoPoster Plano, FolhaPoster Folha, ItemImagem Item, bool VisaoGeral, bool Emendas);
+sealed record VisaoPoster(PlanoPoster Plano, FolhaPoster Folha, ItemImagem Item, bool VisaoGeral, bool Emendas)
+{
+    /// <summary>"Folhas separadas": desenha cada folha (origem no canto do papel; o número é a escala em px/mm). Null = as outras visões.</summary>
+    public Action<Graphics, FolhaPoster, float>? Separadas { get; init; }
+}
 
 enum ModoEdicao
 {
@@ -54,6 +58,9 @@ sealed partial class PreviewPagina : Control
     public event Action<int, double, Retangulo>? GiroAlterado;
     /// <summary>Modo pôster (quando não é null, mostra isto em vez da folha de fotos).</summary>
     public VisaoPoster? Poster { get; set; }
+    /// <summary>Montando um pôster: a folha da tela é o pôster inteiro, com as divisas das folhas A4 por cima. Null = folha comum.</summary>
+    public PlanoPoster? GradeMontagem { get; set; }
+    private string NomeDaFolha(int pagina) => $"{(GradeMontagem != null ? "Pôster" : "Folha")} {pagina + 1}";
     /// <summary>Texto no lugar da folha (ex.: pôster sem fotos).</summary>
     public string? MensagemVazia { get; set; }
     /// <summary>Texto no lugar de "não cabe" quando falta escolher a medida (null = o aviso normal, em vermelho).</summary>
@@ -62,6 +69,7 @@ sealed partial class PreviewPagina : Control
     /// <summary>Largura × altura (mm) do que está na tela: folha de fotos, folha do pôster ou pôster inteiro.</summary>
     private (double L, double A)? TamanhoExibido => Poster switch
     {
+        { Separadas: not null } vp => RenderizadorPoster.TamanhoSeparadas(vp.Plano),
         { VisaoGeral: true } vp => (vp.Plano.LarguraMm, vp.Plano.AlturaMm),
         { } vp => (vp.Plano.PapelFolha.LarguraMm, vp.Plano.PapelFolha.AlturaMm),
         _ => LayoutFolha is { } l ? (l.Papel.LarguraMm, l.Papel.AlturaMm) : null,

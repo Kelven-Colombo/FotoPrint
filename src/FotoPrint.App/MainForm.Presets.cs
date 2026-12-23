@@ -146,41 +146,73 @@ sealed partial class MainForm
         _painelPresets.Controls.Clear();
         _cards.Clear();
 
-        foreach (var grupo in _presets.GroupBy(p => p.Categoria, StringComparer.OrdinalIgnoreCase))
+        bool curta = !_todosTamanhos && _buscaTamanho.Text.Trim().Length == 0;
+        if (curta) foreach (var preset in TamanhosDaVez()) _painelPresets.Controls.Add(NovoCard(preset, ordenavel: false));
+        else
         {
-            // Título da categoria na largura toda: os cards do grupo começam numa linha nova.
-            _painelPresets.Controls.Add(new Label
+            var achados = _presets.Where(p => BuscaDeAcoes.Pontuar(_buscaTamanho.Text, p.Nome, $"{p.Categoria} {p.DescricaoTamanho}") > 0).ToList();
+            foreach (var grupo in achados.GroupBy(p => p.Categoria, StringComparer.OrdinalIgnoreCase))
             {
-                Text = grupo.Key,
-                AutoSize = false,
-                Height = Tema.E(26),
-                Width = Math.Max(100, _larguraCards - 4),
-                TextAlign = ContentAlignment.BottomLeft,
-                Tag = "secundario",
-                Font = Tema.Fonte(9, FontStyle.Bold),
-                Margin = Tema.E(new Padding(2, _painelPresets.Controls.Count == 0 ? 0 : 8, 0, 6)),
-            });
-            foreach (var preset in grupo)
-            {
-                var card = new CardPreset(preset) { Selecionado = preset == _presetAtual };
-                card.Click += (_, _) =>
-                {
-                    if (_ignorarCliqueCard) { _ignorarCliqueCard = false; return; }
-                    // Clicar no tamanho que já está ativo desliga o molde: volta cada foto para a sua medida.
-                    if (_modoTamanho == 0 && preset == _presetAtual && !_frenteVerso) EscolherModoTamanho(ModoElementos);
-                    else SelecionarPreset(preset);
-                };
-                card.ContextMenuStrip = MenuOrdemPreset(preset);
-                PrepararArraste(card);
-                CardPreset.Dicas.SetToolTip(card, $"{preset.Nome}  ·  {preset.DescricaoTamanho}\nArraste para mudar a ordem (ou botão direito).");
-                _cards.Add(card);
-                _painelPresets.Controls.Add(card);
+                // Título da categoria na largura toda: os cards do grupo começam numa linha nova.
+                _painelPresets.Controls.Add(TituloDeCards(grupo.Key));
+                foreach (var preset in grupo) _painelPresets.Controls.Add(NovoCard(preset, ordenavel: true));
             }
+            if (achados.Count == 0) _painelPresets.Controls.Add(TituloDeCards("Nenhum tamanho com esse nome. Use \"Por medida\"."));
         }
+        _btnTodosTamanhos.Text = curta ? $"Ver todos os tamanhos ({_presets.Count})" : "Mostrar menos";
         _painelPresets.ResumeLayout();
         AjustarLarguraCards();
         Tema.Aplicar(_painelPresets);
         if (coluna != null) { coluna.AutoScrollPosition = new Point(-rolagem.X, -rolagem.Y); coluna.Parent?.Invalidate(true); }
+    }
+
+    private const int CardsNaVez = 6;
+
+    /// <summary>Os cartões à vista sem abrir a lista toda: o atual, os últimos usados e os primeiros do catálogo.</summary>
+    private List<Preset> TamanhosDaVez()
+    {
+        var usados = _config.TamanhosUsados.Select(n => _presets.FirstOrDefault(p => Catalogo.MesmoNome(p.Nome, n))).OfType<Preset>();
+        var lista = usados.Concat(_presets).Distinct().Take(CardsNaVez).ToList();
+        if (_modoTamanho == 0 && _presets.Contains(_presetAtual) && !lista.Contains(_presetAtual)) { lista.Insert(0, _presetAtual); lista.RemoveAt(lista.Count - 1); }
+        return lista;
+    }
+
+    private Label TituloDeCards(string texto) => new()
+    {
+        Text = texto,
+        AutoSize = false,
+        Height = Tema.E(26),
+        Width = Math.Max(100, _larguraCards - 4),
+        TextAlign = ContentAlignment.BottomLeft,
+        Tag = "secundario",
+        Font = Tema.Fonte(9, FontStyle.Bold),
+        Margin = Tema.E(new Padding(2, _painelPresets.Controls.Count == 0 ? 0 : 8, 0, 6)),
+    };
+
+    private CardPreset NovoCard(Preset preset, bool ordenavel)
+    {
+        var card = new CardPreset(preset) { Selecionado = _modoTamanho == 0 && preset == _presetAtual };
+        card.Click += (_, _) =>
+        {
+            if (_ignorarCliqueCard) { _ignorarCliqueCard = false; return; }
+            // Clicar no tamanho que já está ativo desliga o molde: volta cada foto para a sua medida.
+            if (_modoTamanho == 0 && preset == _presetAtual && !_frenteVerso) EscolherModoTamanho(ModoElementos);
+            else SelecionarPreset(preset);
+        };
+        // A ordem é a do catálogo inteiro: só se muda com a lista toda aberta.
+        if (ordenavel) { card.ContextMenuStrip = MenuOrdemPreset(preset); PrepararArraste(card); }
+        CardPreset.Dicas.SetToolTip(card, $"{preset.Nome}  ·  {preset.DescricaoTamanho}" + (ordenavel ? "\nArraste para mudar a ordem (ou botão direito)." : ""));
+        _cards.Add(card);
+        return card;
+    }
+
+    private void LembrarTamanho(Preset preset)
+    {
+        if (_config.TamanhosUsados.FirstOrDefault() == preset.Nome) return;
+        _config.TamanhosUsados.RemoveAll(n => Catalogo.MesmoNome(n, preset.Nome));
+        _config.TamanhosUsados.Insert(0, preset.Nome);
+        if (_config.TamanhosUsados.Count > 12) _config.TamanhosUsados.RemoveRange(12, _config.TamanhosUsados.Count - 12);
+        SalvarConfig();
     }
 
     private int _larguraCards = 300;
@@ -198,9 +230,11 @@ sealed partial class MainForm
     /// Ex.: "Folha A4 inteira" vem com a foto inteira; "3×4" vem cortando e com 0,6 cm de margem.
     /// "Espaço entre fotos" e "Linhas até a borda" valem para todos e não mudam.
     /// </summary>
+    /// <remarks>Escolher um tamanho arruma todas as fotos de novo nele (22/12/2026): antes voltavam as posições guardadas do tamanho anterior, uma foto por folha.</remarks>
     private void SelecionarPreset(Preset preset)
     {
         if (ModoLivreElementos) FixarCortesDoLivre();
+        if (!_carregando && (_modoTamanho != 0 || preset != _presetAtual)) ReagruparNoMolde();
         _presetAtual = _presetPronto = preset;
         bool antes = _carregando;
         _carregando = true;
@@ -213,6 +247,9 @@ sealed partial class MainForm
             _numMargem.Minimum, _numMargem.Maximum);
         _carregando = antes;
 
+        if (!_carregando) LembrarTamanho(preset);
+        // Escolhido por fora dos cartões (Procurar, página inicial): ele aparece entre os da vez.
+        if (_cards.All(c => c.Preset != preset)) MontarCardsPresets();
         foreach (var card in _cards) card.Selecionado = card.Preset == preset;
         _paginaAtual = 0;
         if (!_carregando) Recalcular();

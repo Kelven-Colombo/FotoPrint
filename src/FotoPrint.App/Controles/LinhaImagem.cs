@@ -3,13 +3,14 @@ using FotoPrint.Core;
 
 namespace FotoPrint.App;
 
-/// <summary>Linha da lista de imagens: miniatura, nome, cópias e remover.</summary>
+/// <summary>
+/// Linha da lista de fotos: miniatura, nome, medida (clicar nela abre os campos ali), cópias e "⋯". O resto da foto (medida, enquadrar,
+/// girar...) mora na aba Foto do painel; função nova da foto vai para lá, não para esta linha.
+/// </summary>
 sealed class LinhaImagem : UserControl
 {
     public ItemImagem Item { get; }
     public event EventHandler? CopiasAlteradas;
-    public event EventHandler? RemoverClicado;
-    public event EventHandler? GirarClicado;
     private readonly PictureBox _foto;
 
     private Label _nome = null!;
@@ -25,7 +26,7 @@ sealed class LinhaImagem : UserControl
         _nome.ForeColor = papel == null ? Tema.Atual.Texto : verso ? Tema.Atual.Perigo : Tema.Atual.TextoDestaque;
         // A quantidade de cartões é a das cópias da FRENTE: no verso o campo não vale.
         _copias.Enabled = !verso;
-        _dicaAlerta.SetToolTip(_copias, verso ? "No frente e verso, a quantidade é a das cópias da frente." : "");
+        _dicaAlerta.SetToolTip(_copias, verso ? "No frente e verso, a quantidade é a das cópias da frente." : "Cópias desta foto");
     }
 
     private bool _sincronizando;
@@ -48,153 +49,34 @@ sealed class LinhaImagem : UserControl
         if (_papel == null && _nome.Text != Item.Nome) _nome.Text = Item.Nome;
     }
 
-    /// <summary>Atualiza a miniatura depois de girar a foto.</summary>
-    public void AtualizarMiniatura() => _foto.Image = Item.ObterMiniatura();
+    /// <summary>Medida da foto na folha, para conferir; null = não mostra (pôster automático, frente e verso).</summary>
+    public void MostrarMedida(double? larguraMm, double alturaMm = 0)
+    {
+        string texto = larguraMm is double l ? Medidas.FormatarTamanhoCm(l, alturaMm) : "";
+        _medidaEditavel = texto.Length > 0;
+        _textoMedida = texto;
+        AcomodarMedida();
+    }
 
-    // ---- Medida do elemento (modo livre): Largura × Altura cm + cadeado da proporção ----
+    private readonly Label _medida;
+    private bool _medidaEditavel;
+    private string _textoMedida = "";
 
-    /// <summary>A pessoa mudou a medida ou o cadeado (o item já foi atualizado).</summary>
-    public event EventHandler? MedidaAlterada;
-    private FlowLayoutPanel _linhaMedida = null!;
-    private NumericUpDown _numL = null!, _numA = null!;
-    private Botao _cadeado = null!;
-    private Botao _voltarMedida = null!;
-    private bool _mostrandoMedida;
-    /// <summary>Tamanho pronto: a medida digitada vira a medida própria da foto (<see cref="ItemImagem.ProntaLarguraMm"/>).</summary>
-    private bool _pronto;
-    /// <summary>Medida que está nos campos (base do cadeado no tamanho pronto).</summary>
-    private (double L, double A) _mostrada;
-    public static int AlturaNormal => Tema.E(96);
-    public static int AlturaComMedida => Tema.E(146);
+    /// <summary>A medida fica sempre numa linha só: se não couber ao lado das cópias, sai o "cm".</summary>
+    private void AcomodarMedida()
+    {
+        string texto = _textoMedida.Replace(' ', '\u00A0'); // espaço que não quebra linha
+        if (_medidaEditavel && texto.EndsWith("\u00A0cm") && TextRenderer.MeasureText(texto, _medida.Font).Width + Tema.E(6) > _medida.Width) texto = texto[..^3];
+        if (_medida.Text != texto) _medida.Text = texto;
+    }
+
+    /// <summary>Clicou na medida: a janela abre os campos ali mesmo (ver <see cref="AreaDaMedida"/>).</summary>
+    public event Action<LinhaImagem>? EditarMedida;
+    /// <summary>Onde os campos da medida entram na linha (por cima da medida, das cópias e do "…").</summary>
+    public Rectangle AreaDaMedida => new(Tema.E(78), Tema.E(29), ClientSize.Width - Tema.E(84), Tema.E(40));
+    public static int AlturaNormal => Tema.E(74);
     protected override bool ScaleChildren => false; // já nasce na escala da tela
     protected override void ScaleControl(SizeF factor, BoundsSpecified specified) { }
-
-    /// <summary>
-    /// Liga a linha da medida (a linha fica mais alta). <paramref name="pronto"/>: num tamanho pronto, a medida
-    /// digitada vale só para esta foto (↺ volta ao tamanho escolhido).
-    /// </summary>
-    public void DefinirModoLivre(bool mostrar, bool pronto = false)
-    {
-        if (_pronto != pronto)
-        {
-            _pronto = pronto;
-            _dicaAlerta.SetToolTip(_numL, pronto ? "Largura desta foto na folha (cm). Só esta foto muda; as outras seguem o tamanho escolhido." : "Largura da foto na folha (cm)");
-            _dicaAlerta.SetToolTip(_numA, pronto ? "Altura desta foto na folha (cm). Só esta foto muda; as outras seguem o tamanho escolhido." : "Altura da foto na folha (cm)");
-        }
-        _voltarMedida.Visible = pronto && Item.TemMedidaPronta;
-        if (_linhaMedida.Visible == mostrar && Height == (mostrar ? AlturaComMedida : AlturaNormal)) return;
-        _linhaMedida.Visible = mostrar;
-        // A linha da medida nunca encosta na borda de baixo (o contorno de "selecionada" fica inteiro).
-        Height = mostrar ? AlturaComMedida : AlturaNormal;
-    }
-
-    /// <summary>Mostra a medida atual do elemento (sem disparar <see cref="MedidaAlterada"/>).</summary>
-    public void MostrarMedida(double larguraMm, double alturaMm)
-    {
-        if (_numL.Focused || _numA.Focused) return; // não atrapalha quem está digitando
-        _mostrandoMedida = true;
-        _mostrada = (larguraMm, alturaMm);
-        _numL.Value = Math.Clamp((decimal)Math.Round(larguraMm / 10, 2), _numL.Minimum, _numL.Maximum);
-        _numA.Value = Math.Clamp((decimal)Math.Round(alturaMm / 10, 2), _numA.Minimum, _numA.Maximum);
-        AtualizarCadeado();
-        _voltarMedida.Visible = _pronto && Item.TemMedidaPronta;
-        _mostrandoMedida = false;
-    }
-
-    private void AtualizarCadeado()
-    {
-        _cadeado.Text = Item.ProporcaoTravada ? "🔒" : "🔓";
-        _cadeado.Estilo = EstiloBotao.Secundario; // mesma caixa travado ou não: só o ícone muda
-        _dicaAlerta.SetToolTip(_cadeado, Item.ProporcaoTravada
-            ? "Proporção travada: mudar a largura muda a altura junto (e vice-versa). Clique para destravar."
-            : "Proporção destravada: largura e altura livres (a foto é cortada ou sobra branco, conforme \"Cortar\"). Clique para travar.");
-    }
-
-    /// <param name="digitado">Valor ainda sendo digitado (cm) no campo que mudou: vale na hora, sem esperar o Enter.</param>
-    private void MedidaDigitada(bool mudouLargura, decimal? digitado = null)
-    {
-        if (_mostrandoMedida) return;
-        double l = (double)(mudouLargura && digitado is decimal dl ? dl : _numL.Value) * 10;
-        double a = (double)(!mudouLargura && digitado is decimal da ? da : _numA.Value) * 10;
-        // Base do cadeado: a medida atual (no pronto, a própria da foto ou a do tamanho escolhido).
-        var (bl, ba) = _pronto ? _mostrada : (Item.LarguraMm, Item.AlturaMm);
-        if (Item.ProporcaoTravada && bl > 0 && ba > 0)
-        {
-            double proporcao = ba / bl;
-            if (mudouLargura) a = l * proporcao; else l = a / proporcao;
-            _mostrandoMedida = true;
-            // O campo em que se está digitando não é reescrito (o cursor não pula); só o outro acompanha.
-            if (digitado == null || !mudouLargura) _numL.Value = Math.Clamp((decimal)Math.Round(l / 10, 2), _numL.Minimum, _numL.Maximum);
-            if (digitado == null || mudouLargura) _numA.Value = Math.Clamp((decimal)Math.Round(a / 10, 2), _numA.Minimum, _numA.Maximum);
-            _mostrandoMedida = false;
-        }
-        // Nada mudou (ex.: o Enter depois de já ter valido digitando): não recalcula de novo.
-        if (Math.Abs(l - _mostrada.L) < 0.001 && Math.Abs(a - _mostrada.A) < 0.001) return;
-        _mostrada = (l, a);
-        if (_pronto)
-        {
-            Item.ProntaLarguraMm = l;
-            Item.ProntaAlturaMm = a;
-            _voltarMedida.Visible = true;
-        }
-        else
-        {
-            Item.LarguraMm = l;
-            Item.AlturaMm = a;
-        }
-        MedidaAlterada?.Invoke(this, EventArgs.Empty);
-    }
-
-    private void MontarLinhaMedida()
-    {
-        NumericUpDown Num() => new() { Minimum = 0.5m, Maximum = 100m, DecimalPlaces = 2, Increment = 0.5m, Width = Tema.E(64), Margin = Padding.Empty };
-        _numL = Num();
-        _numA = Num();
-        _cadeado = new Botao { Width = Tema.E(34), Height = Tema.E(36), Margin = Tema.E(new Padding(6, 0, 0, 0)) };
-        _numL.ValueChanged += (_, _) => MedidaDigitada(true);
-        _numA.ValueChanged += (_, _) => MedidaDigitada(false);
-        // Vale enquanto digita (sem esperar Enter ou sair do campo), como no Canva.
-        void AoDigitar(NumericUpDown n, bool largura)
-        {
-            if (_mostrandoMedida || !n.ContainsFocus) return;
-            if (decimal.TryParse(n.Text.Replace('.', ','), System.Globalization.NumberStyles.Number,
-                    System.Globalization.CultureInfo.GetCultureInfo("pt-BR"), out var v) && v >= n.Minimum && v <= n.Maximum)
-                MedidaDigitada(largura, v);
-        }
-        _numL.TextChanged += (_, _) => AoDigitar(_numL, true);
-        _numA.TextChanged += (_, _) => AoDigitar(_numA, false);
-        _cadeado.Click += (_, _) =>
-        {
-            Item.ProporcaoTravada = !Item.ProporcaoTravada;
-            AtualizarCadeado();
-            MedidaAlterada?.Invoke(this, EventArgs.Empty);
-        };
-        _voltarMedida = new Botao { Text = "↺", Estilo = EstiloBotao.Fantasma, Width = Tema.E(30), Height = Tema.E(36), Margin = Tema.E(new Padding(2, 0, 0, 0)), Visible = false };
-        _voltarMedida.Click += (_, _) =>
-        {
-            Item.ProntaLarguraMm = Item.ProntaAlturaMm = 0;
-            _voltarMedida.Visible = false;
-            MedidaAlterada?.Invoke(this, EventArgs.Empty);
-        };
-        _dicaAlerta.SetToolTip(_voltarMedida, "Voltar ao tamanho escolhido (como as outras fotos)");
-        _dicaAlerta.SetToolTip(_numL, "Largura da foto na folha (cm)");
-        _dicaAlerta.SetToolTip(_numA, "Altura da foto na folha (cm)");
-        _linhaMedida = new FlowLayoutPanel
-        {
-            // Altura fixa: com AutoSize ela crescia (moldura dos campos) e a linha ficava alta demais.
-            AutoSize = false, WrapContents = false, Location = new Point(Tema.E(24), Tema.E(90)),
-            Size = new Size(Tema.E(280), Tema.E(48)), Visible = false, Margin = Padding.Empty,
-        };
-        _linhaMedida.Controls.AddRange([
-            _numL,
-            new Label { Text = "×", AutoSize = true, Margin = Tema.E(new Padding(3, 8, 3, 0)) },
-            _numA,
-            new Label { Text = "cm", AutoSize = true, Tag = "secundario", Margin = Tema.E(new Padding(3, 8, 0, 0)) },
-            _cadeado,
-            _voltarMedida,
-        ]);
-        Controls.Add(_linhaMedida);
-    }
 
     public LinhaImagem(ItemImagem item)
     {
@@ -208,26 +90,42 @@ sealed class LinhaImagem : UserControl
         {
             Image = item.ObterMiniatura(),
             SizeMode = PictureBoxSizeMode.Zoom,
-            Size = new Size(Tema.E(56), Tema.E(64)),
-            Location = new Point(Tema.E(24), Tema.E(16)),
+            Size = new Size(Tema.E(50), Tema.E(54)),
+            Location = new Point(Tema.E(22), Tema.E(10)),
         };
         var nome = _nome = new Label
         {
             Text = item.Nome,
             AutoEllipsis = true,
-            Location = new Point(Tema.E(92), Tema.E(12)),
-            Height = Tema.E(24),
+            Location = new Point(Tema.E(80), Tema.E(7)),
+            Height = Tema.E(22),
             Font = new Font(Font.FontFamily, 9.75f, FontStyle.Bold),
         };
-        var rotulo = new Label { Text = "Cópias", AutoSize = true, Location = new Point(Tema.E(92), Tema.E(53)), Tag = "secundario", Font = Tema.Fonte(9) };
+        var medida = _medida = new Label
+        {
+            AutoEllipsis = true, Location = new Point(Tema.E(80), Tema.E(30)), Height = Tema.E(36), TextAlign = ContentAlignment.MiddleLeft,
+            Tag = "secundario", Font = Tema.Fonte(9), Padding = new Padding(Tema.E(5), 0, 0, 0),
+        };
+        // Caixinha em volta: mostra que dá para clicar e digitar.
+        medida.Paint += (_, e) =>
+        {
+            if (!_medidaEditavel) return;
+            int w = Math.Min(medida.Width - 1, TextRenderer.MeasureText(medida.Text, medida.Font).Width + Tema.E(10));
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using var pen = new Pen(Tema.Atual.Borda);
+            using var caixa = Tema.Arredondado(new RectangleF(0.5f, Tema.E(5f), w - 1, medida.Height - Tema.E(10f)), Tema.E(6f));
+            e.Graphics.DrawPath(pen, caixa);
+        };
+        _dicaAlerta.SetToolTip(medida, "Clique para mudar a medida desta foto");
         var copias = _copias = new NumericUpDown
         {
             Minimum = 1,
             Maximum = 999,
             Value = item.Copias,
             Width = Tema.E(50),
-            Location = new Point(Tema.E(140), Tema.E(44)),
+            AccessibleName = "Cópias",
         };
+        _dicaAlerta.SetToolTip(copias, "Cópias desta foto");
         copias.ValueChanged += (_, _) =>
         {
             if (_sincronizando) return;
@@ -238,7 +136,7 @@ sealed class LinhaImagem : UserControl
         {
             Text = "⚠",
             AutoSize = true,
-            Location = new Point(Tema.E(22), Tema.E(60)), // selo no canto da miniatura
+            Location = new Point(Tema.E(20), Tema.E(44)), // selo no canto da miniatura
             Tag = "aviso",
             Padding = new Padding(3, 1, 3, 1),
             Font = new Font(Font.FontFamily, 8.5f, FontStyle.Bold),
@@ -246,53 +144,26 @@ sealed class LinhaImagem : UserControl
         };
         Controls.Add(_alerta);
         _alerta.BringToFront();
-        var remover = new Botao
-        {
-            Text = "✕",
-            Width = Tema.E(30),
-            Height = Tema.E(36),
-            Estilo = EstiloBotao.Fantasma,
-            CorTexto = p => p.Perigo,
-        };
-        new ToolTip().SetToolTip(remover, "Remover da lista");
-        remover.Click += (_, _) => RemoverClicado?.Invoke(this, EventArgs.Empty);
-        var girar = new Botao
-        {
-            Text = "⟳",
-            Width = Tema.E(30),
-            Height = Tema.E(36),
-            Estilo = EstiloBotao.Fantasma,
-            Font = new Font(Font.FontFamily, 12f),
-        };
-        new ToolTip().SetToolTip(girar, "Girar a foto 90° dentro do quadro (todas as cópias)");
-        girar.Click += (_, _) => GirarClicado?.Invoke(this, EventArgs.Empty);
-        var cortar = _cortar = new Botao { Text = "✂", Width = Tema.E(30), Height = Tema.E(36), Estilo = EstiloBotao.Fantasma };
-        cortar.Click += (_, _) =>
-        {
-            // Inverte só esta foto; se ficar igual ao geral, volta a seguir o geral.
-            var nova = Item.EncaixeCom(_encaixeGeral) == Encaixe.Preencher ? Encaixe.Ajustar : Encaixe.Preencher;
-            Item.EncaixeProprio = nova == _encaixeGeral ? null : nova;
-            MostrarCorte(_encaixeGeral);
-            CorteAlterado?.Invoke(this, EventArgs.Empty);
-        };
+        var mais = new Botao { Text = "…", Width = Tema.E(32), Height = Tema.E(36), Estilo = EstiloBotao.Fantasma, AccessibleName = "Opções da foto" };
+        _dicaAlerta.SetToolTip(mais, "Opções desta foto (o mesmo do botão direito)");
+        mais.Click += (_, _) => MenuPedido?.Invoke(this, new Point(mais.Left, mais.Bottom + 2));
 
-        Controls.AddRange([foto, nome, rotulo, copias, cortar, girar, remover]);
-        MontarLinhaMedida();
+        Controls.AddRange([foto, nome, medida, copias, mais]);
         AcompanharMouse(this);
         Resize += (_, _) =>
         {
-            remover.Location = new Point(ClientSize.Width - remover.Width - Tema.E(6), Tema.E(44));
-            girar.Location = new Point(remover.Left - girar.Width - Tema.E(2), Tema.E(44));
-            cortar.Location = new Point(girar.Left - cortar.Width - Tema.E(2), Tema.E(44));
+            mais.Location = new Point(ClientSize.Width - mais.Width - Tema.E(2), Tema.E(31));
+            copias.Location = new Point(mais.Left - copias.Width - Tema.E(6), Tema.E(33));
             nome.Width = ClientSize.Width - nome.Left - Tema.E(12);
-            _linhaMedida.Width = Math.Max(Tema.E(100), ClientSize.Width - _linhaMedida.Left - Tema.E(6));
+            medida.Width = Math.Max(0, copias.Left - medida.Left - Tema.E(6));
+            AcomodarMedida();
         };
 
         // Segurar e arrastar (pela foto, pelo nome ou pelo fundo) muda a ordem na lista.
         var dica = new ToolTip();
-        foreach (var c in new Control[] { this, foto, nome, rotulo })
+        foreach (var c in new Control[] { this, foto, nome, medida })
         {
-            c.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) _inicioArraste = c.PointToScreen(e.Location); };
+            c.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) (_inicioArraste, _teclas) = (c.PointToScreen(e.Location), ModifierKeys); };
             c.MouseUp += (_, e) =>
             {
                 if (_arrastando)
@@ -303,7 +174,11 @@ sealed class LinhaImagem : UserControl
                     return;
                 }
                 // Clique sem arrastar: seleciona as peças desta foto na folha (como clicar numa camada no Canva).
-                if (_inicioArraste != null && e.Button == MouseButtons.Left) Clicada?.Invoke(this, EventArgs.Empty);
+                if (_inicioArraste != null && e.Button == MouseButtons.Left)
+                {
+                    Clicada?.Invoke(_teclas);
+                    if (c == medida && _medidaEditavel && _teclas == Keys.None) EditarMedida?.Invoke(this);
+                }
                 // Botão direito: o mesmo menu da peça na folha (como no painel de camadas do Canva).
                 if (e.Button == MouseButtons.Right) MenuPedido?.Invoke(this, PointToClient(c.PointToScreen(e.Location)));
                 _inicioArraste = null;
@@ -320,13 +195,14 @@ sealed class LinhaImagem : UserControl
             };
             if (c == this)
                 MouseMove += (_, e) => { if (_inicioArraste == null) Cursor = NaAlca(e.Location) ? Cursors.SizeAll : Cursors.Default; };
-            if (c != this) { c.Cursor = Cursors.Hand; dica.SetToolTip(c, "Clique para selecionar na folha · arraste (ou pela alça ⠿) para mudar a ordem das fotos nas folhas"); }
+            if (c == medida) c.Cursor = Cursors.Hand;
+            else if (c != this) { c.Cursor = Cursors.Hand; dica.SetToolTip(c, "Clique para selecionar na folha · arraste (ou pela alça ⠿) para mudar a ordem das fotos nas folhas"); }
         }
     }
 
     private Point? _inicioArraste;
+    private Keys _teclas;
     private bool _arrastando;
-    private readonly Botao _cortar;
 
     /// <summary>Começou a arrastar a linha (ponto na tela): a janela mostra o arraste animado.</summary>
     public event Action<LinhaImagem, Point>? ArrasteComecou;
@@ -336,7 +212,8 @@ sealed class LinhaImagem : UserControl
     public event Action<LinhaImagem>? ArrasteTerminou;
 
     /// <summary>Clicou na linha (sem arrastar).</summary>
-    public event EventHandler? Clicada;
+    /// <remarks>Leva as teclas (Ctrl, Shift) de quando o botão desceu: soltar a tecla um instante antes não muda o clique.</remarks>
+    public event Action<Keys>? Clicada;
     /// <summary>Botão direito na linha: ponto (na linha) onde abrir o menu.</summary>
     public event Action<LinhaImagem, Point>? MenuPedido;
 
@@ -375,7 +252,7 @@ sealed class LinhaImagem : UserControl
         {
             var aa = g.SmoothingMode;
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            float cx = Tema.E(12f), cy = Tema.E(48f), d = Tema.E(2.4f), esp = Tema.E(5f);
+            float cx = Tema.E(12f), cy = Tema.E(37f), d = Tema.E(2.4f), esp = Tema.E(5f);
             using var ponto = new SolidBrush(Tema.Atual.Desligado);
             for (int c = 0; c < 2; c++)
                 for (int l = -1; l <= 1; l++)
@@ -389,30 +266,6 @@ sealed class LinhaImagem : UserControl
         using var pen = new Pen(_selecionada ? Tema.Atual.Foco : Tema.Atual.ContornoHover, _selecionada ? 2 : 1.5f);
         g.DrawPath(pen, path);
         g.SmoothingMode = antes;
-    }
-    private Encaixe _encaixeGeral = Encaixe.Preencher;
-
-    /// <summary>A pessoa ligou/desligou o "Cortar para preencher" só desta foto (o item já foi atualizado).</summary>
-    public event EventHandler? CorteAlterado;
-
-    /// <summary>Mostra o ✂ aceso se esta foto é cortada para preencher (a dela, ou o geral da tela).</summary>
-    public void MostrarCorte(Encaixe geral)
-    {
-        _encaixeGeral = geral;
-        bool corta = Item.EncaixeCom(geral) == Encaixe.Preencher;
-        bool propria = Item.EncaixeProprio != null;
-        _cortar.Estilo = corta ? EstiloBotao.Ligado : EstiloBotao.Fantasma;
-        if (Item.EncaixeProprio == Encaixe.Esticar)
-        {
-            _dicaAlerta.SetToolTip(_cortar, "Esta foto está esticada (deformada) para ocupar a peça. " +
-                "Clique para voltar a cortar para preencher.");
-            _cortar.Invalidate();
-            return;
-        }
-        _dicaAlerta.SetToolTip(_cortar, (corta ? "Esta foto é cortada para preencher a peça." : "Esta foto sai inteira, sem cortes.")
-            + (propria && Item.EncaixeProprio != geral ? "\nSó esta foto (a chave geral diz o contrário)." : "\nIgual à chave geral \"Cortar para preencher\".")
-            + "\nClique para trocar só nesta foto.");
-        _cortar.Invalidate();
     }
     private readonly NumericUpDown _copias;
     private readonly Label _alerta;
@@ -439,8 +292,8 @@ sealed class LinhaImagem : UserControl
     {
         if (_inicioArraste is not Point inicio || e.Button != MouseButtons.Left) return;
         var agora = origem.PointToScreen(e.Location);
-        var limite = SystemInformation.DragSize;
-        if (Math.Abs(agora.X - inicio.X) < limite.Width && Math.Abs(agora.Y - inicio.Y) < limite.Height) return;
+        // Com Ctrl/Shift a pessoa está escolhendo, não arrastando; e a mão tremer um pouco no clique não é arrastar.
+        if (_teclas != Keys.None || Math.Abs(agora.X - inicio.X) < Tema.E(10) && Math.Abs(agora.Y - inicio.Y) < Tema.E(10)) return;
         _inicioArraste = null;
         _arrastando = true;
         ArrasteComecou?.Invoke(this, inicio);

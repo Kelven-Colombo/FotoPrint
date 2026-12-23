@@ -250,6 +250,22 @@ static class ExportarPng
         return nomes;
     }
 
+    /// <summary>Folhas de um pôster montado à mão. Devolve os arquivos criados.</summary>
+    public static List<string> Montagem(string arquivo, IReadOnlyList<FolhaMontada> folhas, bool emendas, bool jpeg = false,
+        IReadOnlyList<int>? numeros = null, int totalNumeros = 0)
+    {
+        var nomes = Nomes(arquivo, folhas.Count, numeros, totalNumeros);
+        using var fotos = new Impressao.FotosDaMontagem(folhas, transparente: !jpeg, dpiMaximo: Dpi);
+        for (int i = 0; i < folhas.Count; i++)
+        {
+            var papel = folhas[i].Grade.PapelFolha;
+            using var bmp = NovaFolha(papel.LarguraMm, papel.AlturaMm, jpeg, out var g);
+            using (g) RenderizadorPoster.DesenharFolhaMontada(g, folhas[i], fotos.Da(i), 0.1f, emendas);
+            Salvar(bmp, nomes[i], jpeg);
+        }
+        return nomes;
+    }
+
     /// <summary>Folha do tamanho do papel a 600 DPI (transparente; branca no JPEG), com o Graphics já em mm.</summary>
     private static Bitmap NovaFolha(double larguraMm, double alturaMm, bool branca, out Graphics g, int dpi = Dpi)
     {

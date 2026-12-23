@@ -34,23 +34,34 @@ código novo vai no arquivo do assunto (e um assunto novo e grande ganha o seu `
 | Arquivo | O que tem |
 |---|---|
 | `MainForm.cs` | campos principais, construtor (monta a janela e liga os eventos), Completar folha |
-| `MainForm.Lateral.cs` | lateral direita: abas Fotos / Frente-verso / Pôster, opções, cards, resumo das opções |
-| `MainForm.TamanhoLivre.cs` | Livre / Medida / Por folha, medida por foto, moldura fixa (`GravarMolduraFixa`) |
-| `MainForm.FrenteVerso.cs`, `MainForm.Poster.cs` | as duas abas especiais |
-| `MainForm.EdicaoPagina.cs` | menu Alinhar, ajustes/giros à mão (`_ajustes`, `_girosPeca`), zoom |
+| `MainForm.Acoes.cs` | catálogo das ferramentas (`Acao`): Procurar (Ctrl+K), Exportar, "…" do programa, da folha e da lista |
+| `MainForm.Painel.cs` | painel da direita, Folha / Foto; tudo da aba Foto (medida, enquadrar, girar, moldura, contorno) e a medida editada na lista |
+| `MainForm.Ferramentas.cs` | ferramentas da foto na barra de cima (`_barraSelecao`) e o menu Alinhar |
+| `MainForm.SelecaoLista.cs` | várias fotos escolhidas na lista, de folhas diferentes (`_escolhidas`) |
+| `MainForm.Lateral.cs` | aba Folha e aba Pôster: as seções, os cartões, `AplicarModo`, resumo das seções |
+| `MainForm.TamanhoLivre.cs` | Livre / Por medida / Por Quantidade, medida por foto, moldura fixa (`GravarMolduraFixa`) |
+| `MainForm.FrenteVerso.cs`, `MainForm.Poster.cs` | os dois trabalhos especiais |
+| `MainForm.MontagemPoster.cs` | pôster montado à mão: o quadro, as fotos nele, as folhas A4 que saem (contas em `MontagemPoster`, no Core) |
+| `MainForm.EdicaoPagina.cs` | alinhar, linhas de corte, ajustes/giros à mão (`_ajustes`, `_girosPeca`), zoom |
 | `MainForm.Historico.cs` | Ctrl+Z (`EstadoTela`) e TODOS os atalhos de teclado (`ProcessCmdKey`) |
-| `MainForm.Janela.cs` | laterais recolhidas, largura puxada, tela cheia, grupos de opções |
+| `MainForm.Janela.cs` | laterais escondidas (F9), largura puxada, tela cheia, Repetir fotos |
 | `MainForm.Presets.cs`, `MainForm.Impressora.cs` | catálogo e ordem dos presets; tema, impressora, margens, driver |
 | `MainForm.Imagens.cs` | adicionar/arrastar fotos, linhas da lista |
 | `MainForm.MenuPeca.cs` | botão direito na peça e no papel (menus no estilo do Canva: `MenuCanva`) |
-| `MainForm.Posicao.cs` | painel "Posição" (Organizar / Camadas; lista em `ListaCamadas.cs`) |
+| `MainForm.Posicao.cs` | painel da esquerda, abas Camadas (a lista) e Posição (ordem, alinhar, medida, lugar, girar); fotos fora das folhas (`ListaFora.cs`) |
+| `MainForm.Juntar.cs` | "Juntar tudo na mesma folha" (Livre) |
 | `MainForm.Folhas.cs` | nova/duplicar/excluir folha, girar/espelhar/recortar/cortar/esticar, camadas |
 | `MainForm.CopiarColar.cs`, `MainForm.EntreFolhas.cs` | Ctrl+C/X/V; arrastar entre folhas, folhas manuais, duplicar/remover/selecionar, `RecriarLinhas` |
 | `MainForm.Layout.cs` | `Recalcular`, montar as folhas, resumo |
 | `MainForm.Impressao.cs`, `MainForm.Projeto.cs` | confirmar/imprimir; projeto .fotoprint, PDF, PNG/JPEG |
 
+**Função nova na tela: onde entra** (22/12/2026, detalhe em `docs/interface-nova/PLANO.md`). Tipo de trabalho → trilho; só a foto
+clicada → seção da aba Foto (posição e ordem → aba Posição do painel Camadas); todas ou a folha → seção da aba Folha; gera arquivo → Exportar; muda só a visão → pílula da folha; do
+programa → "…". Sempre uma `Acao` em `MainForm.Acoes.cs` com palavras de busca. A barra de cima tem só as
+ferramentas da foto que o dono pediu de volta; outra só a pedido dele.
+
 **A folha na tela é a `partial class PreviewPagina`, também dividida por assunto (21/12/2026):** `PreviewPagina.cs` (campos,
-eventos, propriedades) e `.Posicao`, `.Zoom`, `.Mouse`, `.Teclado`, `.Ajudantes`, `.CorteSeco`, `.Recorte`, `.BarraRecorte`,
+eventos, propriedades) e `.Posicao`, `.Zoom`, `.Mouse`, `.Teclado`, `.Ajudantes`, `.CorteSeco`, `.Folhas` (botões de cada página), `.Recorte`, `.BarraRecorte`,
 `.Desenho` e `.BarraFlutuante`. Os controles próprios (botão, chave, cards…) ficam em `Controles/`, uma classe por arquivo.
 
 Desempenho medido com 60 fotos / 30 folhas: `Recalcular` ~1 ms, Ctrl+D ~30 ms, Ctrl+Z ~20 ms (o que pesa é criar

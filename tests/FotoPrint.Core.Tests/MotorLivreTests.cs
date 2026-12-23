@@ -146,5 +146,34 @@ public class FolhasSeparadasTests
         Assert.Null(EdicaoPagina.LugarLivre(new Retangulo(30, 30, 50, 50), Area, [Area]));
     }
 
+    [Fact]
+    public void Juntar_CabeNoTamanhoDeAgora_NaoDiminui()
+    {
+        var r = MotorLivre.JuntarNumaFolha([(60, 80), (60, 80), (90, 60)], Area, 2)!.Value;
+        Assert.Equal(1, r.Escala);
+        Assert.Equal([0, 1, 2], r.Folha.Indices);
+        Assert.Equal((90d, 60d), (Math.Round(r.Folha.Molduras[2].Largura, 6), Math.Round(r.Folha.Molduras[2].Altura, 6)));
+    }
+
+    [Fact]
+    public void Juntar_NaoCabe_DiminuiTodasIgualSemSobrepor()
+    {
+        var pecas = new (double, double)[] { (190, 270), (100, 150), (150, 100) };
+        var r = MotorLivre.JuntarNumaFolha(pecas, Area, 2)!.Value;
+        Assert.InRange(r.Escala, 0.3, 0.99);
+        Assert.Equal(3, r.Folha.Molduras.Count);
+        for (int k = 0; k < 3; k++)
+        {
+            var m = r.Folha.Molduras[k];
+            Assert.Equal(pecas[r.Folha.Indices[k]].Item1 * r.Escala, m.Largura, 3);
+            Assert.Equal(pecas[r.Folha.Indices[k]].Item2 * r.Escala, m.Altura, 3);
+            Assert.True(m.X >= Area.X - 0.01 && m.Y >= Area.Y - 0.01 && m.Direita <= Area.Direita + 0.01 && m.Inferior <= Area.Inferior + 0.01);
+            for (int j = 0; j < k; j++) Assert.False(EdicaoPagina.Sobrepoe(m, r.Folha.Molduras[j]));
+        }
+    }
+
+    [Fact]
+    public void Juntar_SemPecas_DevolveNull() => Assert.Null(MotorLivre.JuntarNumaFolha([], Area, 2));
+
     private sealed record Foto(string Nome);
 }

@@ -156,17 +156,8 @@ public static class MotorPoster
     /// </summary>
     public static (Retangulo Origem, Retangulo Destino)? RecorteDaFolha(PlanoPoster plano, FolhaPoster folha)
     {
-        var d = plano.Imagem.Destino;
-        var r = folha.Regiao;
-        double x1 = Math.Max(d.X, r.X), y1 = Math.Max(d.Y, r.Y);
-        double x2 = Math.Min(d.Direita, r.Direita), y2 = Math.Min(d.Inferior, r.Inferior);
-        if (x2 - x1 <= Medidas.Tolerancia || y2 - y1 <= Medidas.Tolerancia) return null;
-
-        var o = plano.Imagem.Origem;
-        double sx = o.Largura / d.Largura, sy = o.Altura / d.Altura;
-        var origem = new Retangulo(o.X + (x1 - d.X) * sx, o.Y + (y1 - d.Y) * sy, (x2 - x1) * sx, (y2 - y1) * sy);
-        var a = plano.AreaImpressao;
-        var destino = new Retangulo(a.X + (x1 - r.X), a.Y + (y1 - r.Y), x2 - x1, y2 - y1);
-        return (origem, destino);
+        var (r, a) = (folha.Regiao, plano.AreaImpressao);
+        if (MontagemPoster.Recortar(plano.Imagem.Origem, plano.Imagem.Destino, r) is not var (origem, noQuadro)) return null;
+        return (origem, noQuadro with { X = a.X + (noQuadro.X - r.X), Y = a.Y + (noQuadro.Y - r.Y) });
     }
 }
