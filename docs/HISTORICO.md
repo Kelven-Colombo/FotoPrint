@@ -4,6 +4,9 @@ Pedidos do dono e como foram feitos, por versão. Versão nova: seção nova no 
 
 ## Por versão
 
+### Versão 1.12.1 (24/12/2026): barrinha das folhas na janela estreita
+- Com a janela perto do menor tamanho, a barrinha "1 / 2" saía cortada. Agora encolhe e fica no meio; no aperto máximo as setas saem e a rodinha troca de folha (`PosicionarFlutuantes`, `MainForm.cs`).
+
 ### Versão 1.12.0 (24/12/2026): uma cor por tipo de trabalho
 - Padrão visual novo do dono: Fotos azul, Frente e verso violeta, Pôster magenta, Silhouette verde-água; a base grafite ficou. Detalhe em `VISUAL.md`.
 - `Areas.cs` monta a paleta da área; `PintarArea` (`MainForm.Janela.cs`) troca a cor em `AplicarModo`, na página inicial e ao mudar de aba.

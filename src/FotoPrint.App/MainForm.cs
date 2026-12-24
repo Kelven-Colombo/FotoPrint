@@ -303,8 +303,18 @@ sealed partial class MainForm : Form
             // Mais apertado ainda (tela pequena com as laterais abertas): a barra das folhas fica inteira; o zoom cede o lugar.
             btnMenos.Visible = btnZoomMais.Visible = !_escalada || _preview.Width >= Tema.E(420);
             barraZoom.Visible = !_escalada || _preview.Width >= Tema.E(350);
+            // Janela no menor tamanho: o "1 / 3" encolhe e, por último, as setas saem (a rodinha do mouse troca de folha).
+            if (_escalada)
+            {
+                _rotuloPagina.MinimumSize = new Size(Tema.E(_preview.Width < Tema.E(285) ? 52 : 96), _rotuloPagina.MinimumSize.Height);
+                _btnAnterior.Visible = _btnProxima.Visible = _preview.Width >= Tema.E(230);
+            }
+            // No meio do redimensionar, o Windows só acertaria o tamanho das barrinhas depois: acerta já, para posicionar certo.
+            barraPaginas.Size = barraPaginas.PreferredSize;
+            barraZoom.Size = barraZoom.PreferredSize;
             barraZoom.Location = new Point(_preview.Width - barraZoom.Width - folga, _preview.Height - barraZoom.Height - folga);
-            barraPaginas.Location = new Point(folga, _preview.Height - barraPaginas.Height - folga);
+            // Sozinha e apertada, fica no meio; com espaço, no canto.
+            barraPaginas.Location = new Point(Math.Max(0, Math.Min(folga, (_preview.Width - barraPaginas.Width) / 2)), _preview.Height - barraPaginas.Height - folga);
             _abaLista.Location = new Point(folga / 2, (_preview.Height - _abaLista.Height) / 2);
             _barraSairCheia.Location = new Point(_preview.Width - _barraSairCheia.Width - folga, folga);
             _abaLateral.Location = new Point(_preview.Width - _abaLateral.Width - folga / 2, (_preview.Height - _abaLateral.Height) / 2);
