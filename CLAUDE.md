@@ -79,7 +79,7 @@ Recado que não pede resposta: `Avisar` (aviso rápido na folha).
 ## Onde ler mais
 - `docs/ESPECIFICACAO.md`: conceitos e regras por assunto (papel, margens, presets, pôster, frente e verso, recorte, PDF…). Leia a seção do assunto antes de mexer nele.
 - `docs/HISTORICO.md`: o que mudou em cada versão e por quê. Procure nele o nome da função ou da tela.
-- `VISUAL.md`: o visual.
+- `VISUAL.md`: o visual (cada tipo de trabalho tem a sua cor, em `Areas.cs`).
 - Os identificadores internos usam "FotoPrint2" (pasta de dados, mutex, menu do Windows, projeto). Não trocar: perderia as configurações dos PCs da loja.
 
 ## Regras de trabalho

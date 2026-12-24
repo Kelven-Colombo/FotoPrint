@@ -11,15 +11,25 @@ sealed class Segmentado : Control
 {
     private string[] _opcoes = [];
     private int _selecionado, _sobre = -1;
+    private readonly Transicao _lugar; // onde está a pílula (desliza até a opção escolhida)
 
     /// <summary>Muda quando a PESSOA clica (mudar <see cref="Selecionado"/> pelo código não dispara).</summary>
     public event EventHandler? Escolheu;
 
     public string[] Opcoes { get => _opcoes; set { _opcoes = value; Invalidate(); } }
-    public int Selecionado { get => _selecionado; set { _selecionado = value; Invalidate(); } }
+    public int Selecionado { get => _selecionado; 
+        set
+        {
+            bool havia = _selecionado >= 0 && value >= 0; // sem nenhuma escolhida (-1) não há de onde deslizar
+            _selecionado = value;
+            if (havia) _lugar.Ir(value, 220); else _lugar.Pular(value);
+            Invalidate();
+        }
+    }
 
     public Segmentado()
     {
+        _lugar = new Transicao(this);
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
                | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
         SetStyle(ControlStyles.StandardDoubleClick, false);
@@ -99,15 +109,22 @@ sealed class Segmentado : Control
         if (_opcoes.Length == 0) return;
         var div = Divisoes();
         float raioOpcao = Tema.E(10f), folga = Tema.E(3);
+        RectangleF Opcao(int i) => new(div[i], folga, div[i + 1] - div[i] - 0.5f, Height - 2 * folga - 1);
+        if (_selecionado >= 0 && _selecionado < _opcoes.Length)
+        {
+            int de = Math.Clamp((int)_lugar.Valor, 0, _opcoes.Length - 1), ate = Math.Min(de + 1, _opcoes.Length - 1);
+            float meio = _lugar.Valor - de;
+            RectangleF a = Opcao(de), b = Opcao(ate);
+            var pilula = new RectangleF(a.X + (b.X - a.X) * meio, a.Y, a.Width + (b.Width - a.Width) * meio, a.Height);
+            if (Enabled) Tema.Cheio(g, pilula, raioOpcao, (p.PrincipalBase, Tema.Area is int area ? Tema.Areas[area].B : p.Principal));
+            else Tema.DesenharBloco(g, pilula, raioOpcao, p.Superficie, p.BordaCartao);
+        }
         for (int i = 0; i < _opcoes.Length; i++)
         {
             var r = new RectangleF(div[i], folga, div[i + 1] - div[i] - 0.5f, Height - 2 * folga - 1);
             bool sel = i == _selecionado;
             if (sel)
             {
-                // A opção escolhida em relevo leve, na cor de "ligado".
-                if (Enabled) Tema.DesenharBloco(g, r, raioOpcao, p.LigadoFundo, p.LigadoBorda);
-                else Tema.DesenharBloco(g, r, raioOpcao, p.Superficie, p.BordaCartao);
                 if (Focused && ShowFocusCues) using (var pen = new Pen(p.Foco, 2)) using (var pf = Tema.Arredondado(r, raioOpcao)) g.DrawPath(pen, pf);
             }
             else if (i == _sobre && Enabled)
@@ -120,11 +137,11 @@ sealed class Segmentado : Control
             }
             var (icone, rotulo, _) = Icones.Separar(_opcoes[i]);
             var fonte = sel ? Tema.Fonte(Font.Size, FontStyle.Bold) : Font;
-            var cor = !Enabled ? p.Desligado : sel ? p.LigadoTexto : p.TextoSecundario;
+            var cor = !Enabled ? p.Desligado : _selecionado < 0 ? p.TextoSecundario : Tema.Misturar(p.TextoSecundario, Color.White, Math.Max(0, 1 - Math.Abs(_lugar.Valor - i)));
             float lado = icone != null ? Tema.E(17) : 0, entre = icone != null ? Tema.E(6) : 0;
             float wt = TextRenderer.MeasureText(rotulo, fonte, Size.Empty, TextFormatFlags.NoPadding).Width + 2;
             float x = r.X + Math.Max(Tema.E(4), (r.Width - lado - entre - wt) / 2);
-            if (icone != null) Icones.Desenhar(g, icone, new RectangleF(x, r.Y + (r.Height - lado) / 2, lado, lado), sel && Enabled ? p.Foco : cor);
+            if (icone != null) Icones.Desenhar(g, icone, new RectangleF(x, r.Y + (r.Height - lado) / 2, lado, lado), cor);
             x += lado + entre;
             TextRenderer.DrawText(g, rotulo, fonte, new Rectangle((int)x, (int)r.Y, (int)Math.Min(wt + 2, r.Right - x), (int)r.Height), cor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);

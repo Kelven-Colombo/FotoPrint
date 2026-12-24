@@ -8,6 +8,7 @@ sealed class Interruptor : Control
 {
     private static int LarguraTrilho => Tema.E(42);
     private bool _ligado;
+    private readonly Transicao _bola; // 0 = desligado, 1 = ligado
 
     public event EventHandler? CheckedChanged;
 
@@ -18,13 +19,14 @@ sealed class Interruptor : Control
         {
             if (_ligado == value) return;
             _ligado = value;
-            Invalidate();
+            _bola.Ir(value ? 1 : 0, 170);
             CheckedChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
     public Interruptor()
     {
+        _bola = new Transicao(this);
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
                | ControlStyles.ResizeRedraw | ControlStyles.Selectable | ControlStyles.SupportsTransparentBackColor, true);
         SetStyle(ControlStyles.StandardDoubleClick, false); // dois cliques rápidos = liga e desliga
@@ -63,12 +65,12 @@ sealed class Interruptor : Control
 
         float alturaTrilho = Tema.E(24f), bolinha = Tema.E(18f), folga = (alturaTrilho - bolinha) / 2;
         var trilho = new RectangleF(1, (Height - alturaTrilho) / 2f, LarguraTrilho, alturaTrilho);
-        var corTrilho = !Enabled ? p.Borda : _ligado ? p.ChaveLigada : p.TrilhoDesligado;
+        var corTrilho = !Enabled ? p.Borda : Tema.Misturar(p.TrilhoDesligado, p.ChaveLigada, _bola.Valor);
         using (var path = Tema.Arredondado(trilho, alturaTrilho / 2))
         using (var b = new SolidBrush(corTrilho))
             g.FillPath(b, path);
-        float x = _ligado ? trilho.Right - bolinha - folga : trilho.X + folga;
-        using (var bola = new SolidBrush(!Enabled ? p.Desligado : _ligado ? p.ChaveBola : Color.White))
+        float x = trilho.X + folga + (trilho.Width - bolinha - folga * 2) * _bola.Valor;
+        using (var bola = new SolidBrush(!Enabled ? p.Desligado : Tema.Misturar(Color.White, p.ChaveBola, _bola.Valor)))
             g.FillEllipse(bola, x, trilho.Y + folga, bolinha, bolinha);
 
         if (Focused && ShowFocusCues)

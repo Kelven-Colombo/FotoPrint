@@ -14,9 +14,11 @@ sealed class AvisoRapido : Control
     private Action? _aoClicar;
     private bool _sobreAcao;
     private Rectangle _areaAcao;
+    private readonly Transicao _subida; // 0 = embaixo, 1 = no lugar
 
     public AvisoRapido()
     {
+        _subida = new Transicao(this, 1, Reposicionar);
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint
                  | ControlStyles.SupportsTransparentBackColor | ControlStyles.Selectable, true);
         SetStyle(ControlStyles.Selectable, false);
@@ -53,8 +55,11 @@ sealed class AvisoRapido : Control
             Region?.Dispose();
             Region = new Region(forma);
         }
+        bool chegando = !Visible;
+        if (chegando) _subida.Pular(0);
         Reposicionar();
         Visible = true;
+        if (chegando) _subida.Ir(1, 220);
         BringToFront();
         Invalidate();
         _timer.Stop();
@@ -72,7 +77,7 @@ sealed class AvisoRapido : Control
     public void Reposicionar()
     {
         if (Parent == null) return;
-        Location = new Point((Parent.ClientSize.Width - Width) / 2, Parent.ClientSize.Height - Height - Tema.E(78));
+        Location = new Point((Parent.ClientSize.Width - Width) / 2, Parent.ClientSize.Height - Height - Tema.E(78) + (int)(Tema.E(26) * (1 - _subida.Valor)));
     }
 
     protected override void OnMouseMove(MouseEventArgs e)

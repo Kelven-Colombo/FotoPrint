@@ -437,6 +437,7 @@ sealed partial class MainForm
         AtualizarBotoesVisao();
         AtualizarModo();
         MostrarPainel(_abaPainel);
+        PintarArea();
     }
 
     private void AlternarModo(int modo)

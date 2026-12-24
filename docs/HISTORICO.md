@@ -4,6 +4,13 @@ Pedidos do dono e como foram feitos, por versão. Versão nova: seção nova no 
 
 ## Por versão
 
+### Versão 1.12.0 (24/12/2026): uma cor por tipo de trabalho
+- Padrão visual novo do dono: Fotos azul, Frente e verso violeta, Pôster magenta, Silhouette verde-água; a base grafite ficou. Detalhe em `VISUAL.md`.
+- `Areas.cs` monta a paleta da área; `PintarArea` (`MainForm.Janela.cs`) troca a cor em `AplicarModo`, na página inicial e ao mudar de aba.
+- Página inicial: cartões cheios, cartão novo "Frente e verso" (era o único trabalho sem atalho) e "Abrir projeto" por último.
+- Barra de cima lisa e neutra, com um fio da cor do trabalho embaixo. A faixa colorida do primeiro teste deixava quadrados em volta dos botões e o dono achou forte demais.
+- Animações curtas (`Animacao.cs`, `TelaPronta.cs`): pílulas que deslizam, chaves, setas, botões, cartões e rolagem da página inicial, caixas e avisos. Parado não gasta processador; a chegada dos cartões custa de 6 a 9 ms por quadro.
+
 ### Versão 1.11.0 (23/12/2026): caixas de diálogo novas
 - As caixas do Windows (`MessageBox`, `TaskDialog`) eram ignoradas pela equipe. Todas viraram `Caixa` (`Caixa.cs`): a janela de trás escurece,
   título com o que aconteceu, texto curto, cor e sinal por tipo, botões com o verbo ("Não salvar") e motivo técnico ou lista num quadro à parte.

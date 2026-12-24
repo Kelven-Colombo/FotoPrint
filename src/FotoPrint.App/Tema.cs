@@ -4,7 +4,7 @@ using Microsoft.Win32;
 
 namespace FotoPrint.App;
 
-/// <summary>Cores do padrão visual (grafite quase preto no escuro, branco neutro no claro; azul só no Imprimir, ciano no que está ligado).</summary>
+/// <summary>Cores do padrão visual (grafite quase preto no escuro, branco neutro no claro). A cor de cada trabalho entra por cima em Areas.cs.</summary>
 sealed record Paleta(
     bool Escuro,
     Color Fundo,
@@ -46,7 +46,7 @@ sealed record Paleta(
 /// Papéis via Tag: "superficie" (cartão), "superficie-baixo" (cartão colado em um cabeçalho),
 /// "barra" (faixa de ponta a ponta), "secundario", "aviso", "perigo", "ok".
 /// </summary>
-static class Tema
+static partial class Tema
 {
     public static readonly Paleta Claro = new(
         Escuro: false,
@@ -125,7 +125,7 @@ static class Tema
 
     public static void Definir(bool escuro)
     {
-        Atual = escuro ? Escuro : Claro;
+        Atual = Montar(escuro);
         if (ToolStripManager.Renderer is not RenderizadorMenu) ToolStripManager.Renderer = new RenderizadorMenu();
     }
 
@@ -301,6 +301,8 @@ static class Tema
 
     public static Color Misturar(Color a, Color b, float t) => Color.FromArgb(
         (int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
+
+    public static Color MisturarComAlfa(Color a, Color b, float t) => Color.FromArgb((int)(a.A + (b.A - a.A) * t), Misturar(a, b, t));
 
     /// <summary>Bloco arredondado (botão, card): face, contorno fino e filete de luz. <paramref name="faceBase"/> = degradê vertical.</summary>
     public static void DesenharBloco(Graphics g, RectangleF r, float raio, Color face, Color borda, float larguraBorda = 1,

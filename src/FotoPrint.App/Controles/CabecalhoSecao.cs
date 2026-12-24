@@ -9,8 +9,9 @@ namespace FotoPrint.App;
 /// </summary>
 sealed class CabecalhoSecao : Control
 {
-    private bool _aberta = true, _sobre;
+    private bool _aberta = true;
     private string _resumo = "";
+    private readonly Transicao _luz, _seta; // mouse em cima; 0 = fechada, 1 = aberta
 
     public event EventHandler? Alternou;
     /// <summary>Ícone de traço à esquerda do título (vazio = sem ícone).</summary>
@@ -18,7 +19,7 @@ sealed class CabecalhoSecao : Control
     private bool _destacado;
     /// <summary>Contorno aceso por um instante (o "Procurar" trouxe a pessoa até aqui).</summary>
     public bool Destacado { get => _destacado; set { _destacado = value; Invalidate(); } }
-    public bool Aberta { get => _aberta; set { _aberta = value; Height = Tema.E(value || _resumo.Length == 0 ? 48 : 64); Invalidate(); } }
+    public bool Aberta { get => _aberta; set { _aberta = value; _seta.Ir(value ? 1 : 0, 200); Height = Tema.E(value || _resumo.Length == 0 ? 48 : 64); Invalidate(); } }
     public string Resumo { get => _resumo; set { _resumo = value; Aberta = _aberta; } }
     /// <summary>Resumo em amarelo (ex.: margem de segurança desligada).</summary>
     public bool ResumoAlerta { get; set; }
@@ -26,6 +27,8 @@ sealed class CabecalhoSecao : Control
 
     public CabecalhoSecao()
     {
+        _luz = new Transicao(this);
+        _seta = new Transicao(this, 1);
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
                | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
         SetStyle(ControlStyles.StandardDoubleClick, false);
@@ -34,8 +37,8 @@ sealed class CabecalhoSecao : Control
         TabStop = true;
     }
 
-    protected override void OnMouseEnter(EventArgs e) { _sobre = true; Invalidate(); base.OnMouseEnter(e); }
-    protected override void OnMouseLeave(EventArgs e) { _sobre = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseEnter(EventArgs e) { _luz.Ir(1, 120); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { _luz.Ir(0, 180); base.OnMouseLeave(e); }
     protected override void OnClick(EventArgs e) { Alternar(); base.OnClick(e); }
     protected override void OnKeyDown(KeyEventArgs e)
     {
@@ -53,7 +56,7 @@ sealed class CabecalhoSecao : Control
     {
         var p = Tema.Atual;
         var g = e.Graphics;
-        g.Clear(_sobre ? p.SuperficieHover : p.Superficie);
+        g.Clear(Tema.Misturar(p.Superficie, p.SuperficieHover, _luz.Valor));
         var linha = TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter;
         bool comResumo = !_aberta && _resumo.Length > 0;
         int x = Tema.E(14);
@@ -65,7 +68,12 @@ sealed class CabecalhoSecao : Control
         }
         TextRenderer.DrawText(g, Text, Tema.Fonte(10.5f, FontStyle.Bold), new Rectangle(x, comResumo ? Tema.E(6) : 0, Width - x - Tema.E(42), comResumo ? Tema.E(30) : Height),
             p.Texto, linha | TextFormatFlags.NoPadding);
-        Icones.Desenhar(g, _aberta ? "▾" : "▸", new RectangleF(Width - Tema.E(36), (Height - Tema.E(18)) / 2f, Tema.E(18), Tema.E(18)), p.TextoSecundario);
+        // A seta gira de ▸ para ▾.
+        var antes = g.Save();
+        g.TranslateTransform(Width - Tema.E(27), Height / 2f);
+        g.RotateTransform(90 * _seta.Valor);
+        Icones.Desenhar(g, "▸", new RectangleF(-Tema.E(9), -Tema.E(9), Tema.E(18), Tema.E(18)), p.TextoSecundario);
+        g.Restore(antes);
         if (comResumo)
             TextRenderer.DrawText(g, _resumo, Tema.Fonte(8.75f), new Rectangle(x, Tema.E(33), Width - x - Tema.E(42), Tema.E(20)),
                 ResumoAlerta ? p.AvisoTexto : p.TextoSecundario, linha | TextFormatFlags.NoPadding);

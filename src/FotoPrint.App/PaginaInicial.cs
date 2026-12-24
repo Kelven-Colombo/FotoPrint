@@ -11,7 +11,7 @@ namespace FotoPrint.App;
 sealed class PaginaInicial : Control
 {
     // ---------- O que a janela faz em cada clique ----------
-    public event Action? AdicionarFotos, FolhaEmBranco, AbrirProjeto, Poster, Recorte, NovoModelo;
+    public event Action? AdicionarFotos, FolhaEmBranco, AbrirProjeto, FrenteVerso, Poster, Recorte, NovoModelo;
     public event Action<Modelo>? AbrirModelo, ExcluirModelo;
     public event Action<string>? AbrirRecente, TirarRecente;
     public event Action<Preset>? EscolherPreset;
@@ -38,6 +38,10 @@ sealed class PaginaInicial : Control
     private float _altura, _x0, _largura;
     private int _rolagem;
     private Alvo? _sobre;
+    private readonly Transicao _entrada, _realce, _descida; // cartões chegando; cartão sob o mouse; rolagem
+    private Alvo? _realcado;
+    private TelaPronta? _luz, _pronta;
+    private (Size, Color) _luzDe;
     private bool _soltando;
     private RectangleF _rodape;
     private readonly ToolTip _dica = new() { InitialDelay = 500 };
@@ -52,6 +56,9 @@ sealed class PaginaInicial : Control
 
     public PaginaInicial()
     {
+        _entrada = new Transicao(this, 1, () => { if (_entrada!.Valor >= 1) SoltarPronta(); Invalidate(); }) { Constante = true };
+        _realce = new Transicao(this, 0, () => { if (_realcado != null) RedesenharAlvo(_realcado); });
+        _descida = new Transicao(this, 0, () => { _rolagem = Math.Clamp((int)_descida!.Valor, 0, MaxRolagem); Invalidate(); });
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint
                | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
         AllowDrop = true;
@@ -75,11 +82,12 @@ sealed class PaginaInicial : Control
 
     private Acao[] Acoes() =>
     [
-        new("🖼", "Adicionar fotos", "Fotos, PDFs ou uma pasta", -1, () => AdicionarFotos?.Invoke()),
+        new("🖼", "Adicionar fotos", "Fotos, PDFs ou uma pasta", 0, () => AdicionarFotos?.Invoke()),
         new("🗋", "Folha em branco", "Monte a folha do seu jeito", 0, () => FolhaEmBranco?.Invoke()),
-        new("📂", "Abrir projeto", "Um trabalho salvo (.fotoprint)", 1, () => AbrirProjeto?.Invoke()),
+        new("⇋", "Frente e verso", "Cartões com verso", 1, () => FrenteVerso?.Invoke()),
         new("⊞", "Pôster", "Uma foto em várias folhas", 2, () => Poster?.Invoke()),
         new("✂", "Recorte", "Adesivos para a Silhouette", 3, () => Recorte?.Invoke()),
+        new("📂", "Abrir projeto", "Um trabalho salvo", -1, () => AbrirProjeto?.Invoke()),
     ];
 
     private void Montar()
@@ -92,9 +100,9 @@ sealed class PaginaInicial : Control
         float y = E(34);
         y += E(26) + E(46) + E(22); // saudação + título
 
-        // Ações: 5 numa linha (3 + 2 em tela estreita).
+        // Ações: 6 numa linha (3 + 3 em tela estreita).
         var acoes = Acoes();
-        int colunas = _largura >= E(900) ? 5 : _largura >= E(560) ? 3 : 2;
+        int colunas = _largura >= E(1080) ? 6 : _largura >= E(560) ? 3 : 2;
         float gap = E(14), lt = (_largura - gap * (colunas - 1)) / colunas, at = E(132);
         for (int i = 0; i < acoes.Length; i++)
         {
@@ -180,22 +188,18 @@ sealed class PaginaInicial : Control
 
     // ---------------- Desenho ----------------
 
-    private static readonly (Color Claro, Color Pale, Color Escuro)[] Cores =
-    [
-        (Color.FromArgb(0x00, 0x78, 0x6F), Color.FromArgb(0xCB, 0xFB, 0xF1), Color.FromArgb(0x00, 0x78, 0x6F)), // verde-água
-        (Color.FromArgb(0x14, 0x47, 0xE6), Color.FromArgb(0xDB, 0xEA, 0xFE), Color.FromArgb(0x15, 0x5D, 0xFC)), // azul
-        (Color.FromArgb(0xA8, 0x00, 0xB7), Color.FromArgb(0xFA, 0xE8, 0xFF), Color.FromArgb(0xA8, 0x00, 0xB7)), // magenta
-        (Color.FromArgb(0xC7, 0x00, 0x36), Color.FromArgb(0xFF, 0xE4, 0xE6), Color.FromArgb(0xC7, 0x00, 0x36)), // rosa
-    ];
-
     protected override void OnPaint(PaintEventArgs e)
     {
-        var g = e.Graphics;
+        if (_entrada.Valor < 1) PintarEntrada(e.Graphics);
+        else PintarPagina(e.Graphics, e.ClipRectangle);
+    }
+
+    private void PintarPagina(Graphics g, Rectangle onde)
+    {
         var p = Tema.Atual;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-        g.Clear(p.Fundo);
-        PintarLuz(g, p);
+        PintarFundo(g, p, onde);
 
         g.TranslateTransform(0, -_rolagem);
         float y = E(34);
@@ -205,14 +209,14 @@ sealed class PaginaInicial : Control
         y += E(26);
         Texto(g, "O que vamos imprimir hoje?", Tema.Fonte(22, FontStyle.Bold), p.Texto, new RectangleF(_x0 - E(2), y, _largura, E(46)));
 
-        var visivel = new RectangleF(0, _rolagem, Width, Height);
+        var visivel = new RectangleF(onde.X, _rolagem + onde.Y, onde.Width, onde.Height);
         foreach (var a in _alvos)
         {
-            if (!a.R.IntersectsWith(visivel)) continue;
+            if (!RectangleF.Inflate(a.R, E(16), E(16)).IntersectsWith(visivel)) continue;
             bool sobre = a == _sobre;
             switch (a.Tipo)
             {
-                case Tipo.Acao: PintarAcao(g, p, a, sobre); break;
+                case Tipo.Acao: PintarAcao(g, p, a, a == _realcado ? _realce.Valor : 0); break;
                 case Tipo.Modelo: PintarModelo(g, p, a, sobre); break;
                 case Tipo.NovoModelo: PintarNovoModelo(g, p, a, sobre); break;
                 case Tipo.Recente: PintarRecente(g, p, a, sobre); break;
@@ -247,6 +251,67 @@ sealed class PaginaInicial : Control
         if (_soltando) PintarSoltar(g, p);
     }
 
+    private const int TempoEntrada = 530;
+
+    /// <summary>A página acabou de aparecer: os cartões chegam.</summary>
+    public void Entrar() { SoltarPronta(); _entrada.Pular(0); _entrada.Ir(1, TempoEntrada); }
+
+    private void RedesenharAlvo(Alvo a) =>
+        Invalidate(Rectangle.Round(RectangleF.Inflate(new RectangleF(a.R.X, a.R.Y - _rolagem, a.R.Width, a.R.Height), E(16), E(16))));
+
+    /// <summary>O fundo com a luz é pintado uma vez só e guardado: animar não custa refazer os degradês.</summary>
+    private void PintarFundo(Graphics g, Paleta p, Rectangle onde)
+    {
+        if (_luz == null || _luzDe != (Size, p.Fundo))
+        {
+            _luz?.Dispose();
+            _luz = new TelaPronta(g, Size);
+            _luzDe = (Size, p.Fundo);
+            var gl = _luz.Graphics;
+            gl.SmoothingMode = SmoothingMode.AntiAlias;
+            gl.Clear(p.Fundo);
+            PintarLuz(gl, p);
+        }
+        _luz.Copiar(g, onde, onde.Location);
+    }
+
+    /// <summary>
+    /// Os cartões chegam um atrás do outro. A página é desenhada uma vez só, numa imagem; cada quadro apenas move e
+    /// clareia os pedaços dela (leve até em PC fraco).
+    /// </summary>
+    private void PintarEntrada(Graphics g)
+    {
+        if (_pronta == null || _pronta.Tamanho != Size)
+        {
+            SoltarPronta();
+            _pronta = new TelaPronta(g, Size);
+            PintarPagina(_pronta.Graphics, ClientRectangle);
+        }
+        _pronta.Copiar(g, ClientRectangle, Point.Empty);
+        int ordem = 0;
+        foreach (var a in _alvos.Where(a => a.Tipo is Tipo.Acao or Tipo.Modelo or Tipo.NovoModelo))
+        {
+            float chegou = Animacao.Suave((_entrada.Valor * TempoEntrada - Math.Min(ordem++, 9) * 30) / 260);
+            if (chegou >= 1) continue;
+            var r = Rectangle.Round(RectangleF.Inflate(new RectangleF(a.R.X, a.R.Y - _rolagem, a.R.Width, a.R.Height), E(6), E(6)));
+            r.Intersect(ClientRectangle);
+            if (r.IsEmpty) continue;
+            _luz!.Copiar(g, r, r.Location);
+            _pronta.Copiar(g, r, new Point(r.X, r.Y + (int)(E(18) * (1 - chegou))), chegou);
+        }
+    }
+
+    private void SoltarPronta() { _pronta?.Dispose(); _pronta = null; }
+
+    /// <summary>Escondida, não guarda o fundo na memória.</summary>
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        if (!Visible) { _luz?.Dispose(); _luz = null; SoltarPronta(); }
+    }
+
+    private void PararDescida() { if (_descida.Alvo != _descida.Valor) _descida.Pular(_rolagem); }
+
     /// <summary>Luz de fundo do padrão visual: brilho suave da marca no alto à direita e ciano embaixo à esquerda.</summary>
     private void PintarLuz(Graphics g, Paleta p)
     {
@@ -273,44 +338,30 @@ sealed class PaginaInicial : Control
         }
     }
 
-    private void PintarAcao(Graphics g, Paleta p, Alvo a, bool sobre)
+    private void PintarAcao(Graphics g, Paleta p, Alvo a, float sobre)
     {
         var acao = (Acao)a.Dado!;
         var r = a.R;
-        if (sobre) r.Offset(0, -E(2));
+        r.Offset(0, -E(4) * sobre);
         float raio = E(20);
-        bool principal = acao.Cor < 0;
-        Sombra(g, p, r, raio, sobre ? 2.2f : 1f);
-        if (principal)
-        {
-            Tema.DesenharBloco(g, r, raio, p.Principal, Color.Empty, faceBase: p.PrincipalBase, luz: Color.FromArgb(46, 255, 255, 255));
-            if (sobre) using (var pen = new Pen(Color.FromArgb(120, 255, 255, 255), E(1.5f))) using (var path = Tema.Arredondado(RectangleF.Inflate(r, -1, -1), raio)) g.DrawPath(pen, path);
-        }
-        else
-        {
-            Tema.DesenharBloco(g, r, raio, sobre ? Tema.Misturar(p.Superficie, p.SuperficieHover, 0.35f) : p.Superficie, sobre ? p.ContornoHover : p.BordaCartao, sobre ? E(2) : 1);
-        }
+        var cores = acao.Cor < 0 ? Tema.Neutra : Tema.Areas[acao.Cor];
+        Sombra(g, p, r, raio, 1 + 1.2f * sobre);
+        Tema.Cheio(g, r, raio, cores);
+        if (sobre > 0)
+            using (var pen = new Pen(Color.FromArgb((int)(120 * sobre), 255, 255, 255), E(1.5f)))
+            using (var path = Tema.Arredondado(RectangleF.Inflate(r, -1, -1), raio))
+                g.DrawPath(pen, path);
 
         // Ícone num círculo colorido.
         var circulo = new RectangleF(r.X + E(18), r.Y + E(18), E(46), E(46));
-        Color fundoIcone, corIcone;
-        if (principal) { fundoIcone = Color.FromArgb(48, 255, 255, 255); corIcone = Color.White; }
-        else
-        {
-            var (claro, pale, escuro) = Cores[acao.Cor];
-            fundoIcone = p.Escuro ? escuro : pale;
-            corIcone = p.Escuro ? Color.White : claro;
-        }
-        using (var b = new SolidBrush(fundoIcone)) g.FillEllipse(b, circulo);
-        Icones.Desenhar(g, acao.Icone, RectangleF.Inflate(circulo, -E(12), -E(12)), corIcone, E(1.9f));
+        using (var b = new SolidBrush(Color.FromArgb(48, 255, 255, 255))) g.FillEllipse(b, circulo);
+        Icones.Desenhar(g, acao.Icone, RectangleF.Inflate(circulo, -E(12), -E(12)), Color.White, E(1.9f));
         // Seta discreta no canto (mais forte sob o mouse).
-        var corSeta = principal ? Color.FromArgb(sobre ? 255 : 150, 255, 255, 255) : Color.FromArgb(sobre ? 255 : 0, p.TextoDestaque);
-        if (corSeta.A > 0) Icones.Desenhar(g, "➜", new RectangleF(r.Right - E(36), r.Y + E(20), E(18), E(18)), corSeta, E(1.8f));
+        var corSeta = Color.FromArgb((int)(150 + 105 * sobre), 255, 255, 255);
+        Icones.Desenhar(g, "➜", new RectangleF(r.Right - E(36) + E(4) * sobre, r.Y + E(20), E(18), E(18)), corSeta, E(1.8f));
 
-        var corTexto = principal ? Color.White : p.Texto;
-        var corSub = principal ? Color.FromArgb(215, 255, 255, 255) : p.TextoSecundario;
-        Texto(g, acao.Texto, Tema.Fonte(12, FontStyle.Bold), corTexto, new RectangleF(r.X + E(18), r.Bottom - E(58), r.Width - E(26), E(26)));
-        Texto(g, acao.Sub, Tema.Fonte(9.5f), corSub, new RectangleF(r.X + E(18), r.Bottom - E(33), r.Width - E(26), E(22)));
+        Texto(g, acao.Texto, Tema.Fonte(12, FontStyle.Bold), Color.White, new RectangleF(r.X + E(18), r.Bottom - E(58), r.Width - E(26), E(26)));
+        Texto(g, acao.Sub, Tema.Fonte(9.5f), Color.White, new RectangleF(r.X + E(18), r.Bottom - E(33), r.Width - E(26), E(22)));
     }
 
     private void PintarModelo(Graphics g, Paleta p, Alvo a, bool sobre)
@@ -343,16 +394,28 @@ sealed class PaginaInicial : Control
         Texto(g, m.Descricao, Tema.Fonte(8.5f), p.TextoSecundario, new RectangleF(r.X + E(12), folha.Bottom + E(30), r.Width - E(20), E(20)));
     }
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Bitmap, Bitmap> _reduzidas = [];
+
     private static void PintarFolha(Graphics g, Paleta p, RectangleF folha, Bitmap? fig)
     {
         Sombra(g, p, folha, E(3), 0.7f);
         g.FillRectangle(Brushes.White, folha);
         if (fig != null)
         {
-            var antes = g.InterpolationMode;
-            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(fig, folha);
-            g.InterpolationMode = antes;
+            // Reduzir com qualidade é o que mais pesa nesta tela: faz uma vez e guarda junto da figurinha.
+            var tam = Size.Round(folha.Size);
+            if (!_reduzidas.TryGetValue(fig, out var pronta) || pronta.Size != tam)
+            {
+                pronta = new Bitmap(tam.Width, tam.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                using (var gr = Graphics.FromImage(pronta))
+                {
+                    gr.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    gr.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    gr.DrawImage(fig, 0, 0, tam.Width, tam.Height);
+                }
+                _reduzidas.AddOrUpdate(fig, pronta);
+            }
+            g.DrawImage(pronta, new Rectangle(Point.Round(folha.Location), tam));
         }
         using var pen = new Pen(p.Escuro ? Color.FromArgb(40, 0, 0, 0) : Color.FromArgb(0xDD, 0xE2, 0xEA));
         g.DrawRectangle(pen, folha.X, folha.Y, folha.Width, folha.Height);
@@ -510,6 +573,17 @@ sealed class PaginaInicial : Control
                         _lendo.Remove(arquivo);
                         if (_figurinhas.TryGetValue(arquivo, out var velho)) velho?.Dispose();
                         _figurinhas[arquivo] = fig;
+                        // Chegou no meio da entrada: refaz só o cartão dela no desenho guardado.
+                        if (_pronta != null)
+                            foreach (var a in _alvos.Where(a => (a.Dado as Modelo)?.Arquivo == arquivo || a.Dado as string == arquivo))
+                            {
+                                var onde = Rectangle.Round(new RectangleF(a.R.X, a.R.Y - _rolagem, a.R.Width, a.R.Height));
+                                onde.Intersect(ClientRectangle);
+                                if (onde.IsEmpty) continue;
+                                _pronta.Graphics.SetClip(onde);
+                                PintarPagina(_pronta.Graphics, onde);
+                                _pronta.Graphics.ResetClip();
+                            }
                         Invalidate();
                     });
                 }
@@ -540,7 +614,7 @@ sealed class PaginaInicial : Control
         }
         var a = AlvoEm(e.Location);
         if (a == _sobre) return;
-        _sobre = a;
+        MarcarSobre(a);
         Cursor = a != null ? Cursors.Hand : Cursors.Default;
         _dica.SetToolTip(this, a?.Dica ?? "");
         Invalidate();
@@ -550,8 +624,19 @@ sealed class PaginaInicial : Control
     {
         base.OnMouseLeave(e);
         if (_sobre == null) return;
-        _sobre = null;
+        MarcarSobre(null);
         Invalidate();
+    }
+
+    private void MarcarSobre(Alvo? a)
+    {
+        _sobre = a;
+        if (a is { Tipo: Tipo.Acao })
+        {
+            if (_realcado != a) { _realce.Pular(0); _realcado = a; }
+            _realce.Ir(1, 150);
+        }
+        else _realce.Ir(0, 180);
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
@@ -562,6 +647,7 @@ sealed class PaginaInicial : Control
         {
             _arrastandoBarra = true;
             _barraY0 = e.Y;
+            PararDescida();
             _rolagem0 = _rolagem;
             Capture = true;
         }
@@ -628,11 +714,13 @@ sealed class PaginaInicial : Control
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         base.OnMouseWheel(e);
-        int novo = Math.Clamp(_rolagem - e.Delta * (int)E(72) / 120, 0, MaxRolagem);
-        if (novo == _rolagem) return;
-        _rolagem = novo;
-        _sobre = AlvoEm(e.Location);
-        Invalidate();
+        // A rodinha desliza até o lugar (várias voltas seguidas somam).
+        float partida = _descida.Alvo != _descida.Valor ? _descida.Alvo : _rolagem;
+        float novo = Math.Clamp(partida - e.Delta * E(96) / 120, 0, MaxRolagem);
+        if (novo == partida) return;
+        if (_descida.Alvo == _descida.Valor) _descida.Pular(_rolagem);
+        MarcarSobre(null);
+        _descida.Ir(novo, 200);
     }
 
     protected override bool IsInputKey(Keys keyData) =>
@@ -648,6 +736,7 @@ sealed class PaginaInicial : Control
             Keys.Home => -int.MaxValue / 2, Keys.End => int.MaxValue / 2, _ => 0,
         };
         if (passo == 0) return;
+        PararDescida();
         _rolagem = (int)Math.Clamp((long)_rolagem + passo, 0, MaxRolagem);
         Invalidate();
         e.Handled = true;
@@ -690,6 +779,8 @@ sealed class PaginaInicial : Control
             foreach (var b in _figurinhas.Values) b?.Dispose();
             _figurinhas.Clear();
             _dica.Dispose();
+            _luz?.Dispose();
+            SoltarPronta();
         }
         base.Dispose(disposing);
     }

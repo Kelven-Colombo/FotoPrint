@@ -8,7 +8,7 @@ enum EstiloBotao { Primario, Secundario, Fantasma, Ligado, Perigo }
 /// <summary>Botão com cantos arredondados que segue o tema.</summary>
 sealed class Botao : Button
 {
-    private bool _sobre, _pressionado;
+    private readonly Transicao _luz, _aperto; // 0 a 1: mouse em cima, apertado
     private EstiloBotao _estilo = EstiloBotao.Secundario;
 
     public EstiloBotao Estilo { get => _estilo; set { _estilo = value; Invalidate(); } }
@@ -19,6 +19,8 @@ sealed class Botao : Button
 
     public Botao()
     {
+        _luz = new Transicao(this);
+        _aperto = new Transicao(this);
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
                | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
         FlatStyle = FlatStyle.Flat;
@@ -58,10 +60,10 @@ sealed class Botao : Button
         if (Width < precisa) Width = precisa;
     }
 
-    protected override void OnMouseEnter(EventArgs e) { _sobre = true; Invalidate(); base.OnMouseEnter(e); }
-    protected override void OnMouseLeave(EventArgs e) { _sobre = false; _pressionado = false; Invalidate(); base.OnMouseLeave(e); }
-    protected override void OnMouseDown(MouseEventArgs e) { _pressionado = true; Invalidate(); base.OnMouseDown(e); }
-    protected override void OnMouseUp(MouseEventArgs e) { _pressionado = false; Invalidate(); base.OnMouseUp(e); }
+    protected override void OnMouseEnter(EventArgs e) { _luz.Ir(1, 120); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { _luz.Ir(0, 180); _aperto.Ir(0); base.OnMouseLeave(e); }
+    protected override void OnMouseDown(MouseEventArgs e) { _aperto.Ir(1, 80); base.OnMouseDown(e); }
+    protected override void OnMouseUp(MouseEventArgs e) { _aperto.Ir(0, 160); base.OnMouseUp(e); }
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -70,6 +72,8 @@ sealed class Botao : Button
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(Parent?.BackColor ?? p.Fundo);
 
+        float luzMouse = Enabled ? _luz.Valor : 0;
+        Color Aceso(Color c) => Color.FromArgb((int)(c.A * luzMouse), c);
         Color fundo, texto;
         var borda = Color.Transparent;
         Color? faceBase = null, luz = null;
@@ -77,31 +81,31 @@ sealed class Botao : Button
         {
             case EstiloBotao.Primario:
                 // Degradê da marca; um pouco mais claro sob o mouse.
-                float clarear = _sobre && !_pressionado ? 0.1f : 0;
+                float clarear = 0.1f * luzMouse * (1 - _aperto.Valor);
                 fundo = !Enabled ? p.Borda : Tema.Misturar(p.Principal, Color.White, clarear);
                 faceBase = Enabled ? Tema.Misturar(p.PrincipalBase, Color.White, clarear) : null;
                 luz = Color.FromArgb(46, 255, 255, 255);
                 texto = p.DestaqueTexto;
                 break;
             case EstiloBotao.Perigo:
-                fundo = Tema.Misturar(Color.FromArgb(0xD9, 0x2D, 0x37), Color.White, _sobre && !_pressionado ? 0.1f : 0);
+                fundo = Tema.Misturar(Color.FromArgb(0xD9, 0x2D, 0x37), Color.White, 0.1f * luzMouse * (1 - _aperto.Valor));
                 faceBase = Tema.Misturar(fundo, Color.Black, 0.15f);
                 luz = Color.FromArgb(46, 255, 255, 255);
                 texto = Color.White;
                 break;
             case EstiloBotao.Secundario:
-                fundo = !Enabled ? p.Superficie : _sobre ? p.SuperficieHover : p.CartaoInterno;
+                fundo = !Enabled ? p.Superficie : Tema.Misturar(p.CartaoInterno, p.SuperficieHover, luzMouse);
                 texto = p.Texto;
-                borda = Enabled && _sobre ? p.ContornoHover : p.BordaCartao;
+                borda = Tema.MisturarComAlfa(p.BordaCartao, p.ContornoHover, luzMouse);
                 break;
             case EstiloBotao.Ligado:
-                fundo = Enabled && _sobre ? Tema.Misturar(p.LigadoFundo, p.Foco, 0.12f) : p.LigadoFundo;
+                fundo = Tema.Misturar(p.LigadoFundo, p.Foco, 0.12f * luzMouse);
                 texto = p.LigadoTexto;
-                borda = Enabled && _sobre ? p.Foco : p.LigadoBorda;
+                borda = Tema.MisturarComAlfa(p.LigadoBorda, p.Foco, luzMouse);
                 break;
             default:
-                fundo = Enabled && _sobre ? p.SuperficieHover : Color.Transparent;
-                if (Enabled && _sobre) borda = p.ContornoHover;
+                fundo = Aceso(p.SuperficieHover);
+                borda = Aceso(p.ContornoHover);
                 luz = Color.Transparent;
                 texto = p.Texto;
                 break;
@@ -111,7 +115,7 @@ sealed class Botao : Button
 
         // Apertado: encolhe um pouco (o padrão é 97%).
         var faceR = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-        if (_pressionado && Enabled) faceR.Inflate(-Math.Min(3, Width * 0.015f), -Math.Min(1.5f, Height * 0.03f));
+        if (Enabled) faceR.Inflate(-Math.Min(3, Width * 0.015f) * _aperto.Valor, -Math.Min(1.5f, Height * 0.03f) * _aperto.Valor);
         float raio = Tema.RaioBotao(Height);
         if (fundo.A > 0) Tema.DesenharBloco(g, faceR, raio, fundo, borda, 1, faceBase, Enabled ? luz : Color.Transparent);
         if (Focused && ShowFocusCues)

@@ -10,15 +10,17 @@ sealed class Trilho : Control
 {
     private int _selecionado, _sobre = -1;
     private readonly ToolTip _dicas = new();
+    private readonly Transicao _lugar; // onde está a pílula (desliza até o escolhido)
 
     /// <summary>Muda quando a PESSOA escolhe (mudar <see cref="Selecionado"/> pelo código não dispara).</summary>
     public event EventHandler? Escolheu;
 
     public (string Icone, string Texto, string Dica)[] Opcoes { get; init; } = [];
-    public int Selecionado { get => _selecionado; set { if (_selecionado == value) return; _selecionado = value; Invalidate(); } }
+    public int Selecionado { get => _selecionado; set { if (_selecionado == value) return; _selecionado = value; _lugar.Ir(value, 240); } }
 
     public Trilho()
     {
+        _lugar = new Transicao(this);
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
                | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
         SetStyle(ControlStyles.StandardDoubleClick, false);
@@ -68,22 +70,32 @@ sealed class Trilho : Control
     {
         var p = Tema.Atual;
         var g = e.Graphics;
-        g.Clear(p.Barra);
-        using (var linha = new Pen(p.BordaCartao)) g.DrawLine(linha, Width - 1, 0, Width - 1, Height);
+        // Escuro nos dois temas.
+        using (var fundo = new LinearGradientBrush(new Rectangle(0, -1, Width, Height + 2), p.Escuro ? Color.FromArgb(0x11, 0x16, 0x20) : Color.FromArgb(0x16, 0x24, 0x4C), p.Escuro ? Color.FromArgb(0x0B, 0x0E, 0x15) : Color.FromArgb(0x0F, 0x1A, 0x39), 90f))
+            g.FillRectangle(fundo, ClientRectangle);
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        if (Opcoes.Length > 0)
+        {
+            int de = Math.Clamp((int)_lugar.Valor, 0, Opcoes.Length - 1), ate = Math.Min(de + 1, Opcoes.Length - 1);
+            float meio = _lugar.Valor - de;
+            var pilula = (RectangleF)Item(de);
+            pilula.Y += (Item(ate).Y - pilula.Y) * meio;
+            var (a, b) = (Tema.Areas[de], Tema.Areas[ate]);
+            Tema.Cheio(g, pilula, Tema.E(14f), (Tema.Misturar(a.A, b.A, meio), Tema.Misturar(a.B, b.B, meio)));
+            if (Focused && ShowFocusCues) using (var pen = new Pen(Color.White, 2)) using (var pf = Tema.Arredondado(pilula, Tema.E(14f))) g.DrawPath(pen, pf);
+        }
         for (int i = 0; i < Opcoes.Length; i++)
         {
             var r = Item(i);
             bool sel = i == _selecionado;
-            if (sel) Tema.DesenharBloco(g, r, Tema.E(12f), p.LigadoFundo, Focused && ShowFocusCues ? p.Foco : p.LigadoBorda);
-            else if (i == _sobre) Tema.DesenharBloco(g, r, Tema.E(12f), p.SuperficieHover, Color.Transparent, luz: Color.Transparent);
+            if (!sel && i == _sobre) Tema.DesenharBloco(g, r, Tema.E(12f), Color.FromArgb(28, 255, 255, 255), Color.Transparent, luz: Color.Transparent);
             int lado = Tema.E(20);
             var formato = TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding;
             var fonte = Tema.Fonte(8.25f, sel ? FontStyle.Bold : FontStyle.Regular);
             int alt = TextRenderer.MeasureText(g, Opcoes[i].Texto, fonte, new Size(r.Width - 2, 0), formato).Height;
             int y = r.Y + (r.Height - lado - Tema.E(4) - alt) / 2;
-            Icones.Desenhar(g, Opcoes[i].Icone, new RectangleF(r.X + (r.Width - lado) / 2f, y, lado, lado), sel ? p.TextoDestaque : p.TextoSecundario);
-            TextRenderer.DrawText(g, Opcoes[i].Texto, fonte, new Rectangle(r.X + 1, y + lado + Tema.E(4), r.Width - 2, alt), sel ? p.LigadoTexto : p.TextoSecundario, formato);
+            Icones.Desenhar(g, Opcoes[i].Icone, new RectangleF(r.X + (r.Width - lado) / 2f, y, lado, lado), sel ? Color.White : Tema.Misturar(Color.White, Tema.Areas[i].A, 0.48f));
+            TextRenderer.DrawText(g, Opcoes[i].Texto, fonte, new Rectangle(r.X + 1, y + lado + Tema.E(4), r.Width - 2, alt), sel ? Color.White : Color.FromArgb(0xBC, 0xC4, 0xD2), formato);
         }
     }
 }

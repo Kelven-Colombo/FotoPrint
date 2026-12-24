@@ -83,8 +83,8 @@ sealed partial class MainForm : Form
         var dicas = new ToolTip();
 
         // ---------- Barra de cima: Início, Arquivo, desfazer/refazer | ferramentas da foto | Exportar, ⋯ ----------
-        var cabecalho = _cabecalho = new Panel { Dock = DockStyle.Top, Height = AlturaCabecalho, Margin = Padding.Empty, Padding = new Padding(0, 0, 0, 1), Tag = "barra" };
-        cabecalho.Paint += (_, e) => { using var pen = new Pen(Tema.Atual.BordaCartao); e.Graphics.DrawLine(pen, 0, cabecalho.Height - 1, cabecalho.Width, cabecalho.Height - 1); };
+        var cabecalho = _cabecalho = new Panel { Dock = DockStyle.Top, Height = AlturaCabecalho, Margin = Padding.Empty, Padding = new Padding(0, 0, 0, 2), Tag = "barra" };
+        cabecalho.Paint += (_, e) => Tema.PintarFio(e.Graphics, new Rectangle(0, cabecalho.Height - Tema.E(2), cabecalho.Width, Tema.E(2)));
         var marca = new FlowLayoutPanel { Dock = DockStyle.Left, AutoSize = true, WrapContents = false, Padding = new Padding(12, 11, 0, 0) };
         var btnArquivo = new Botao { Text = "📁  Arquivo  ▾", Width = 120, Height = 40, Estilo = EstiloBotao.Fantasma, Margin = new Padding(0, 0, 8, 0) };
         var menuArquivo = MontarMenuArquivo();

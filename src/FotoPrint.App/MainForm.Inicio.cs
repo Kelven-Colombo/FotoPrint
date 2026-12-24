@@ -59,6 +59,7 @@ sealed partial class MainForm
             }
         };
         inicio.AbrirProjeto += AbrirProjetoDialogo;
+        inicio.FrenteVerso += () => ComecarModo(1, "um frente e verso", "Usar frente e verso com as fotos desta janela");
         inicio.Poster += () => ComecarModo(2, "um pôster", "Fazer pôster com as fotos desta janela");
         inicio.Recorte += () => ComecarModo(3, "o recorte (Silhouette)", "Usar o recorte com as fotos desta janela");
         inicio.NovoModelo += () =>
@@ -139,8 +140,10 @@ sealed partial class MainForm
         _inicio.Visible = true;
         PosicionarInicio();
         _inicio.BringToFront();
+        _inicio.Entrar();
         _barraCentro.Visible = false;
         _btnInicio.Estilo = EstiloBotao.Ligado;
+        PintarArea();
         _inicio.Focus();
     }
 
@@ -150,6 +153,7 @@ sealed partial class MainForm
         _inicio.Visible = false;
         _barraCentro.Visible = true;
         _btnInicio.Estilo = EstiloBotao.Fantasma;
+        PintarArea();
         _preview.Focus();
     }
 

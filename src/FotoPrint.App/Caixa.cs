@@ -65,7 +65,11 @@ static class Caixa
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
             BackColor = Color.Black;
-            Opacity = Tema.Atual.Escuro ? 0.55 : 0.4;
+            double forca = Tema.Atual.Escuro ? 0.55 : 0.4;
+            Transicao entrada = null!;
+            entrada = new Transicao(this, 0, () => Opacity = forca * entrada.Valor);
+            Opacity = 0;
+            Shown += (_, _) => entrada.Ir(1, 180);
             Bounds = janela.RectangleToScreen(janela.ClientRectangle);
         }
 
@@ -181,7 +185,12 @@ sealed class CaixaForm : Form
 
         for (int i = 0; i < focar.Count; i++) focar[i].TabIndex = i;
         // Apagar algo: o Enter cai no "Cancelar", para ninguém confirmar sem ler.
-        Shown += (_, _) => { Activate(); (perigo && desistir != null ? desistir : focar.FirstOrDefault())?.Focus(); };
+        // Entra subindo um pouco, enquanto aparece.
+        var lugar = Location;
+        Transicao entrada = null!;
+        entrada = new Transicao(this, 0, () => { Opacity = entrada.Valor; Top = lugar.Y + (int)(Tema.E(14) * (1 - entrada.Valor)); });
+        if (Animacao.Ligada) { Opacity = 0; Top += Tema.E(14); }
+        Shown += (_, _) => { entrada.Ir(1, 180); Activate(); (perigo && desistir != null ? desistir : focar.FirstOrDefault())?.Focus(); };
     }
 
     private Label Rotulo(string texto, Font fonte, int x, int y, int largura)

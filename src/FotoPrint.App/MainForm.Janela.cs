@@ -238,6 +238,20 @@ sealed partial class MainForm
         await AdicionarArquivos(arquivos);
     }
 
+    /// <summary>Pinta a janela com a cor do trabalho aberto (azul-noite na página inicial).</summary>
+    private void PintarArea()
+    {
+        if (!IsHandleCreated || !Visible) return;
+        int? area = InicioAberto ? null : ModoAtual;
+        if (Tema.Area == area && _areaPintada == area) return;
+        _areaPintada = area;
+        Tema.DefinirArea(area);
+        ReaplicarTema();
+    }
+    private int? _areaPintada = -1; // -1 = ainda não pintou
+    protected override void OnActivated(EventArgs e) { base.OnActivated(e); PintarArea(); }
+    protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); PintarArea(); }
+
     public void ReaplicarTema()
     {
         Tema.Aplicar(this);
