@@ -353,6 +353,7 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
   (assim "sem margens" na Epson zera a margem física e a chave de margem de segurança passa a importar).
 - Feito (`Driver.cs`): botão "Preferências" na confirmação da impressão; o DEVMODE fica lembrado **por impressora**
   em config.json (`DriverPorImpressora`); botão "↺ Padrão" volta ao padrão do driver.
+- Lista de impressoras: relida do Windows ao mandar imprimir, ao abrir a lista e no ⟳. A escolhida não muda; se saiu do Windows, vale a padrão.
 - Papel: se o papel escolhido no driver tem as medidas do papel do preset (±1 mm, ex.: "A4 sem margens"),
   ele é mantido; senão o FotoPrint usa o papel do preset e avisa. Orientação sempre retrato (o motor gira as peças).
 

@@ -12,7 +12,8 @@ static class Impressao
     public static List<string> ListarImpressoras()
     {
         var lista = new List<string>();
-        foreach (string nome in PrinterSettings.InstalledPrinters) lista.Add(nome);
+        try { foreach (string nome in PrinterSettings.InstalledPrinters) lista.Add(nome); }
+        catch (Exception ex) { Registro.Erro("Lista de impressoras", ex); } // serviço de impressão do Windows parado
         return lista;
     }
 

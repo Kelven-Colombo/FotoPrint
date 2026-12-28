@@ -25,6 +25,7 @@ sealed partial class MainForm
         {
             new("adicionar", "+", "Adicionar fotos", "Camadas", "abrir imagem pdf arquivo inserir colocar", () => _ = EscolherArquivos()),
             new("imprimir", "🖨", "Imprimir", "Painel da direita", "impressora impressao", Imprimir, "Ctrl+P", SemFotos),
+            new("impressoras", "⟳", "Atualizar a lista de impressoras", "Resumo da impressão", "impressora nova instalada nao aparece procurar trocar epson", () => Avisar(TextoImpressorasNovas(AtualizarImpressoras()))),
 
             // Folha
             new("tamanho", "📐", "Layout da folha (tamanho das fotos)", "Folha › Layout da folha", "medida preset pronto cm centimetros foto 10x15 3x4 modelo", Ver(() => _secTamanho), null, SemPoster),

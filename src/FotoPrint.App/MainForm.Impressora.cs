@@ -37,6 +37,34 @@ sealed partial class MainForm
         _cmbImpressora.SelectedIndex = i;
     }
 
+    /// <summary>
+    /// Lê de novo as impressoras do Windows (instalou ou tirou uma com o programa aberto) e devolve as novas. A escolhida
+    /// continua a mesma; se ela saiu do Windows, vale a padrão. Sem resposta do Windows, a lista fica como estava.
+    /// </summary>
+    private List<string> AtualizarImpressoras() => TrocarListaDeImpressoras(Impressao.ListarImpressoras());
+
+    private List<string> TrocarListaDeImpressoras(List<string> lista)
+    {
+        if (lista.Count == 0) return [];
+        var antes = _cmbImpressora.Items.Cast<string>().ToList();
+        var novas = lista.Except(antes).ToList();
+        var sairam = antes.Except(lista).ToList();
+        if (novas.Count + sairam.Count == 0) return [];
+        _cmbImpressora.Items.AddRange([.. novas]);
+        if (ImpressoraSelecionada is not { } atual || sairam.Contains(atual))
+            _cmbImpressora.SelectedItem = Impressao.ImpressoraPadrao() is { } padrao && lista.Contains(padrao) ? padrao : lista[0];
+        foreach (var nome in sairam) _cmbImpressora.Items.Remove(nome);
+        if (novas.Count > 0) LerMargensDasOutrasImpressoras();
+        return novas;
+    }
+
+    private static string TextoImpressorasNovas(List<string> novas) => novas.Count switch
+    {
+        0 => "Lista atualizada: nenhuma impressora nova no Windows",
+        1 => $"Impressora nova: {novas[0]}",
+        _ => $"{novas.Count} impressoras novas",
+    };
+
     private string? ImpressoraSelecionada => _cmbImpressora.SelectedItem as string;
 
     /// <summary>Margens físicas da impressora atual para o papel (lidas do driver uma vez e guardadas).</summary>

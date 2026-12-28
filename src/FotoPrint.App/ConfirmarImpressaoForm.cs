@@ -22,7 +22,7 @@ sealed class ConfirmarImpressaoForm : Form
 
     public ConfirmarImpressaoForm(Func<ResumoImpressao> obterResumo, Action<IWin32Window?> abrirPreferencias,
         Action restaurarPadrao, Func<bool> preferenciasAlteradas,
-        string[] impressoras, Func<string?> impressoraAtual, Action<string> trocarImpressora, int totalFolhas = 1,
+        Func<string[]> impressoras, Func<string> atualizarImpressoras, Func<string?> impressoraAtual, Action<string> trocarImpressora, int totalFolhas = 1,
         PreviaImpressao.Fonte? previa = null)
     {
         _preferenciasAlteradas = preferenciasAlteradas;
@@ -113,9 +113,32 @@ sealed class ConfirmarImpressaoForm : Form
         Tema.Escalar(this);
 
         // A impressora é a 1ª linha (altura fixa: a lista suspensa informa ao painel a altura antiga dela).
-        _cmbImpressora = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = Tema.E(360), Margin = Tema.E(new Padding(0, 4, 0, 4)) };
-        _cmbImpressora.Items.AddRange(impressoras);
+        _cmbImpressora = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = Tema.E(312), Margin = Tema.E(new Padding(0, 4, 4, 4)) };
+        // Ler de novo do Windows: ao abrir a lista e no ⟳ (impressora instalada com esta janela aberta).
+        string LerDeNovo()
+        {
+            var antes = _impressoraAtual();
+            string texto = atualizarImpressoras();
+            var nomes = impressoras();
+            if (!nomes.SequenceEqual(_cmbImpressora.Items.Cast<string>()))
+            {
+                _cmbImpressora.Items.Clear();
+                _cmbImpressora.Items.AddRange(nomes);
+            }
+            _cmbImpressora.SelectedItem = _impressoraAtual();
+            if (antes != _impressoraAtual()) Atualizar(); // a escolhida saiu do Windows
+            return texto;
+        }
+        _cmbImpressora.Items.AddRange(impressoras());
         _cmbImpressora.SelectedItem = impressoraAtual();
+        _cmbImpressora.DropDown += (_, _) => LerDeNovo();
+        var btnAtualizar = new Botao { Text = "⟳", Width = Tema.E(40), Height = Tema.E(34), Margin = Tema.E(new Padding(0, 2, 0, 0)), AccessibleName = "Atualizar a lista de impressoras" };
+        dicas.SetToolTip(btnAtualizar, "Atualizar a lista de impressoras");
+        var resposta = new ToolTip();
+        btnAtualizar.Click += (_, _) => resposta.Show(LerDeNovo(), btnAtualizar, 0, btnAtualizar.Height + Tema.E(4), 3500);
+        Disposed += (_, _) => { dicas.Dispose(); resposta.Dispose(); };
+        var linhaImpressora = new FlowLayoutPanel { Size = new Size(Tema.E(364), Tema.E(44)), WrapContents = false, Margin = Padding.Empty };
+        linhaImpressora.Controls.AddRange([_cmbImpressora, btnAtualizar]);
         _cmbImpressora.SelectionChangeCommitted += (_, _) =>
         {
             if (_cmbImpressora.SelectedItem is not string nome || nome == _impressoraAtual()) return;
@@ -129,7 +152,7 @@ sealed class ConfirmarImpressaoForm : Form
         _tabela.RowStyles.Add(new RowStyle(SizeType.Absolute, Tema.E(44)));
         _tabela.RowCount = 1;
         _tabela.Controls.Add(new Label { Text = "Impressora", AutoSize = true, Tag = "secundario", Margin = Tema.E(new Padding(0, 11, 8, 6)) }, 0, 0);
-        _tabela.Controls.Add(_cmbImpressora, 1, 0);
+        _tabela.Controls.Add(linhaImpressora, 1, 0);
         // Quais folhas (como no Canva): vazio = todas; "1-3, 5" = só essas.
         _folhas = new SeletorFolhas(Tema.E(200)) { Total = totalFolhas };
         _folhas.Mudou += (_, _) =>

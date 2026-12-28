@@ -4,6 +4,9 @@ Pedidos do dono e como foram feitos, por versão. Versão nova: seção nova no 
 
 ## Por versão
 
+### Versão 1.13.1 (28/12/2026): impressora instalada com o programa aberto
+- A lista de impressoras só era lida ao abrir a aba. Agora é lida ao mandar imprimir e ao abrir a lista (`AtualizarImpressoras`), e há um ⟳ ao lado dela no resumo da impressão (também no Ctrl+K).
+
 ### Versão 1.13.0 (28/12/2026): fotos de um projeto para outro
 - Pedido do dono: copiar, transferir e arrastar fotos entre as abas. Tudo em `MainForm.EntreProjetos.cs`.
 - Antes o Ctrl+C era de cada aba. Agora a cópia é um retrato comum a todas (`_levadas`), com imagens próprias no destino: vale mesmo se a aba de origem mudar ou fechar.

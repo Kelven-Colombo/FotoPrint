@@ -84,7 +84,7 @@ sealed partial class MainForm
         }
 
         using var confirmar = new ConfirmarImpressaoForm(Resumo, AbrirPreferenciasDriver, RestaurarDriverPadrao, () => DevmodeAtual() != null,
-            [.. _cmbImpressora.Items.Cast<string>()], () => ImpressoraSelecionada, Trocar, TotalFolhasParaEscolher, FontePreviaImpressao());
+            () => [.. _cmbImpressora.Items.Cast<string>()], () => TextoImpressorasNovas(AtualizarImpressoras()), () => ImpressoraSelecionada, Trocar, TotalFolhasParaEscolher, FontePreviaImpressao());
         _confirmacao = confirmar;
         try
         {
@@ -108,6 +108,7 @@ sealed partial class MainForm
                 : FaltaMedida ? TextoFaltaMedida : "Este tamanho não cabe na folha.");
             return;
         }
+        AtualizarImpressoras(); // instalada depois que o programa abriu
         var impressora = ImpressoraSelecionada;
         if (impressora == null)
         {
