@@ -362,13 +362,14 @@ sealed class ItemImagem : IDisposable
     /// Outra entrada da lista com a mesma foto (ex.: "girar só esta cópia"). Usa as mesmas miniaturas,
     /// sem carregar o arquivo de novo; quem descarta as imagens é a entrada original.
     /// </summary>
-    public ItemImagem CriarCopia() => new()
+    /// <param name="independente">Com imagens próprias: para outro projeto, que continua aberto quando o de origem fecha.</param>
+    public ItemImagem CriarCopia(bool independente = false) => new()
     {
         Caminho = Caminho,
         LarguraTotalPx = LarguraTotalPx,
         AlturaTotalPx = AlturaTotalPx,
-        Preview = Preview,
-        Miniatura = Miniatura,
+        Preview = independente ? (Bitmap)Preview.Clone() : Preview,
+        Miniatura = independente ? (Bitmap)Miniatura.Clone() : Miniatura,
         _espelharH = EspelharH,
         _espelharV = EspelharV,
         Recorte = Recorte,
@@ -391,7 +392,7 @@ sealed class ItemImagem : IDisposable
         MolduraEstilo = MolduraEstilo,
         Vazia = Vazia,
         NaMoldura = NaMoldura,
-        _compartilhada = true,
+        _compartilhada = !independente,
     };
 
     private bool _compartilhada;

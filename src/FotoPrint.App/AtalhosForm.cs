@@ -25,7 +25,8 @@ sealed class AtalhosForm : Form
         ]),
         ("Editar",
         [
-            ("Ctrl+C · Ctrl+X · Ctrl+V", "Copiar · recortar · colar"),
+            ("Ctrl+C · Ctrl+X · Ctrl+V", "Copiar · recortar · colar (também entre projetos)"),
+            ("Arrastar até outra aba", "Mover para o outro projeto (com Ctrl, copia)"),
             ("Ctrl+Alt+C · Ctrl+Alt+V", "Copiar estilo · colar estilo"),
             ("Ctrl+Z · Ctrl+Y", "Desfazer · refazer"),
             ("Ctrl+K", "Procurar uma ferramenta"),

@@ -116,6 +116,7 @@ sealed partial class MainForm
             if (_soltas) m.Item("+", "Nova folha (no fim)", () => EnviarParaFolha(indices, _paginas.Count), em: enviar);
             if (enviar.DropDownItems.Count == 0) m.Menu.Items.Remove(enviar);
         }
+        if (!daLista) MenuOutroProjeto(m);
 
         // O resto
         var mais = m.Sub("…", "Mais");

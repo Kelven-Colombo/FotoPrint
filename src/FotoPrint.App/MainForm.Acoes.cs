@@ -66,6 +66,7 @@ sealed partial class MainForm
             new("miniaturas", "▦", "Miniaturas das folhas", "Embaixo da folha › ⋯", "paginas todas visao", AlternarMiniaturas),
 
             // Trabalhos
+            new("outro-projeto", "➜", "Levar para outro projeto", "Botão direito na foto", "copiar mover transferir arrastar passar aba trabalho fotos", MostrarMenuOutroProjeto, null, SemFoto),
             new("fotos", "📷", "Trabalho: Fotos", "Tipos de trabalho", "imprimir fotos comum", () => IrParaTrabalho(0)),
             new("frente-verso", "⇋", "Trabalho: Frente e verso", "Tipos de trabalho", "cartao visita dois lados duplex", () => IrParaTrabalho(1)),
             new("poster", "▦", "Trabalho: Pôster em várias folhas", "Tipos de trabalho", "banner cartaz grande emendar gigante", () => IrParaTrabalho(2)),
@@ -232,6 +233,7 @@ sealed partial class MainForm
         var m = MontarMenuPeca(indices, daLista: true);
         if (indices.Count == 0) m.Item("⟳", "Girar a foto", () => GirarFoto(item));
         m.Linha();
+        MenuOutroProjeto(m, item);
         if (_escolhidas.Count > 1) m.Item("🗑", $"Tirar as {_escolhidas.Count} fotos da lista", RemoverEscolhidas);
         else m.Item("🗑", "Tirar da lista" + (item.Copias > 1 ? $" (as {item.Copias} cópias)" : ""), () => RemoverDaLista(item));
         MostrarMenu(m.Pronto(), linha, ponto);

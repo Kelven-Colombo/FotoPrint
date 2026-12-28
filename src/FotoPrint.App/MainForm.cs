@@ -533,6 +533,7 @@ sealed partial class MainForm : Form
         Tema.Aplicar(this);
         ConferirCabecalho();
         MontarAbas();
+        LigarArrasteEntreAbas();
         _abas.Height = Tema.E(38);
         MontarInicio(); // depois da escala: a página inicial já nasce na escala
 

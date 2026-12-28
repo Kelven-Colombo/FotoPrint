@@ -620,6 +620,12 @@ sealed partial class MainForm
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        // Fotos copiadas daqui ainda podem ser coladas em outra aba.
+        if (_levadas?.Origem == this)
+        {
+            if (Janelas.Atual is { Todas.Count: > 1 }) _levadas.SoltarDaOrigem(); else _levadas = null;
+        }
+        _fantasma?.Dispose();
         foreach (var item in _todasAsFotos) item.Dispose();
         foreach (var copia in _versosGirados.Values) copia.Dispose();
         base.OnFormClosed(e);

@@ -53,6 +53,7 @@ código novo vai no arquivo do assunto (e um assunto novo e grande ganha o seu `
 | `MainForm.Juntar.cs` | "Juntar tudo na mesma folha" (Livre) |
 | `MainForm.Folhas.cs` | nova/duplicar/excluir folha, girar/espelhar/recortar/cortar/esticar, camadas |
 | `MainForm.CopiarColar.cs`, `MainForm.EntreFolhas.cs` | Ctrl+C/X/V; arrastar entre folhas, folhas manuais, duplicar/remover/selecionar, `RecriarLinhas` |
+| `MainForm.EntreProjetos.cs` | fotos de uma aba para outra: colar, "Levar para outro projeto", arrastar até a aba |
 | `MainForm.Layout.cs` | `Recalcular`, montar as folhas, resumo |
 | `MainForm.Impressao.cs`, `MainForm.Projeto.cs` | confirmar/imprimir; projeto .fotoprint, PDF, PNG/JPEG |
 

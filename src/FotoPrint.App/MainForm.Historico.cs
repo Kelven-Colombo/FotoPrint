@@ -165,6 +165,10 @@ sealed partial class MainForm
         while (foco is ContainerControl cc && cc.ActiveControl != null) foco = cc.ActiveControl;
         bool digitando = foco is TextBoxBase or NumericUpDown or ComboBox;
 
+        // Fotos na mão, a caminho de outra aba.
+        if (keyData == Keys.Escape && _cargaNaMao != null) { CancelarCarga(); return true; }
+        if (keyData == Keys.Escape && _abaAlvo >= 0) { LargarNaAba(); return true; }
+
         // Página inicial: Esc vai para a folha; os atalhos de arquivo (Ctrl+O, Ctrl+N...) continuam valendo,
         // os de mexer na folha esperam.
         if (InicioAberto && !digitando)
@@ -189,6 +193,7 @@ sealed partial class MainForm
         if (!digitando && !_modoPoster && !_preview.Recortando && _escolhidas.Count > 0)
         {
             if (keyData is Keys.Delete or Keys.Back && EscolhidasForaDaFolha) { RemoverEscolhidas(); return true; }
+            if (keyData is (Keys.Control | Keys.C) or (Keys.Control | Keys.X) && EscolhidasForaDaFolha) { CopiarEscolhidas(recortar: keyData == (Keys.Control | Keys.X)); return true; }
             if (keyData == Keys.Escape && !_telaCheia) { _escolhidas.Clear(); _preview.LimparSelecao(); MarcarLinhasSelecionadas(); PedirAtualizarPosicao(); return true; }
         }
 

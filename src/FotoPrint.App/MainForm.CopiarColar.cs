@@ -18,6 +18,7 @@ sealed partial class MainForm
     {
         if (alvo.Count == 0) return;
         _copiadas = [.. alvo];
+        _levadas = indices != null ? Retratar(indices) : Retratar(alvo.Select(a => a.Item).ToHashSet());
         var celulas = CelulasDaPagina(_paginaAtual);
         var giros = GiroDasPecas(_paginaAtual);
         _posicoesCopiadas = (indices ?? []).Where(i => i >= 0 && i < celulas.Count)
@@ -35,9 +36,9 @@ sealed partial class MainForm
     {
         try
         {
-            return _copiadas.Count > 0 || Clipboard.ContainsFileDropList() || Clipboard.ContainsImage();
+            return _copiadas.Count > 0 || _levadas != null || Clipboard.ContainsFileDropList() || Clipboard.ContainsImage();
         }
-        catch (System.Runtime.InteropServices.ExternalException) { return _copiadas.Count > 0; }
+        catch (System.Runtime.InteropServices.ExternalException) { return _copiadas.Count > 0 || _levadas != null; }
     }
 
     /// <summary>
@@ -56,7 +57,7 @@ sealed partial class MainForm
     {
         try
         {
-            if (Clipboard.ContainsData(FormatoPecas) && _copiadas.Count > 0) { ColarPecas(); return; }
+            if (Clipboard.ContainsData(FormatoPecas) && (_copiadas.Count > 0 || _levadas != null)) { ColarPecas(); return; }
             if (Clipboard.ContainsFileDropList())
             {
                 await AdicionarNaFolhaAtiva(Clipboard.GetFileDropList().Cast<string>().ToList());
@@ -77,7 +78,7 @@ sealed partial class MainForm
             }
         }
         catch (System.Runtime.InteropServices.ExternalException) { /* área de transferência ocupada */ }
-        if (_copiadas.Count > 0) ColarPecas();
+        if (_copiadas.Count > 0 || _levadas != null) ColarPecas();
     }
 
     /// <summary>
@@ -119,6 +120,15 @@ sealed partial class MainForm
         }
     }
 
+    /// <summary>Ctrl+C / Ctrl+X com fotos escolhidas em várias folhas: vão todas.</summary>
+    private void CopiarEscolhidas(bool recortar)
+    {
+        var fotos = _itens.Where(_escolhidas.Contains).ToHashSet();
+        if (recortar && ModoLivreElementos && fotos.Any(i => i.BloqueadaNaFolha)) { Avisar("Há foto travada na escolha: destrave antes de recortar."); return; }
+        CopiarPecas(fotos.Select(i => (i, i.Copias)).ToList());
+        if (recortar) RemoverEscolhidas();
+    }
+
     /// <summary>Ctrl+X: copia e tira as peças; o Ctrl+V põe na folha que estiver ativa (para levar de uma folha a outra).</summary>
     private void RecortarPecas(IReadOnlyList<int> indices)
     {
@@ -131,6 +141,12 @@ sealed partial class MainForm
 
     private void ColarPecas()
     {
+        // O último Ctrl+C foi em outra aba: vêm as fotos daquele projeto.
+        if (_levadas is { } levadas && levadas.Origem != this)
+        {
+            ReceberPecas(levadas, _pontoColar is { } mm ? (_paginaAtual, mm) : null);
+            return;
+        }
         if (ColarNaFolhaAtiva()) return;
         foreach (var (item, copias) in _copiadas)
         {

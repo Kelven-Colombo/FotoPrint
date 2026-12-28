@@ -226,6 +226,18 @@ sealed partial class PreviewPagina
             Cursor = Cursors.Hand;
             return;
         }
+        // Em cima da aba de outro projeto: as peças voltam ao lugar e quem cuida é a janela.
+        if (_acao == Acao.Mover && ArrastouPara?.Invoke(PointToScreen(e.Location)) == true)
+        {
+            _rolagemAuto.Stop();
+            if (!_foraDaPrevia)
+            {
+                _foraDaPrevia = true;
+                VoltarGrupo();
+            }
+            return;
+        }
+        _foraDaPrevia = false;
         var mm = ParaMm(e.Location);
         if (_acao is Acao.Mover or Acao.Laco && N > 1)
         {
@@ -405,6 +417,35 @@ sealed partial class PreviewPagina
         _ultimoMm = mm;
     }
 
+    /// <summary>Arrastando peças: a janela responde True quando o ponto (na tela) é a aba de outro projeto.</summary>
+    public Func<Point, bool>? ArrastouPara { get; set; }
+    /// <summary>Soltou o botão em cima da aba de outro projeto? (True = a janela já cuidou.)</summary>
+    public Func<bool>? SoltouFora { get; set; }
+    private bool _foraDaPrevia;
+
+    private void VoltarGrupo()
+    {
+        AplicarGrupo(_grupoInicial);
+        _destinoFolha = -1;
+        _fantasmas = [];
+        _guias = [];
+        _espacos = [];
+        _vaziaSobMouse = -1;
+        _alvoMoldura = null;
+        Invalidate();
+    }
+
+    /// <summary>Larga o arraste no meio: as peças voltam para onde estavam. False = não havia arraste.</summary>
+    public bool DesistirDoArraste()
+    {
+        if (_acao != Acao.Mover) return false;
+        _rolagemAuto.Stop();
+        VoltarGrupo();
+        _acao = Acao.Nenhuma;
+        _foraDaPrevia = false;
+        return true;
+    }
+
     /// <summary>Recebe as novas CAIXAS do grupo e devolve as molduras correspondentes (mesmo giro).</summary>
     private void AplicarGrupo(List<Retangulo> novos)
     {
@@ -463,6 +504,7 @@ sealed partial class PreviewPagina
     {
         base.OnMouseUp(e);
         _rolagemAuto.Stop();
+        if (_acao == Acao.Mover && SoltouFora?.Invoke() == true) return;
         if (_acao == Acao.Mover && _vaziaSobMouse >= 0 && _grupo.Count == 1)
         {
             // Soltou a foto em cima de uma moldura vazia: a peça volta ao lugar e a foto entra na moldura.

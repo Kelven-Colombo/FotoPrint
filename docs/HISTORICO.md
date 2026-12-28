@@ -4,6 +4,12 @@ Pedidos do dono e como foram feitos, por versão. Versão nova: seção nova no 
 
 ## Por versão
 
+### Versão 1.13.0 (28/12/2026): fotos de um projeto para outro
+- Pedido do dono: copiar, transferir e arrastar fotos entre as abas. Tudo em `MainForm.EntreProjetos.cs`.
+- Antes o Ctrl+C era de cada aba. Agora a cópia é um retrato comum a todas (`_levadas`), com imagens próprias no destino: vale mesmo se a aba de origem mudar ou fechar.
+- Arrastar da folha ou da lista até a aba: ela acende (`BarraAbas.Alvo`), soltar move, com Ctrl copia. Parar 0,6 s abre a aba com a foto na mão (`FantasmaLevado.cs`). O ＋ cria um projeto.
+- Ctrl+C e Ctrl+X passaram a valer também para fotos escolhidas na lista em folhas diferentes.
+
 ### Versão 1.12.1 (24/12/2026): barrinha das folhas na janela estreita
 - Com a janela perto do menor tamanho, a barrinha "1 / 2" saía cortada. Agora encolhe e fica no meio; no aperto máximo as setas saem e a rodinha troca de folha (`PosicionarFlutuantes`, `MainForm.cs`).
 

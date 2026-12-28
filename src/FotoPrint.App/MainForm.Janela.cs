@@ -363,6 +363,13 @@ sealed partial class MainForm
     {
         _arrasteLista?.Mover(tela);
         _fotoParaFolha = null;
+        // Em cima da aba de outro projeto: a foto vai para lá.
+        if (SobreAsAbas(tela, linha.Item))
+        {
+            _preview.MostrarFotoChegando(-1, null);
+            _preview.MostrarMolduraAlvo(-1, null);
+            return;
+        }
         if (!_modoPoster && _preview.Visible && _preview.ClientRectangle.Contains(_preview.PointToClient(tela))
             && _preview.PontoNaFolha(_preview.PointToClient(tela)) is var (folha, mm))
         {
@@ -379,6 +386,14 @@ sealed partial class MainForm
     {
         _preview.MostrarFotoChegando(-1, null);
         _preview.MostrarMolduraAlvo(-1, null);
+        // (Perdeu o mouse no meio, com o botão ainda apertado: não é soltar.)
+        if (_abaAlvo >= 0 && (MouseButtons & MouseButtons.Left) == 0)
+        {
+            _arrasteLista?.Cancelar();
+            SoltarNaAba();
+            return;
+        }
+        SairDasAbas();
         if (_fotoParaFolha is not var (folha, mm)) { _arrasteLista?.Soltar(); return; }
         _fotoParaFolha = null;
         _arrasteLista?.Cancelar();

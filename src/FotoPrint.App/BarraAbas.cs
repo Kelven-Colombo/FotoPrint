@@ -6,7 +6,7 @@ namespace FotoPrint.App;
 /// Faixa de abas no alto da janela, como no navegador: cada trabalho (projeto, modelo, fotos soltas) é uma aba.
 /// Cada aba é uma MainForm; só a ativa fica visível e as outras ficam escondidas no mesmo lugar (Janelas.MostrarAba).
 /// Clique = vai para a aba; ✕ ou botão do meio = fecha; ＋ ou duplo clique no vazio = aba nova (página inicial);
-/// arrastar = muda a ordem.
+/// arrastar = muda a ordem. Fotos arrastadas até uma aba vão para aquele projeto (MainForm.EntreProjetos).
 /// </summary>
 sealed class BarraAbas : Control
 {
@@ -16,7 +16,7 @@ sealed class BarraAbas : Control
     private int _sob = -1;          // aba sob o mouse
     private bool _sobFechar, _sobMais;
     private int _arrastando = -1, _xInicio;
-    private bool _moveu;
+    private bool _moveu, _apertou;
 
     public BarraAbas(MainForm dono)
     {
@@ -60,6 +60,34 @@ sealed class BarraAbas : Control
         return -1;
     }
 
+    // ---- Fotos arrastadas para outro projeto ----
+
+    private int _alvo = -1;
+    /// <summary>Aba acesa por ter fotos em cima (o número depois da última = o ＋; -1 = nenhuma).</summary>
+    public int Alvo { get => _alvo; set { if (_alvo == value) return; _alvo = value; Invalidate(); } }
+
+    /// <summary>A aba de OUTRO projeto (ou o ＋) neste ponto da tela; -1 = nenhuma.</summary>
+    public int AlvoEm(Point tela)
+    {
+        if (Janelas.Atual == null || !Visible) return -1;
+        var p = PointToClient(tela);
+        if (RetMais().Contains(p)) return Abas.Count;
+        int i = AbaEm(p);
+        return i >= 0 && Abas[i] != _dono ? i : -1;
+    }
+
+    private bool _levando;
+    /// <summary>Fotos na mão vindas de outra aba: a faixa segura o mouse até o botão soltar.</summary>
+    public bool Levando { get => _levando; set { _levando = value; Capture = value; } }
+    public event Action<Point>? MoveuLevando, SoltouLevando;
+    public event Action? PerdeuLevando;
+
+    protected override void OnMouseCaptureChanged(EventArgs e)
+    {
+        base.OnMouseCaptureChanged(e);
+        if (_levando && !Capture) PerdeuLevando?.Invoke();
+    }
+
     /// <summary>Fundo da faixa: um tom abaixo do cabeçalho, para a aba ativa "encaixar" nele.</summary>
     public static Color CorFundo
     {
@@ -84,7 +112,7 @@ sealed class BarraAbas : Control
         {
             var f = abas[i];
             var r = RetAba(i);
-            bool eAtiva = i == ativa, sob = i == _sob;
+            bool eAtiva = i == ativa, sob = i == _sob || i == _alvo;
             // Separador fino entre abas que não estão ativas nem sob o mouse.
             if (!eAtiva && !sob && i + 1 != ativa && i + 1 != _sob && i < abas.Count - 1)
                 using (var sep = new Pen(Color.FromArgb(p.Escuro ? 40 : 60, p.TextoSecundario)))
@@ -102,6 +130,15 @@ sealed class BarraAbas : Control
                     using var filete = new Pen(p.ChaveLigada, Tema.E(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
                     g.DrawLine(filete, r.X + Tema.E(10), r.Y + Tema.E(1), r.Right - Tema.E(10), r.Y + Tema.E(1));
                 }
+            }
+
+            if (i == _alvo)
+            {
+                using var forma = CaminhoAba(r, Tema.E(9));
+                using var fundo = new SolidBrush(Color.FromArgb(70, p.Foco));
+                using var borda = new Pen(p.Foco, Tema.E(2));
+                g.FillPath(fundo, forma);
+                g.DrawPath(borda, forma);
             }
 
             // Ícone: casinha para a página inicial, folha para os trabalhos.
@@ -137,9 +174,10 @@ sealed class BarraAbas : Control
         }
 
         var rm = RetMais();
-        if (_sobMais)
+        bool alvoMais = _alvo == abas.Count;
+        if (_sobMais || alvoMais)
         {
-            using var fundo = new SolidBrush(p.SuperficieHover);
+            using var fundo = new SolidBrush(alvoMais ? Color.FromArgb(110, p.Foco) : p.SuperficieHover);
             using var forma = Tema.Arredondado(rm, Tema.E(8));
             g.FillPath(fundo, forma);
         }
@@ -174,6 +212,7 @@ sealed class BarraAbas : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (_levando) { MoveuLevando?.Invoke(PointToScreen(e.Location)); return; }
         if (_arrastando >= 0 && e.Button == MouseButtons.Left)
         {
             if (Math.Abs(e.X - _xInicio) > Tema.E(6)) _moveu = true;
@@ -220,6 +259,7 @@ sealed class BarraAbas : Control
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
+        _apertou = true;
         int i = AbaEm(e.Location);
         if (e.Button == MouseButtons.Left && i >= 0 && !RetFechar(RetAba(i)).Contains(e.Location))
         {
@@ -231,6 +271,10 @@ sealed class BarraAbas : Control
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        if (_levando) { SoltouLevando?.Invoke(PointToScreen(e.Location)); return; }
+        // O botão desceu em outro lugar (arraste que terminou aqui): não fecha nem abre aba.
+        if (!_apertou) return;
+        _apertou = false;
         bool arrastou = _moveu;
         _arrastando = -1; _moveu = false;
         Cursor = Cursors.Default;
