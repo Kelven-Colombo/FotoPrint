@@ -37,8 +37,6 @@ sealed partial class MainForm
     /// <summary>Fotos prontas para ir: o retrato delas e como tirá-las daqui (quando é para mover).</summary>
     private sealed record Carga(MainForm Origem, PecasLevadas Pecas, Action Tirar, bool Travada);
 
-    private static bool Copiando => (ModifierKeys & Keys.Control) != 0;
-
     private static string Fotos(int n) => n == 1 ? "1 foto" : $"{n} fotos";
 
     /// <summary>Retrato das peças da folha ativa, com o lugar de cada uma.</summary>
@@ -122,7 +120,7 @@ sealed partial class MainForm
     {
         if (!copiar && carga.Travada)
         {
-            carga.Origem.Avisar("Há foto travada 🔒  ·  destrave para mover, ou leve uma cópia (Ctrl)", ms: 5000);
+            carga.Origem.Avisar("Há foto travada 🔒  ·  destrave para mover, ou leve uma cópia", ms: 5000);
             return;
         }
         if (destino == null)
@@ -301,6 +299,7 @@ sealed partial class MainForm
 
     // ---- Arrastar até a aba ----
     //
+    // Arrastar sempre COPIA: o projeto de origem fica exatamente como estava (pedido do dono, 28/12/2026).
     // 1. Ainda na aba de origem, o arraste comum (peça da folha ou linha da lista) passa pela faixa de abas: a aba sob o
     //    mouse acende. Soltar ali já leva. 2. Parar um instante em cima abre a aba, com as fotos na mão
     //    (_cargaNaMao, nesta altura já na MainForm de destino), para soltar no ponto certo da folha.
@@ -340,7 +339,7 @@ sealed partial class MainForm
         }
         _linhaNaMao = linha;
         MarcarAlvo(alvo);
-        _fantasma.Seguir(tela, (Copiando ? "Copiar para " : "Mover para ") + NomeDoAlvo(alvo) + (Copiando ? "" : "  ·  Ctrl copia"));
+        _fantasma.Seguir(tela, "Copiar para " + NomeDoAlvo(alvo));
         return true;
     }
 
@@ -373,11 +372,10 @@ sealed partial class MainForm
     {
         if (_abaAlvo < 0) return false;
         int alvo = _abaAlvo;
-        bool copiar = Copiando;
         var linha = _linhaNaMao;
         SairDasAbas();
         DesistirDoArraste();
-        BeginInvoke(() => { if (PrepararCarga(linha) is { } carga) Levar(carga, AbaNumero(alvo), copiar); });
+        BeginInvoke(() => { if (PrepararCarga(linha) is { } carga) Levar(carga, AbaNumero(alvo), copiar: true); });
         return true;
     }
 
@@ -457,23 +455,21 @@ sealed partial class MainForm
             _preview.MostrarFotoChegando(folha, new Retangulo(mm.X - l / 2, mm.Y - a / 2, l, a));
         }
         else _preview.MostrarFotoChegando(-1, null);
-        string verbo = Copiando ? "Copiar" : "Mover";
-        _fantasma?.Seguir(tela, alvo >= 0 ? $"{verbo} para {NomeDoAlvo(alvo)}"
+        _fantasma?.Seguir(tela, alvo >= 0 ? $"Copiar para {NomeDoAlvo(alvo)}"
             : carga.Origem == this ? "Soltar aqui não muda nada"
-            : verbo + " para cá" + (Copiando ? "" : "  ·  Ctrl copia"));
+            : "Copiar para cá");
     }
 
     private void SoltarCarga(Point tela)
     {
         if (_cargaNaMao is not { } carga) return;
         int alvo = _abas.AlvoEm(tela);
-        bool copiar = Copiando;
         var ponto = alvo < 0 ? PontoDaCarga(tela) : null;
         bool foraDaJanela = !Bounds.Contains(tela);
         CancelarCarga();
         var destino = alvo >= 0 ? AbaNumero(alvo) : this;
         if (alvo < 0 && foraDaJanela || destino == carga.Origem) return;
-        BeginInvoke(() => Levar(carga, destino, copiar, ponto));
+        BeginInvoke(() => Levar(carga, destino, copiar: true, ponto));
     }
 
     /// <summary>Esc, ou perdeu o mouse: nada muda em nenhum dos dois projetos.</summary>

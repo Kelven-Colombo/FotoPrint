@@ -393,7 +393,7 @@ Regras (nomes livres, validação, mescla) ficam em `Catalogo` no Core, com test
 - Projeto .fotoprint (duplo clique, Abrir, arrastar) numa janela com trabalho abre SEMPRE em janela nova.
 - Arrastar fotos para uma janela junta nela (escolha explícita).
 - **Fotos entre projetos** (28/12/2026): Ctrl+C / Ctrl+X numa aba e Ctrl+V na outra; botão direito → "Levar para outro projeto"
-  (copiar ou mover); ou arrastar da folha ou da lista até a aba (soltar move, com Ctrl copia; ＋ = projeto novo; parar em cima abre a aba).
+  (copiar ou mover); ou arrastar da folha ou da lista até a aba (sempre copia, a origem não muda; ＋ = projeto novo; parar em cima abre a aba).
   - A foto guarda lugar, medida, corte, giro, moldura e grupo. Papel diferente: o conjunto encolhe só se não couber. Num tamanho pronto,
     entra na grade; no frente e verso, no pôster automático e com "Multiplicar", entra pela lista.
   - Mover só tira da origem depois que o destino recebeu. Foto travada não sai (dá para copiar). O Ctrl+Z é de cada aba.

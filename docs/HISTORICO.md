@@ -4,6 +4,9 @@ Pedidos do dono e como foram feitos, por versão. Versão nova: seção nova no 
 
 ## Por versão
 
+### Versão 1.13.2 (28/12/2026): arrastar entre projetos só copia
+- Pedido do dono: arrastar até outra aba movia a foto. Agora sempre copia, e o projeto de origem fica como estava. Para tirar da origem: Ctrl+X ou "Levar para outro projeto" → "Mover para".
+
 ### Versão 1.13.1 (28/12/2026): impressora instalada com o programa aberto
 - A lista de impressoras só era lida ao abrir a aba. Agora é lida ao mandar imprimir e ao abrir a lista (`AtualizarImpressoras`), e há um ⟳ ao lado dela no resumo da impressão (também no Ctrl+K).
 
